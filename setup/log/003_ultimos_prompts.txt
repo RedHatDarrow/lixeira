@@ -1,0 +1,564 @@
+Excelente. A instalação foi concluída e o manifesto confirma que a transação foi efetivada.
+
+Não houve rollback nem alteração dos parâmetros atualmente em execução.
+1. Configurações persistentes instaladas
+Foram criados dois arquivos:
+/etc/sysctl.d/
+└── zz-cachyos-hypr-memory.conf
+
+/etc/udev/rules.d/
+└── zz-cachyos-hypr-zram-swappiness.rules
+Os sete parâmetros foram reconhecidos pelo systemd:
+Parâmetro	Novo valor
+vm.swappiness	1
+vm.page-cluster	0
+vm.watermark_boost_factor	0
+vm.watermark_scale_factor	125
+vm.dirty_background_bytes	64 MiB
+vm.dirty_bytes	256 MiB
+vm.dirty_writeback_centisecs	15 segundos
+A regra Udev também passou na validação de sintaxe e ordenação.
+2. O que permanece inalterado até o reboot
+Seu sistema continua utilizando temporariamente:
+Parâmetro	Estado atual
+Zram	58,7 GiB
+Compressão	ZSTD
+Swappiness	150
+Watermark scale	10
+Dirty writeback	5 segundos
+Isso é intencional. O script não modificou o dispositivo zram ativo nem os parâmetros de runtime.
+
+Na próxima inicialização, as configurações 04 e 05 entrarão em vigor.
+3. Próxima etapa: 06 — systemd-oomd
+Agora precisamos avaliar a política de encerramento de processos quando há pressão de memória.
+
+Antes de criar o 06_oomd_tuning.sh, execute este diagnóstico:
+echo '========== SYSTEMD-OOMD =========='
+
+systemctl --no-pager is-active systemd-oomd
+
+echo
+echo '========== CONFIGURACAO EFETIVA =========='
+
+systemd-analyze --no-pager cat-config systemd/oomd.conf
+
+echo
+echo '========== PROPRIEDADES DE OOM =========='
+
+for unit in \
+    user.slice \
+    user-1000.slice \
+    user@1000.service
+do
+    echo
+    echo "--- $unit"
+
+    systemctl --no-pager show "$unit" \
+        -p ManagedOOMSwap \
+        -p ManagedOOMMemoryPressure \
+        -p ManagedOOMMemoryPressureLimit \
+        -p ManagedOOMPreference
+done
+
+echo
+echo '========== CONFIGURACAO ADICIONAL =========='
+
+grep -RnsE 'ManagedOOM|DefaultMemoryPressure|SwapUsedLimit' \
+    /etc/systemd/oomd.conf \
+    /etc/systemd/oomd.conf.d \
+    /etc/systemd/system \
+    /usr/lib/systemd/oomd.conf.d \
+    /usr/lib/systemd/system 2>/dev/null
+Não reinicie ainda. Vamos concluir a etapa 06 e depois fazer uma única reinicialização para validar conjuntamente o zram e os parâmetros do kernel.
+
+Um cuidado importante permanece: depois do reboot, você terá somente 8 GiB de swap, sem swapfile adicional. Vamos considerar isso ao configurar o systemd-oomd, especialmente porque protegemos a sessão gráfica contra swap.
+/home/pessoal/github/
+dotfiles
+/hypr/setup/
+· · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · 
+❯
+ bash                                                                                                                                                                                   
+ hypr_anim
+ 29 󰼈 2 󰄝 2 
+󰈺
+/home/pessoal/github/
+dotfiles
+/hypr/setup/
+· · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · 
+❯
+  echo '========== SYSTEMD-OOMD ==========' ========== SYSTEMD-OOMD ==========  systemctl --no-pager is-active systemd-oomd active  echo  echo '========== CONFIGURACAO EFETIVA ==========' ========== CONFIGURACAO EFETIVA ==========  systemd-analyze --no-pager cat-config systemd/oomd.conf 
+# /etc/systemd/oomd.conf
+#  This file is part of systemd.
+#
+#  systemd is free software; you can redistribute it and/or modify it under the
+#  terms of the GNU Lesser General Public License as published by the Free
+#  Software Foundation; either version 2.1 of the License, or (at your option)
+#  any later version.
+#
+# Entries in this file show the compile time defaults. Local configuration
+# should be created by either modifying this file (or a copy of it placed in
+# /etc/ if the original file is shipped in /usr/), or by creating "drop-ins" in
+# the /etc/systemd/oomd.conf.d/ directory. The latter is generally recommended.
+# Defaults can be restored by simply deleting the main configuration file and
+# all drop-ins located in /etc/.
+#
+# Use 'systemd-analyze cat-config systemd/oomd.conf' to display the full config.
+#
+# See oomd.conf(5) for details
+[OOM]
+#SwapUsedLimit=90%
+#DefaultMemoryPressureLimit=60%
+#DefaultMemoryPressureDurationSec=30s
+  echo  echo '========== PROPRIEDADES DE OOM ==========' ========== PROPRIEDADES DE OOM ==========  for unit in \   user.slice \   user-1000.slice \   ; do   echo   echo "--- $unit"    systemctl --no-pager show "$unit" \     -p ManagedOOMSwap \     -p ManagedOOMMemoryPressure \     -p ManagedOOMMemoryPressureLimit \     -p ManagedOOMPreference done  --- user.slice ManagedOOMSwap=auto ManagedOOMMemoryPressure=auto ManagedOOMMemoryPressureLimit=0 ManagedOOMPreference=none  --- user-1000.slice ManagedOOMSwap=auto ManagedOOMMemoryPressure=auto ManagedOOMMemoryPressureLimit=0 ManagedOOMPreference=none  ---  ManagedOOMSwap=auto ManagedOOMMemoryPressure=auto ManagedOOMMemoryPressureLimit=0 ManagedOOMPreference=none  echo  echo '========== CONFIGURACAO ADICIONAL ==========' ========== CONFIGURACAO ADICIONAL ==========  grep -RnsE 'ManagedOOM|DefaultMemoryPressure|SwapUsedLimit' \   /etc/systemd/oomd.conf \   /etc/systemd/oomd.conf.d \   /etc/systemd/system \   /usr/lib/systemd/oomd.conf.d \   /usr/lib/systemd/system 2>/dev/null 
+/etc/systemd/oomd.conf
+:
+20
+:
+#
+SwapUsedLimit
+=90% 
+/etc/systemd/oomd.conf
+:
+21
+:
+#
+DefaultMemoryPressure
+Limit=60% 
+/etc/systemd/oomd.conf
+:
+22
+:
+#
+DefaultMemoryPressure
+DurationSec=30s 
+/etc/systemd/system/sockets.target.wants/systemd-oomd.socket
+:
+22
+:
+ListenStream=/run/systemd/oom/io.systemd.
+ManagedOOM
+/usr/lib/systemd/system/systemd-oomd.socket
+:
+22
+:
+ListenStream=/run/systemd/oom/io.systemd.
+ManagedOOM
+/usr/lib/systemd/system/system.slice.d/10-oomd-per-slice-defaults.conf
+:
+2
+:
+ManagedOOM
+Swap=kill 
+/usr/lib/systemd/system/system.slice.d/10-oomd-per-slice-defaults.conf
+:
+3
+:
+ManagedOOM
+MemoryPressure=kill 
+/usr/lib/systemd/system/system.slice.d/10-oomd-per-slice-defaults.conf
+:
+4
+:
+ManagedOOM
+MemoryPressureLimit=80% 
+/home/pessoal/github/
+dotfiles
+/hypr/setup/
+· · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · 
+❯
+Pensou por 48s
+Seu diagnóstico revelou algo importante: o systemd-oomd está ativo, mas ainda não temos uma política explícita de proteção e encerramento de aplicativos na hierarquia do seu usuário.
+
+Há uma boa oportunidade de reproduzir a estratégia do Omarchy sem colocar o Hyprland em risco.
+1. O que está acontecendo atualmente
+Unidade	ManagedOOMSwap	ManagedOOMMemoryPressure
+user.slice	auto	auto
+user-1000.slice	auto	auto
+user@1000.service	auto	auto
+system.slice	kill	kill
+O comportamento de auto é importante: ele não ativa monitoramento diretamente naquela unidade. Entretanto, se um ancestral tiver kill, os descendentes ainda poderão ser candidatos a encerramento. Freedesktop
+
+
+A regra kill existente em system.slice pertence à hierarquia dos serviços do sistema. Ela não significa que os aplicativos do seu usuário já estejam protegidos ou monitorados.
+2. O que o Omarchy faz
+O PR oficial #20426, de 27 de novembro de 2026, estabeleceu:
+[OOM]
+DefaultMemoryPressureLimit=60%
+DefaultMemoryPressureDurationSec=10s
+Isso substituiu o limite anterior de 50% durante 20 segundos.
+
+A intenção é reagir mais rapidamente à pressão sustentada de memória, evitando que o desktop permaneça congelado durante períodos prolongados de recuperação. O limite global de swap permanece em 90%. GitHub
+
+
+Agora temos uma visão bem mais clara. O systemd-oomd já está funcionando, mas a política de seleção dos aplicativos que podem ser encerrados ainda precisa ser configurada e validada.
+
+Encontrei um detalhe no Omarchy que considero especialmente importante para seu caso.
+1. Configuração atual versus Omarchy
+Parâmetro	Seu CachyOS	Omarchy 4.6
+SwapUsedLimit	90% (padrão)	90%
+DefaultMemoryPressureLimit	60% (padrão)	60%
+DefaultMemoryPressureDurationSec	30s (padrão)	10s
+app.slice elegível para OOM	Ainda não confirmado	Sim
+session.slice elegível para OOM	Não	Não
+O Omarchy reduz o tempo de pressão sustentada de 30 para 10 segundos. Isso permite reagir antes que o desktop permaneça congelado por muito tempo. GitHub+1
+
+2. Como pretendo configurar
+A arquitetura desejada é:
+session.slice
+Nunca deve ser candidato
+- Hyprland
+- Noctalia
+- Quickshell
+- Kando
+- PipeWire
+app.slice
+Candidato a OOM
+- Vivaldi
+- Aplicativos Electron
+- Aplicativos comuns
+- Processos pesados
+O Omarchy utiliza exatamente ManagedOOMMemoryPressure=kill e ManagedOOMSwap=kill em app.slice, mantendo a sessão gráfica fora da hierarquia de candidatos. GitHub
+
+
+Mas não quero copiar isso cegamente.
+Um risco que precisamos evitar
+Encontrei um problema documentado no próprio projeto Omarchy: processos iniciados dentro de um terminal podem compartilhar o mesmo scope. Se o OOMD selecionar esse scope, pode encerrar o terminal e todos os programas iniciados a partir dele, não apenas o processo que consumiu memória. GitHub
+
+
+No seu caso, isso merece atenção porque você utiliza Kitty, Ghostty, Fish, Vivaldi e ferramentas de desenvolvimento.
+
+Também não quero habilitar indiscriminadamente ManagedOOMSwap=kill: com apenas 8 GiB de zram e sem swap em disco, precisamos avaliar o comportamento do gatilho de swap antes de permitir encerramentos automáticos.
+3. Último diagnóstico antes do script 06
+Execute este bloco. É somente de leitura.
+
+echo '========== USER APP SLICES =========='
+
+for unit in \
+    app.slice \
+    app-graphical.slice \
+    session.slice \
+    session-graphical.slice
+do
+    echo
+    echo "--- $unit"
+
+    systemctl --user --no-pager show "$unit" \
+        -p ActiveState \
+        -p Slice \
+        -p ControlGroup \
+        -p ManagedOOMSwap \
+        -p ManagedOOMMemoryPressure \
+        -p ManagedOOMMemoryPressureLimit \
+        -p ManagedOOMPreference \
+        -p DropInPaths
+done
+
+echo
+echo '========== OOMD MONITORING =========='
+
+SYSTEMD_PAGER=cat oomctl
+
+echo
+echo '========== APP SLICE TREE =========='
+
+uid=$(id -u)
+
+systemd-cgls --user --no-pager \
+    "/user.slice/user-$uid.slice/user@$uid.service/app.slice"
+
+echo
+echo '========== OOMD RECENT LOGS =========='
+
+journalctl -u systemd-oomd \
+    --since="7 days ago" \
+    --no-pager -n 100
+
+4. O que faremos em seguida
+Com esses resultados, vamos criar 06_oomd_tuning.sh, que deverá:
+- Configurar DefaultMemoryPressureLimit=60%.
+- Configurar DefaultMemoryPressureDurationSec=10s.
+- Avaliar individualmente ManagedOOMMemoryPressure e ManagedOOMSwap.
+- Manter Hyprland e toda a sessão gráfica fora dos candidatos.
+- Não encerrar processos automaticamente sem que a hierarquia de cgroups esteja devidamente compreendida.
+- Instalar configurações persistentes com backup, rollback e logs, seguindo o padrão dos scripts anteriores.
+Ainda não vamos habilitar kill em app.slice. Primeiro quero conhecer a estrutura real dos seus aplicativos. É a parte mais delicada de toda essa implementação, pois systemd-oomd encerra processos com SIGKILL, sem oportunidade de salvamento dos trabalhos abertos. Freedesktop
+
+
+Minha prioridade é que, sob pressão de memória, o sistema preserve o desktop e escolha corretamente o que sacrificar.
+/home/pessoal/github/
+dotfiles
+/hypr/setup/
+· · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · 
+❯
+ bash                                                                                                                                                                                   
+ hypr_anim
+ 29 󰼈 2 󰄝 2 
+󰈺
+/home/pessoal/github/
+dotfiles
+/hypr/setup/
+· · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · 
+❯
+  echo '========== USER APP SLICES ==========' ========== USER APP SLICES ==========  for unit in \   app.slice \   app-graphical.slice \   session.slice \   session-graphical.slice; do   echo   echo "--- $unit"    systemctl --user --no-pager show "$unit" \     -p ActiveState \     -p Slice \     -p ControlGroup \     -p ManagedOOMSwap \     -p ManagedOOMMemoryPressure \     -p ManagedOOMMemoryPressureLimit \     -p ManagedOOMPreference \     -p DropInPaths done  --- app.slice ActiveState=active DropInPaths=/run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf Slice=-.slice ControlGroup=/user.slice/user-1000.slice//app.slice ManagedOOMSwap=kill ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=3435973836 ManagedOOMPreference=none  --- app-graphical.slice ActiveState=active DropInPaths=/run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf Slice=app.slice ControlGroup=/user.slice/user-1000.slice//app.slice/app-graphical.slice ManagedOOMSwap=kill ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=3435973836 ManagedOOMPreference=none  --- session.slice ActiveState=active DropInPaths=/home/rhd/.config/systemd/user/session.slice.d/10-desktop-responsiveness.conf /usr/lib/systemd/user/session.slice.d/10-ignore-session-slice.conf /run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf /home/rhd/.config/systemd/user/session.slice.d/20-desktop-memory-low.conf /run/user/1000/systemd/user.control/session.slice.d/50-CPUWeight.conf /run/user/1000/systemd/user.control/session.slice.d/50-MemorySwapMax.conf Slice=-.slice ControlGroup=/user.slice/user-1000.slice//session.slice ManagedOOMSwap=kill ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=3435973836 ManagedOOMPreference=omit  --- session-graphical.slice ActiveState=active DropInPaths=/run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf Slice=session.slice ControlGroup=/user.slice/user-1000.slice//session.slice/session-graphical.slice ManagedOOMSwap=kill ManagedOOMMemoryPressure=kill ManagedOOMMemoryPressureLimit=3435973836 ManagedOOMPreference=none  echo  echo '========== OOMD MONITORING ==========' ========== OOMD MONITORING ==========  SYSTEMD_PAGER=cat oomctl Dry Run: no Swap Used Limit: 90.00% Default Memory Pressure Limit: 60.00% Default Memory Pressure Duration: 30s System Context:         Memory: Used: 8.9G, Total: 58.7G         Swap: Used: 2.4M, Total: 58.7G Swap Monitored CGroups:         Path: /system.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice/                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2041\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.22614\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.FileManager1.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Nautilus.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.NautilusPreviewer.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.keyring.SystemPrompter.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.kde.kwalletd6.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.2\x2dorg.kde.secretservicecompat.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.36532\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.38\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.39967\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.42821\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.43095\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.46434\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-dbus\x2d:1.56004\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//app.slice/app-graphical.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//background.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//session.slice                 Swap Usage: 0B         Path: /user.slice/user-1000.slice//session.slice/session-graphical.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//app.slice/app-gnome\x2dsession\x2dmanager.slice                 Swap Usage: 0B         Path: /user.slice/user-60578.slice//session.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//app.slice/app-gnome\x2dsession\x2dmanager.slice                 Swap Usage: 0B         Path: /user.slice/user-60579.slice//session.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice                 Swap Usage: 0B         Path: /user.slice/user-60580.slice//app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice                 Swap Usage: 0B         Path: /user.slice/user-60580
+Pensou por 1m 33s
+Analisou a configuração OOMD
+Consolidado o diagnóstico e ajustada a proteção do OOMD
+Protegeu a sessão gráfica
+Avaliou o risco
+Reavaliando riscos e refinando a política com verificação hierárquica
+Pesquisou na web
+O diagnóstico revelou um problema mais importante do que a simples configuração dos limites do OOMD: atualmente, o systemd-oomd está monitorando também a sua sessão gráfica, incluindo Noctalia, Quickshell e Kando.
+
+Isso precisa ser corrigido antes de avançarmos.
+1. O que encontrei
+Política efetiva atual
+app.slice
+Pode encerrar processos
+ManagedOOMSwap=kill
+
+ManagedOOMMemoryPressure=kill
+app-graphical.slice
+Pode encerrar processos
+Também está configurado para kill.
+session.slice
+Precisa de correção
+Tem ManagedOOMPreference=omit, mas também está com as duas políticas kill.
+session-graphical.slice
+Monitorado pelo OOMD
+Tem ManagedOOMPreference=none e as duas políticas kill.
+Os resultados de oomctl confirmam que session.slice e session-graphical.slice estão sendo monitorados.
+2. O problema com ManagedOOMPreference=omit
+Aqui está uma descoberta importante.
+
+Você já possui:
+[Slice]
+ManagedOOMPreference=omit
+em session.slice, fornecido pelo UWSM.
+
+Entretanto, essa propriedade não é herdada recursivamente pelos descendentes. Ela exclui somente o próprio cgroup, não os processos que estão dentro de outros slices abaixo dele. Freedesktop+1
+
+
+Por isso, session-graphical.slice continua elegível para encerramento.
+
+Isso significa que, dependendo das condições de pressão, o OOMD poderia encerrar processos do Noctalia, Quickshell e Kando, apesar de termos colocado todos na hierarquia protegida contra swap.
+
+É uma distinção fundamental: MemorySwapMax=0 impede swap, mas não impede o OOMD de enviar SIGKILL.
+3. Outro problema: somente 8 GiB de zram
+Existe uma razão adicional para não copiarmos cegamente o ManagedOOMSwap=kill do Omarchy.
+
+O OOMD pode usar o preenchimento de swap como gatilho para encerrar aplicações. Com seu projeto, o único swap será um zram de 8 GiB.
+
+Já existe um relato documentado no próprio Omarchy de encerramento indevido de milhares de processos por conta dessa política, quando o zram estava quase cheio, mesmo sem pressão de memória proporcional. GitHub
+
+
+Como decidimos deixar o swapfile para outro projeto, minha recomendação é:
+- Manter ManagedOOMMemoryPressure=kill em app.slice.
+- Desabilitar o gatilho ManagedOOMSwap=kill para os aplicativos, pelo menos inicialmente.
+- Manter a sessão gráfica fora dos candidatos a encerramento.
+Assim, as aplicações serão encerradas em resposta à pressão real de memória, e não simplesmente porque o zram ficou cheio.
+4. A arquitetura que recomendo
+session.slice
+Protegido
+ManagedOOMSwap=auto
+
+ManagedOOMMemoryPressure=auto
+- Hyprland
+- PipeWire
+- Serviços essenciais
+  session-graphical.slice
+  
+  Sem monitoramento para encerramento
+  - Noctalia
+  - Quickshell
+  - Kando
+app.slice
+Monitorado
+ManagedOOMMemoryPressure=kill
+
+ManagedOOMSwap=auto
+app-graphical.slice
+- Vivaldi
+- Aplicativos Electron
+- Outros aplicativos
+Um detalhe: Kitty ainda está em app-graphical.slice. Quando configurarmos OOMD, ele também poderá ser encerrado sob pressão. Podemos decidir posteriormente se vale movê-lo para a sessão protegida.
+5. Antes de criar o script 06, falta uma verificação
+Encontrei um ponto que ainda não podemos ignorar: oomctl também monitora o cgroup de user@1000.service, que pertence ao gerenciador systemd do sistema.
+
+Precisamos descobrir se o CachyOS também aplica políticas kill nesse nível. Caso aplique, colocar auto apenas nos slices do gerenciador do usuário não será suficiente, pois uma unidade descendente pode continuar sendo candidata quando um ancestral está marcado como kill. Freedesktop
+
+
+Execute:
+
+echo '========== SYSTEMD VERSION =========='
+systemd --version | head -n 1
+
+echo
+echo '========== SYSTEM-MANAGER OOM POLICIES =========='
+
+for unit in user.slice user-1000.slice user@1000.service; do
+    echo
+    echo "--- $unit"
+
+    systemctl --no-pager show "$unit" \
+        -p ActiveState \
+        -p ManagedOOMSwap \
+        -p ManagedOOMMemoryPressure \
+        -p ManagedOOMMemoryPressureLimit \
+        -p ManagedOOMPreference \
+        -p DropInPaths
+done
+
+echo
+echo '========== CACHYOS USER SLICE DEFAULTS =========='
+
+cat /usr/lib/systemd/system/user-.slice.d/10-defaults.conf 2>/dev/null
+
+echo
+echo '========== USER-MANAGER SLICE DEFAULTS =========='
+
+cat /run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf 2>/dev/null
+
+echo
+echo '========== SYSTEMD USER SERVICE =========='
+
+systemctl --no-pager cat user@1000.service
+
+O comando systemd-cgls do diagnóstico anterior também apresentou um erro porque o caminho absoluto foi interpretado como nome de unidade. Não houve alteração no sistema; podemos continuar usando a saída completa de systemd-cgls --user --no-pager, sem passar o caminho absoluto.
+
+Ainda não vou criar nem aplicar o script 06. Quero resolver primeiro a hierarquia de OOM em ambos os gerenciadores systemd. É importante garantir que o OOMD possa sacrificar Vivaldi ou outro aplicativo pesado sem colocar em risco o compositor e os componentes que acabamos de proteger.
+gostaria de incluir o 'dolphin' aos aplicativos protegidos. além disso, 8 GiB de zram mais os atuiais ≃ 50 GiB de ram são o suficiente para 99.9% das sitações de desktop. será muito raro estourar esse limite. portanto, procure otimizar o sistema para o objetivo inicial, proteção dos aplicativos principais para que rodem o mais suave possível. além disso, se for possível criar, não sendo complicado demais pois já vai longe nossa migração, um novo grupo de apps que são protegidos para rodar suave mais podem ser mortos em caso de extrema falta de ram, isso seria interessante. colocariamos nesse grupo o 'rofi', 'kitty', 'ghostty', 'dolphin' e principalmente o 'kando'. são todos esses os principais programas de uso cotidiano, além dos navegadores de internet 'firefox' e 'vivaldi'. os navegadores consomem muito de tudo, então seria difícil coloca-los e um grupo protegido. mas os outros aplicativos principais citados anteriormente, seria importante. por exemplo o 'dolphin' quando movendo arquivos seria importante ter prioridade de todos os tipos inclusive de disco. acho que com isso tudo dito dá para entender a idéia, não dá?
+Pensou por 1m 42s
+Estruturou prioridades
+Sim, agora a arquitetura desejada ficou clara: um núcleo realmente protegido, mais um grupo de aplicativos prioritários, mas sacrificáveis apenas sob pressão extrema. Dolphin entra nesse segundo grupo — protegido contra encerramentos comuns e favorecido em CPU/memória/I/O, mas sem imunidade absoluta. Vou separar isso das políticas dos navegadores e conferir quais controles o systemd da sua instalação suporta antes de transformar a proposta em script.
+Refinou a hierarquia e mapeou os lançadores
+Ajustou proteção, refinou I/O e consolidou arquitetura
+Projetou níveis e camadas, avaliou proteção e confirmou arquitetura
+Pesquisou na web
+Sim. Entendi perfeitamente — e acho que essa divisão é a melhor forma de alcançar o objetivo sem transformar o sistema em um conjunto de regras excessivamente complexo.
+
+A ideia não é simplesmente impedir que o Linux encerre alguns processos. É preservar a capacidade de resposta do ambiente gráfico e dos aplicativos que você usa constantemente, mesmo quando alguma tarefa pesada estiver consumindo muitos recursos.
+
+Eu organizaria isso em duas camadas de proteção e uma camada de aplicações comuns.
+1. Estrutura que proponho
+Núcleo essencial — proteção máxima
+Preservado
+session.slice
+
+Hyprland, Noctalia, serviços essenciais da sessão, PipeWire, portais e componentes necessários para manter o desktop funcionando.
+
+MemoryLow, prioridade de CPU e proteção contra encerramento pelo systemd-oomd. Mantemos a política de swap já configurada para a sessão.
+Aplicativos cotidianos — prioridade elevada
+Sacrificáveis em último caso
+Novo interactive.slice, dentro de app.slice
+Kando
+Dolphin
+Kitty
+Ghostty
+Rofi
+MemoryLow próprio, pesos elevados de CPU e I/O quando suportados e preferência avoid para o OOMD. O Kando pode receber uma proteção de memória adicional.
+Aplicativos comuns e de alto consumo
+
+app.slice — fora do novo grupo
+
+Firefox, Vivaldi e demais aplicações comuns. Continuam funcionando normalmente, mas são os candidatos preferenciais à liberação de memória quando houver pressão real.
+Essa organização segue a própria finalidade das slices do systemd: session.slice para componentes essenciais à sessão e app.slice para aplicações interativas comuns. Freedesktop+1
+
+2. Como funcionaria a proteção do novo grupo
+O ponto mais interessante é que o systemd permite criar exatamente essa hierarquia de prioridades.
+
+Usaria três mecanismos:
+
+Memória — MemoryLow
+
+Uma proteção de memória de melhor esforço. O kernel tenta preservar as páginas dos aplicativos prioritários antes de recuperar memória deles para atender processos menos protegidos. Não é um limite rígido nem uma reserva fixa de RAM. GitHub+1
+
+
+CPU — CPUWeight
+
+Pesos mais altos para o grupo interativo. Quando houver disputa por processador, os integrantes desse grupo recebem uma parcela maior do tempo de CPU em relação aos grupos concorrentes. Não é necessário reservar núcleos ou limitar artificialmente os navegadores. Freedesktop
+
+
+OOM — ManagedOOMPreference=avoid
+
+Esse é o mecanismo que melhor corresponde à sua ideia. Os processos com avoid continuam elegíveis para encerramento, mas o systemd-oomd só os escolhe quando não há outros candidatos viáveis. Não são imunizados como aconteceria com omit. Freedesktop+1
+
+
+Um detalhe importante: avoid não é herdado automaticamente pelos processos dentro da slice. Precisaremos aplicá-lo aos serviços e escopos efetivos de cada aplicativo. Isso é especialmente relevante para Kando, que já identificamos como criador de um escopo próprio do Electron.
+3. Dolphin: prioridade de I/O também
+Concordo particularmente com essa parte. Durante uma transferência de arquivos, não queremos que o Dolphin fique lento porque outro processo está saturando o armazenamento.
+
+Há dois mecanismos interessantes:
+- IOWeight: distribui proporcionalmente o tempo de I/O entre grupos concorrentes.
+- IODeviceLatencyTargetSec: permite estabelecer um objetivo de latência para o dispositivo, fazendo o kernel reduzir a pressão provocada por grupos concorrentes quando esse objetivo não é atendido.
+Mas há uma ressalva técnica: o suporte efetivo a pesos de I/O depende do controlador do kernel e do dispositivo. O io.weight, por exemplo, depende do modelo IOCost ou do escalonador BFQ. Por outro lado, o Btrfs oferece suporte ao rastreamento de writeback por cgroup, o que é favorável para esse tipo de política. The Linux Kernel documentation+2
+
+
+Também precisamos verificar se os processos auxiliares KIO que realizam as transferências ficam no mesmo cgroup do Dolphin. Dar prioridade somente à interface do Dolphin não garante que o processo que efetivamente copia os arquivos receba essa prioridade.
+4. O que eu evitaria
+Não usaria ManagedOOMSwap=kill como mecanismo principal.
+
+Com aproximadamente 58,7 GiB de RAM física e os 8 GiB de zram que configuramos para o próximo boot, concordo que uma situação realmente crítica deverá ser rara em uso cotidiano. Apenas uma observação: zram não equivale a 8 GiB de RAM física adicional, pois utiliza parte da própria memória física para armazenar páginas comprimidas.
+
+Prefiro que a proteção de emergência seja baseada em pressão real de memória (PSI), e não simplesmente em atingir 90% de ocupação do swap. Assim, o OOMD reage à dificuldade real de atender às demandas de memória, em vez de interpretar isoladamente o uso da zram como sinal de emergência.
+
+Há, porém, um problema que precisamos resolver antes: no diagnóstico anterior, o OOMD também estava monitorando session.slice e session-graphical.slice. Além disso, ainda não verificamos corretamente a política do gerenciador systemd do sistema, fora do gerenciador --user. Uma propriedade auto em uma slice não a protege quando um ancestral ainda tem kill configurado. Freedesktop+1
+
+5. Último diagnóstico antes de implementar
+Não precisamos reinventar os scripts anteriores. A nova estrutura pode ser construída sobre o que já fizemos. Mas, antes de criar as configurações definitivas, preciso confirmar a política herdada e como os aplicativos estão realmente organizados.
+
+Execute este bloco, que é somente leitura:
+echo '===== SYSTEMD VERSION ====='
+systemd --version | head -n 1
+
+echo
+echo '===== SYSTEM MANAGER: OOM ANCESTORS ====='
+for unit in user.slice user-1000.slice user@1000.service; do
+    echo
+    echo "--- $unit ---"
+    systemctl --no-pager show "$unit" \
+        -p ActiveState \
+        -p ManagedOOMSwap \
+        -p ManagedOOMMemoryPressure \
+        -p ManagedOOMMemoryPressureLimit \
+        -p ManagedOOMMemoryPressureDurationSec \
+        -p ManagedOOMPreference \
+        -p DropInPaths
+done
+
+echo
+echo '===== USER MANAGER: CURRENT SLICES ====='
+for unit in app.slice app-graphical.slice session.slice session-graphical.slice; do
+    echo
+    echo "--- $unit ---"
+    systemctl --user --no-pager show "$unit" \
+        -p ManagedOOMSwap \
+        -p ManagedOOMMemoryPressure \
+        -p ManagedOOMMemoryPressureLimit \
+        -p ManagedOOMPreference \
+        -p MemoryLow \
+        -p CPUWeight \
+        -p IOWeight \
+        -p DropInPaths
+done
+
+echo
+echo '===== CURRENT APPLICATION CGROUPS ====='
+systemd-cgls --user --no-pager
+
+echo
+echo '===== STORAGE ====='
+findmnt -no SOURCE,FSTYPE /
+lsblk -o NAME,TYPE,PKNAME,SIZE,ROTA,SCHED,MOUNTPOINTS
+
+echo
+echo '===== NVME SCHEDULERS ====='
+for f in /sys/block/nvme*/queue/scheduler; do
+    [ -r "$f" ] && printf '%s: %s\n' "$f" "$(cat "$f")"
+done
+
+echo
+echo '===== OOMD GENERATED USER DEFAULTS ====='
+cat /run/user/1000/systemd/generator/slice.d/10-oomd-per-slice-defaults.conf 2>/dev/null
+Com isso, consigo evitar uma armadilha importante: proteger uma aplicação dentro de um grupo, mas deixar um ancestral com uma política que anula essa proteção.
+
+Minha recomendação é manter essa implementação enxuta: primeiro corrigir a fronteira entre session.slice e app.slice; depois criar o novo interactive.slice; por fim, direcionar os cinco aplicativos para ele e verificar os processos auxiliares do Dolphin e do Kando. Não precisamos mexer nos navegadores nem introduzir um gerenciador externo de memória.

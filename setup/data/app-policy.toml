@@ -1,0 +1,121 @@
+# Application placement policy — source of truth.
+# The default_group creates one generic drop-in for app-*.service units.
+# Explicit service_units define exceptions to that default or document known templates.
+# Scopes have no generic rule: register only scope patterns that the catalogue manages.
+# Generated systemd drop-ins must not be edited manually.
+
+version = 1
+default_group = "graphical"
+
+[groups.graphical]
+slice = "app-graphical.slice"
+oom_preference = "none"
+description = "Aplicativos comuns; destino padrão dos serviços app-*.service e candidatos normais do OOMD em app.slice."
+
+[groups.interactive]
+slice = "app-interactive.slice"
+oom_preference = "avoid"
+description = "Aplicativos prioritários para interação; recebem maior CPUWeight/IOWeight e são evitados pelo OOMD, sem imunização."
+
+[groups.session_graphical]
+slice = "session-graphical.slice"
+oom_preference = "none"
+description = "Shell e componentes gráficos essenciais da sessão; permanecem fora da árvore app.slice monitorada pelo OOMD."
+
+[[applications]]
+id = "dolphin"
+name = "Dolphin"
+group = "interactive"
+service_units = [
+    "app-Hyprland-dolphin@.service",
+]
+scope_units = []
+notes = "Template observado em duas instâncias reais do Hyprland iniciadas por runapp; os identificadores das instâncias são dinâmicos. Scopes derivados serão revisados na fase 09."
+
+[[applications]]
+id = "firefox"
+name = "Firefox"
+group = "graphical"
+service_units = []
+scope_units = []
+notes = "Aplicativo do grupo padrão; suas unidades app-*.service são cobertas pelo drop-in genérico app-.service.d. Scopes específicos, se encontrados, serão avaliados na fase 09."
+
+[[applications]]
+id = "ghostty"
+name = "Ghostty"
+group = "interactive"
+service_units = [
+    "app-Hyprland-ghostty@.service",
+]
+scope_units = []
+notes = "Template observado em instância real do Hyprland iniciada por runapp; o identificador da instância é dinâmico. Scopes derivados serão revisados na fase 09."
+
+[[applications]]
+id = "kando"
+name = "Kando"
+group = "interactive"
+service_units = [
+    "app-Hyprland-kando@.service",
+]
+scope_units = [
+    "app-menu.kando.Kando-.scope",
+]
+notes = "Serviço auxiliar e scope Electron pertencem a app-interactive.slice. O scope legado foi observado em session-graphical.slice e será migrado pelo sync da fase 08; ambos recebem ManagedOOMPreference=avoid."
+
+[[applications]]
+id = "kitty"
+name = "Kitty"
+group = "interactive"
+service_units = [
+    "app-Hyprland-kitty@.service",
+]
+scope_units = []
+notes = "Template da unidade principal observado no Hyprland; processos filhos diretos herdam seu cgroup. Scopes filhos Kitty observados serão revisados separadamente na fase 09."
+
+[[applications]]
+id = "noctalia"
+name = "Noctalia"
+group = "session_graphical"
+service_units = [
+    "app-Hyprland-noctalia@.service",
+]
+scope_units = []
+notes = "Unidade observada em session-graphical.slice. Componente essencial do shell; a proteção de memória vem de MemoryLow na hierarquia da sessão, e ManagedOOMPreference=none é intencional porque a unidade fica fora de app.slice."
+
+[[applications]]
+id = "qimgv"
+name = "Qimgv"
+group = "graphical"
+service_units = [
+    "app-qimgv@.service",
+]
+scope_units = []
+notes = "Template transitório criado pelo KIO e já observado/testado. Pertence ao grupo padrão; não exige drop-in específico porque app-*.service é coberto pela regra genérica."
+
+[[applications]]
+id = "quickshell"
+name = "Quickshell"
+group = "session_graphical"
+service_units = [
+    "app-Hyprland-qs@.service",
+]
+scope_units = []
+notes = "Unidade observada em session-graphical.slice junto ao Noctalia. Componente essencial do shell; protegido pelo MemoryLow da sessão e fora da árvore app.slice monitorada pelo OOMD."
+
+[[applications]]
+id = "rofi"
+name = "Rofi"
+group = "interactive"
+service_units = [
+    "app-Hyprland-rofi@.service",
+]
+scope_units = []
+notes = "Template confirmado por execução real via runapp: app-Hyprland-rofi@<id>.service. Os atalhos SUPER+S e SUPER+SHIFT+S iniciam pelo runner; a unidade deve pertencer a app-interactive.slice."
+
+[[applications]]
+id = "vivaldi"
+name = "Vivaldi"
+group = "graphical"
+service_units = []
+scope_units = []
+notes = "Serviço app-Hyprland-vivaldi-stable@<id>.service observado e coberto pela regra genérica app-*.service. O scope app-com.vivaldi.Vivaldi-<PID>.scope será tratado na fase 09."

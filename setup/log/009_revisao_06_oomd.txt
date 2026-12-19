@@ -1,0 +1,52 @@
+# Revisao do passo 06 — systemd-oomd
+Data: 2026-12-09
+Estado: script revisado; ainda nao instalado no CachyOS.
+
+## Objetivo preservado
+- Neutralizar os defaults per-slice de OOMD dentro do gerenciador do usuario.
+- Monitorar pressao de memoria somente em app.slice.
+- Nao usar swap como gatilho de encerramento na arvore do gerenciador do usuario.
+- Nao alterar o gerenciador do sistema, systemd-oomd.conf, MemoryLow, CPUWeight, IOWeight ou arquivos do fornecedor.
+
+## Politica
+- slice.d/20-desktop-oomd-baseline.conf:
+  ManagedOOMSwap=auto
+  ManagedOOMMemoryPressure=auto
+- app.slice.d/30-desktop-oomd-monitor.conf:
+  ManagedOOMSwap=auto
+  ManagedOOMMemoryPressure=kill
+  ManagedOOMMemoryPressureLimit=60%
+  ManagedOOMMemoryPressureDurationSec=10s
+
+A duracao foi alinhada a decisao de portar a configuracao de 10 segundos registrada no historico do projeto.
+
+## Melhorias no script 06
+- Verifica os ancestrais do gerenciador do sistema (-.slice, user.slice, user-UID.slice e user@UID.service) e aborta se algum estiver diferente de auto/auto. O script nao altera essas unidades.
+- Verifica a politica efetiva de todas as slices carregadas no gerenciador do usuario; somente app.slice pode ter ManagedOOMMemoryPressure=kill.
+- Analisa `oomctl --no-pager dump` e exige exatamente app.slice como monitor de pressao dentro da arvore do usuario e nenhum monitor de swap nessa arvore.
+- Aguarda ate 3 segundos pela convergencia de oomctl apos daemon-reload.
+- Atualiza o manifesto para FORMAT=2.
+- Le FORMAT=1 anterior e migra com seguranca manifests COMMITTED que usavam 30s, preservando CREATE/KEEP. Arquivos KEEP antigos nao sao sobrescritos; exigem revisao manual.
+- Recupera transacoes PREPARED interrompidas por rollback seguro.
+- Preserva arquivos modificados manualmente; o rollback faz preflight de todos os arquivos CREATE antes de remover qualquer um, evitando rollback parcial quando encontra edicao externa. Mantem o manifesto quando o rollback nao pode terminar com seguranca.
+- No rollback, remove o manifesto somente depois de daemon-reload bem-sucedido.
+- Usa --no-pager em todas as chamadas systemctl e oomctl.
+- O dry-run nao altera drop-ins nem propriedades; atualiza somente log/lock/estado de diagnostico.
+
+## Validacoes executadas
+- `bash -n`: aprovado.
+- Dry-run isolado: aprovado.
+- Install/status/rollback isolados com respostas simuladas de systemctl e oomctl: aprovado.
+- Ancestral do gerenciador do sistema diferente de auto/auto: instalacao recusada antes de criar drop-ins.
+- Topologia oomctl com monitor adicional em app-graphical.slice: instalacao falhou e fez rollback dos arquivos criados.
+- Migracao de manifesto FORMAT=1 com app.slice em 30s para FORMAT=2 e 10s: aprovada; rollback posterior removeu somente arquivos CREATE.
+
+Os testes acima foram realizados em ambiente temporario com comandos systemctl/oomctl simulados. Nao equivalem a uma validacao no CachyOS real.
+
+## Proximo passo
+1. Substituir o `06_oomd_tuning.sh` local pela versao revisada.
+2. Executar `bash -n 06_oomd_tuning.sh`.
+3. Executar `bash 06_oomd_tuning.sh --dry-run` e conferir a validacao dos quatro ancestrais.
+4. Enviar a saida para revisao antes de executar `--install`.
+
+O passo 06 continua pendente de instalacao e verificacao real no sistema.
