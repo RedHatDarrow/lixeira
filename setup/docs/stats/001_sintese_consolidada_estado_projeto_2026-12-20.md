@@ -410,8 +410,8 @@ O relatório 004_estado_fase02.txt confirmou os cinco arquivos exact e os valore
 
 ### 12.2 Implementação e journals
 
-- src/02_session_memory_low.py é o processo principal, executado como usuário normal.
-- src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema.
+- src/02_session_memory_low.py é o processo principal, executado como usuário normal; valida ownership/tipo/permissões dos diretórios HOME/.config/systemd antes de planejar os drop-ins locais.
+- src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema. Verifica ancestrais root-owned, journals e locks sem symlink/hardlinks inesperados.
 - src/02_session_memory_low.sh é agora um stub não-executável.
 - O helper é instalado em /usr/libexec/hypr-setup/02_session_memory_low_helper.py apenas quando algum arquivo system-manager precisa de CREATE. Ele é root:root 0755; um helper root-owned existente com código diferente não é sobrescrito automaticamente.
 - O processo principal usa FileTransaction para os dois arquivos locais e coordena a operação em ~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json.
