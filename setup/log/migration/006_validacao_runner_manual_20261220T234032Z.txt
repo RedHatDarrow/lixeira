@@ -1,0 +1,65 @@
+VALIDAÇÃO DO RUNNER MANUAL
+Data UTC: 20261220T234032Z
+Escopo: coletor sanitizado do autostart, testes unitários e compilação Python.
+Nenhuma opção --install será executada.
+Nenhum drop-in, serviço ou política do sistema será alterado.
+
+Relatório sanitizado criado: log/migration/005_hyprland_setup_autostart_20261220T234032Z.txt
+Referências encontradas: 0
+Nenhuma configuração de inicialização foi alterada.
+
+Autostart collector exit status: 0
+test_modes_are_mutually_exclusive (test_core.CliTests.test_modes_are_mutually_exclusive) ... ok
+test_no_arguments_defaults_to_dry_run (test_core.CliTests.test_no_arguments_defaults_to_dry_run) ... ok
+test_auto_install_logger_has_no_console_handler (test_core.RuntimeContractTests.test_auto_install_logger_has_no_console_handler) ... ok
+test_auto_install_suppresses_stdout_stderr_and_stdin (test_core.RuntimeContractTests.test_auto_install_suppresses_stdout_stderr_and_stdin) ... ok
+test_file_lock_rejects_concurrent_instance (test_core.RuntimeContractTests.test_file_lock_rejects_concurrent_instance) ... ok
+test_read_only_modes_do_not_read_terminal_stdin (test_core.RuntimeContractTests.test_read_only_modes_do_not_read_terminal_stdin) ... Starting test-readonly-stdin (mode=dry-run)
+Completed test-readonly-stdin (mode=dry-run)
+Starting test-readonly-stdin (mode=status)
+Completed test-readonly-stdin (mode=status)
+ok
+test_systemctl_user_calls_always_include_no_pager (test_core.RuntimeContractTests.test_systemctl_user_calls_always_include_no_pager) ... ok
+test_unprivileged_auto_install_refuses_pkexec (test_core.RuntimeContractTests.test_unprivileged_auto_install_refuses_pkexec) ... ok
+test_allowed_root_must_already_exist (test_core.TransactionTests.test_allowed_root_must_already_exist) ... ok
+test_automatic_rollback_preserves_external_edit_made_during_validation (test_core.TransactionTests.test_automatic_rollback_preserves_external_edit_made_during_validation) ... ok
+test_create_and_rollback_restores_missing_state (test_core.TransactionTests.test_create_and_rollback_restores_missing_state) ... ok
+test_dry_run_does_not_create_files_or_manifest (test_core.TransactionTests.test_dry_run_does_not_create_files_or_manifest) ... ok
+test_existing_unknown_file_is_not_overwritten (test_core.TransactionTests.test_existing_unknown_file_is_not_overwritten) ... ok
+test_external_edit_blocks_rollback_without_deleting_user_data (test_core.TransactionTests.test_external_edit_blocks_rollback_without_deleting_user_data) ... ok
+test_failed_update_restores_previous_managed_generation (test_core.TransactionTests.test_failed_update_restores_previous_managed_generation) ... ok
+test_identical_preexisting_file_is_kept_and_not_removed_by_rollback (test_core.TransactionTests.test_identical_preexisting_file_is_kept_and_not_removed_by_rollback) ... ok
+test_manifest_cannot_escape_allowed_roots (test_core.TransactionTests.test_manifest_cannot_escape_allowed_roots) ... ok
+test_prepared_transaction_can_be_recovered_after_interruption (test_core.TransactionTests.test_prepared_transaction_can_be_recovered_after_interruption) ... ok
+test_rollback_preserves_external_content_in_created_directory_and_can_retry (test_core.TransactionTests.test_rollback_preserves_external_content_in_created_directory_and_can_retry) ... ok
+test_snapshot_round_trip_and_metadata (test_core.TransactionTests.test_snapshot_round_trip_and_metadata) ... ok
+test_update_preserves_original_state_for_user_rollback (test_core.TransactionTests.test_update_preserves_original_state_for_user_rollback) ... ok
+test_validation_failure_rolls_back_files_and_manifest (test_core.TransactionTests.test_validation_failure_rolls_back_files_and_manifest) ... ok
+test_refuses_symlink_target (test_filesystem.FilesystemTests.test_refuses_symlink_target) ... ok
+test_restore_previous_contents_and_mode (test_filesystem.FilesystemTests.test_restore_previous_contents_and_mode) ... ok
+test_manual_oomd_step_refuses_unattended_install_before_systemd_access (test_phase06.Phase06PolicyTests.test_manual_oomd_step_refuses_unattended_install_before_systemd_access) ... ok
+test_oomctl_parser_separates_memory_and_swap_sections (test_phase06.Phase06PolicyTests.test_oomctl_parser_separates_memory_and_swap_sections) ... ok
+test_policy_payloads_keep_the_approved_oomd_values (test_phase06.Phase06PolicyTests.test_policy_payloads_keep_the_approved_oomd_values) ... ok
+test_static_preflight_probes_user_root_without_dumping_environment (test_phase06.Phase06PolicyTests.test_static_preflight_probes_user_root_without_dumping_environment) ... ok
+test_runner_invokes_argument_vector_without_shell (test_process.ProcessTests.test_runner_invokes_argument_vector_without_shell) ... ok
+test_unattended_and_readonly_modes_reject_explicit_stdin (test_process.ProcessTests.test_unattended_and_readonly_modes_reject_explicit_stdin) ... ok
+test_unattended_and_readonly_subprocesses_have_no_terminal_stdin (test_process.ProcessTests.test_unattended_and_readonly_subprocesses_have_no_terminal_stdin) ... ok
+test_confirmation_requires_an_explicit_yes (test_runner.RunnerCliTests.test_confirmation_requires_an_explicit_yes) ... ok
+test_default_invocation_requires_interactive_terminal (test_runner.RunnerCliTests.test_default_invocation_requires_interactive_terminal) ... ok
+test_fingerprint_includes_project_data_outside_src (test_runner.RunnerCliTests.test_fingerprint_includes_project_data_outside_src) ... ok
+test_legacy_shell_runner_is_non_executing_stub (test_runner.RunnerCliTests.test_legacy_shell_runner_is_non_executing_stub) ... ok
+test_manual_install_requires_interactive_terminal (test_runner.RunnerCliTests.test_manual_install_requires_interactive_terminal) ... ok
+test_registry_contains_only_approved_installation_phases (test_runner.RunnerCliTests.test_registry_contains_only_approved_installation_phases) ... ok
+test_registry_uses_fixed_install_arguments_for_each_phase (test_runner.RunnerCliTests.test_registry_uses_fixed_install_arguments_for_each_phase) ... ok
+test_runner_does_not_expose_global_rollback_cli (test_runner.RunnerCliTests.test_runner_does_not_expose_global_rollback_cli) ... ok
+test_runner_does_not_expose_unattended_install (test_runner.RunnerCliTests.test_runner_does_not_expose_unattended_install) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 0.270s
+
+OK
+
+Unittest exit status: 0
+Compileall exit status: 0
+
+RESULT=PASS
