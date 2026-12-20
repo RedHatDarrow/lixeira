@@ -184,6 +184,8 @@ def run_child(step: Step, mode: Mode, logger) -> None:
 
 
 def execute(mode: Mode, logger) -> int:
+    if mode not in {Mode.DRY_RUN, Mode.STATUS, Mode.INSTALL}:
+        raise InstallerError(f"Unsupported mode for the manual setup runner: {mode.value}")
     validate_registry()
     machine_id = read_machine_id()
     for directory in (STATE_DIR, RUNNER_STATE, STAMPS_DIR):
