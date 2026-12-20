@@ -706,7 +706,7 @@ A fase 02 foi migrada para Python no código versionado. O objetivo continua sen
 - `src/02_session_memory_low.sh`: stub Bash legado não-executável.
 - `src/setup.py`: registra a fase Python e inclui o helper no fingerprint da etapa, sem executá-lo como fase independente.
 
-O processo principal não é executado como root. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; um helper existente com conteúdo diferente não é sobrescrito automaticamente.
+O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd` e `~/.config/systemd/user`. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; um helper existente com conteúdo diferente não é sobrescrito automaticamente.
 
 ### 12.2 Fronteira privilegiada
 
