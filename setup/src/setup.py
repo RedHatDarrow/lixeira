@@ -151,7 +151,7 @@ def step_fingerprint(step: Step) -> str:
     for path in paths:
         if path.is_symlink() or not path.is_file():
             raise InstallerError(f"Cannot fingerprint missing/unsafe setup dependency: {path}")
-        digest.update(path.relative_to(ROOT).as_posix().encode("utf-8"))
+        digest.update(path.relative_to(ROOT.parent).as_posix().encode("utf-8"))
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
