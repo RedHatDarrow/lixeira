@@ -1,0 +1,469 @@
+# 002 — Validação da base Python e identificação de caminhos OOMD externos
+Data local: 2026-12-19T21:23:47.026735-03:00
+Projeto: /home/pessoal/github/lixeira/setup
+Script: /home/pessoal/github/lixeira/setup/tools/migration/002_validar_base_python_e_oomd.py
+UID real/efetivo: 1000/1000
+Python: /usr/bin/python3
+Versão: 3.14.10 (main, Dec  8 2026, 12:11:07) [GCC 16.2.1 20261122]
+Kernel: 7.3.9-1-cachyos
+
+ESCOPO: testes isolados, compilação em memória e consultas somente leitura.
+Nenhuma instalação, alteração de política ou daemon-reload será executado.
+As fases 06 --status/--dry-run podem atualizar somente seus logs e lock locais.
+
+==============================================================================
+CLI help — sem alterar configurações
+==============================================================================
+
+### setup.py --help
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/setup.py --help
+Exit status: 0
+usage: setup.py [-h] [--dry-run | --status | --install | --auto-install]
+
+Orchestrate registered CachyOS/Hyprland setup steps.
+
+options:
+  -h, --help      show this help message and exit
+  --dry-run
+  --status
+  --install
+  --auto-install
+
+### 06_oomd_tuning.py --help
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/06_oomd_tuning.py --help
+Exit status: 0
+usage: 06_oomd_tuning.py [-h] [--dry-run | --status | --install |
+                         --auto-install | --rollback]
+
+Configure systemd-oomd monitoring for the current user's application tree.
+
+options:
+  -h, --help      show this help message and exit
+  --dry-run
+  --status
+  --install
+  --auto-install
+  --rollback
+
+==============================================================================
+Compilação sintática em memória — sem gerar __pycache__
+==============================================================================
+Arquivos verificados: 21
+Resultado: todos os arquivos compilaram sem gerar bytecode.
+
+==============================================================================
+Suíte automatizada
+==============================================================================
+
+### python -m unittest discover -s tests -v
+$ /usr/bin/python3 -m unittest discover -s tests -v
+Exit status: 0
+test_modes_are_mutually_exclusive (test_core.CliTests.test_modes_are_mutually_exclusive) ... ok
+test_no_arguments_defaults_to_dry_run (test_core.CliTests.test_no_arguments_defaults_to_dry_run) ... ok
+test_auto_install_logger_has_no_console_handler (test_core.RuntimeContractTests.test_auto_install_logger_has_no_console_handler) ... ok
+test_auto_install_suppresses_stdout_stderr_and_stdin (test_core.RuntimeContractTests.test_auto_install_suppresses_stdout_stderr_and_stdin) ... ok
+test_file_lock_rejects_concurrent_instance (test_core.RuntimeContractTests.test_file_lock_rejects_concurrent_instance) ... ok
+test_read_only_modes_do_not_read_terminal_stdin (test_core.RuntimeContractTests.test_read_only_modes_do_not_read_terminal_stdin) ... Starting test-readonly-stdin (mode=dry-run)
+Completed test-readonly-stdin (mode=dry-run)
+Starting test-readonly-stdin (mode=status)
+Completed test-readonly-stdin (mode=status)
+ok
+test_systemctl_user_calls_always_include_no_pager (test_core.RuntimeContractTests.test_systemctl_user_calls_always_include_no_pager) ... ok
+test_unprivileged_auto_install_refuses_pkexec (test_core.RuntimeContractTests.test_unprivileged_auto_install_refuses_pkexec) ... ok
+test_allowed_root_must_already_exist (test_core.TransactionTests.test_allowed_root_must_already_exist) ... ok
+test_automatic_rollback_preserves_external_edit_made_during_validation (test_core.TransactionTests.test_automatic_rollback_preserves_external_edit_made_during_validation) ... ok
+test_create_and_rollback_restores_missing_state (test_core.TransactionTests.test_create_and_rollback_restores_missing_state) ... ok
+test_dry_run_does_not_create_files_or_manifest (test_core.TransactionTests.test_dry_run_does_not_create_files_or_manifest) ... ok
+test_existing_unknown_file_is_not_overwritten (test_core.TransactionTests.test_existing_unknown_file_is_not_overwritten) ... ok
+test_external_edit_blocks_rollback_without_deleting_user_data (test_core.TransactionTests.test_external_edit_blocks_rollback_without_deleting_user_data) ... ok
+test_failed_update_restores_previous_managed_generation (test_core.TransactionTests.test_failed_update_restores_previous_managed_generation) ... ok
+test_identical_preexisting_file_is_kept_and_not_removed_by_rollback (test_core.TransactionTests.test_identical_preexisting_file_is_kept_and_not_removed_by_rollback) ... ok
+test_manifest_cannot_escape_allowed_roots (test_core.TransactionTests.test_manifest_cannot_escape_allowed_roots) ... ok
+test_prepared_transaction_can_be_recovered_after_interruption (test_core.TransactionTests.test_prepared_transaction_can_be_recovered_after_interruption) ... ok
+test_rollback_preserves_external_content_in_created_directory_and_can_retry (test_core.TransactionTests.test_rollback_preserves_external_content_in_created_directory_and_can_retry) ... ok
+test_snapshot_round_trip_and_metadata (test_core.TransactionTests.test_snapshot_round_trip_and_metadata) ... ok
+test_update_preserves_original_state_for_user_rollback (test_core.TransactionTests.test_update_preserves_original_state_for_user_rollback) ... ok
+test_validation_failure_rolls_back_files_and_manifest (test_core.TransactionTests.test_validation_failure_rolls_back_files_and_manifest) ... ok
+test_refuses_symlink_target (test_filesystem.FilesystemTests.test_refuses_symlink_target) ... ok
+test_restore_previous_contents_and_mode (test_filesystem.FilesystemTests.test_restore_previous_contents_and_mode) ... ok
+test_manual_oomd_step_refuses_unattended_install_before_systemd_access (test_phase06.Phase06PolicyTests.test_manual_oomd_step_refuses_unattended_install_before_systemd_access) ... ok
+test_oomctl_parser_separates_memory_and_swap_sections (test_phase06.Phase06PolicyTests.test_oomctl_parser_separates_memory_and_swap_sections) ... ok
+test_policy_payloads_keep_the_approved_oomd_values (test_phase06.Phase06PolicyTests.test_policy_payloads_keep_the_approved_oomd_values) ... ok
+test_static_preflight_probes_user_root_without_dumping_environment (test_phase06.Phase06PolicyTests.test_static_preflight_probes_user_root_without_dumping_environment) ... ok
+test_runner_invokes_argument_vector_without_shell (test_process.ProcessTests.test_runner_invokes_argument_vector_without_shell) ... ok
+test_unattended_and_readonly_modes_reject_explicit_stdin (test_process.ProcessTests.test_unattended_and_readonly_modes_reject_explicit_stdin) ... ok
+test_unattended_and_readonly_subprocesses_have_no_terminal_stdin (test_process.ProcessTests.test_unattended_and_readonly_subprocesses_have_no_terminal_stdin) ... ok
+test_runner_does_not_expose_global_rollback_cli (test_runner.RunnerCliTests.test_runner_does_not_expose_global_rollback_cli) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.076s
+
+OK
+
+==============================================================================
+Verificação estática de exposição do ambiente
+==============================================================================
+OK: fase 06 não chama show_environment
+OK: cliente systemd não expõe show_environment
+
+==============================================================================
+Fase 06 — status e dry-run após a correção de logging
+==============================================================================
+
+### 06_oomd_tuning.py --status
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/06_oomd_tuning.py --status
+Exit status: 0
+Starting 06_oomd_tuning (mode=status)
+Managed drop-in state:
+EXACT    /home/rhd/.config/systemd/user/slice.d/20-desktop-oomd-baseline.conf
+EXACT    /home/rhd/.config/systemd/user/app.slice.d/30-desktop-oomd-monitor.conf
+EXACT    /home/rhd/.config/systemd/user/app-.scope.d/10-desktop-oomd-defaults.conf
+Transaction manifest: absent
+[systemctl] systemd 262 (262.2-1-arch)
+[systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[oomctl] Dry Run: no
+[oomctl] Swap Used Limit: 90.00%
+[oomctl] Default Memory Pressure Limit: 60.00%
+[oomctl] Default Memory Pressure Duration: 30s
+[oomctl] System Context:
+[oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[oomctl] 	Swap: Used: 820K, Total: 7.9G
+[oomctl] Swap Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] Memory Pressure Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Memory Pressure Limit: 80.00%
+[oomctl] 		Memory Pressure Duration: 30s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[oomctl] 		Current Memory Usage: 247.5M
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 0B
+[oomctl] 		Pgscan: 1401
+[oomctl] 		Last Pgscan: 1401
+[oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[oomctl] 		Memory Pressure Limit: 60.00%
+[oomctl] 		Memory Pressure Duration: 10s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[oomctl] 		Current Memory Usage: 9.6G
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 2G
+[oomctl] 		Pgscan: 0
+[oomctl] 		Last Pgscan: 0
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=kill
+[systemctl] ManagedOOMMemoryPressureLimit=2576980377
+[systemctl] ManagedOOMMemoryPressureDurationUSec=10s
+[systemctl] -.slice                                                              loaded active   active Root Slice
+[systemctl] app-dbus\x2d:1.2\x2dorg.freedesktop.impl.portal.desktop.strata.slice loaded active   active Slice /app/dbus-:1.2-org.freedesktop.impl.portal.desktop.strata
+[systemctl] app-dbus\x2d:1.33\x2dorg.a11y.atspi.Registry.slice                   loaded active   active Slice /app/dbus-:1.33-org.a11y.atspi.Registry
+[systemctl] app-graphical.slice                                                  loaded active   active User Graphical Application Slice
+[systemctl] app-interactive.slice                                                loaded active   active Slice /app/interactive
+[systemctl] app.slice                                                            loaded active   active User Application Slice
+[systemctl] background.slice                                                     loaded active   active User Background Tasks Slice
+[systemctl] machine.slice                                                        loaded inactive dead   Virtual Machine and Container Slice
+[systemctl] session-graphical.slice                                              loaded active   active User Graphical Session Application Slice
+[systemctl] session.slice                                                        loaded active   active User Core Session Slice
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] app-com.vivaldi.Vivaldi-9812.scope                    loaded active running app-com.vivaldi.Vivaldi-9812.scope
+[systemctl] app-desktop\x2dplus-281129.scope                      loaded active running app-desktop\x2dplus-281129.scope
+[systemctl] app-ghostty-surface-transient-329161.scope            loaded active running app-ghostty-surface-transient-329161.scope
+[systemctl] app-menu.kando.Kando-3827.scope                       loaded active running app-menu.kando.Kando-3827.scope
+[systemctl] app-org.kde.dolphin-25454.scope                       loaded active running app-org.kde.dolphin-25454.scope
+[systemctl] init.scope                                            loaded active running System and Service Manager
+[systemctl] kitty-328100-0.scope                                  loaded active running kitty child process: 328149 launched by: 328100
+[systemctl] kitty-3828-0.scope                                    loaded active running kitty child process: 5623 launched by: 3828
+[systemctl] tmux-spawn-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope loaded active running tmux child pane 6923 launched by process 6516
+[systemctl] tmux-spawn-b89ea66c-aa1a-446d-9aca-f491bcf73147.scope loaded active running tmux child pane 328162 launched by process 6516
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.vivaldi.Vivaldi-9812.scope
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-desktop\x2dplus-281129.scope
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-ghostty-surface-transient-329161.scope
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-interactive.slice/app-menu.kando.Kando-3827.scope
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.kde.dolphin-25454.scope
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[oomctl] Dry Run: no
+[oomctl] Swap Used Limit: 90.00%
+[oomctl] Default Memory Pressure Limit: 60.00%
+[oomctl] Default Memory Pressure Duration: 30s
+[oomctl] System Context:
+[oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[oomctl] 	Swap: Used: 820K, Total: 7.9G
+[oomctl] Swap Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] Memory Pressure Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Memory Pressure Limit: 80.00%
+[oomctl] 		Memory Pressure Duration: 30s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[oomctl] 		Current Memory Usage: 246.6M
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 0B
+[oomctl] 		Pgscan: 1401
+[oomctl] 		Last Pgscan: 1401
+[oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[oomctl] 		Memory Pressure Limit: 60.00%
+[oomctl] 		Memory Pressure Duration: 10s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[oomctl] 		Current Memory Usage: 9.7G
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 2G
+[oomctl] 		Pgscan: 0
+[oomctl] 		Last Pgscan: 0
+Verified OOMD topology: app.slice is the only user memory-pressure monitor; no user swap monitors.
+Verified 5 loaded app-*.scope units are auto/auto.
+SUCCESS: the effective OOMD policy is verified.
+Completed 06_oomd_tuning (mode=status)
+
+### 06_oomd_tuning.py --dry-run
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/06_oomd_tuning.py --dry-run
+Exit status: 0
+Starting 06_oomd_tuning (mode=dry-run)
+[systemctl] systemd 262 (262.2-1-arch)
+[systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
+[systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[oomctl] Dry Run: no
+[oomctl] Swap Used Limit: 90.00%
+[oomctl] Default Memory Pressure Limit: 60.00%
+[oomctl] Default Memory Pressure Duration: 30s
+[oomctl] System Context:
+[oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[oomctl] 	Swap: Used: 820K, Total: 7.9G
+[oomctl] Swap Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[oomctl] 		Swap Usage: 0B
+[oomctl] Memory Pressure Monitored CGroups:
+[oomctl] 	Path: /system.slice
+[oomctl] 		Memory Pressure Limit: 80.00%
+[oomctl] 		Memory Pressure Duration: 30s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[oomctl] 		Current Memory Usage: 246.6M
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 0B
+[oomctl] 		Pgscan: 1401
+[oomctl] 		Last Pgscan: 1401
+[oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[oomctl] 		Memory Pressure Limit: 60.00%
+[oomctl] 		Memory Pressure Duration: 10s
+[oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[oomctl] 		Current Memory Usage: 9.7G
+[oomctl] 		Memory Min: 0B
+[oomctl] 		Memory Low: 2G
+[oomctl] 		Pgscan: 0
+[oomctl] 		Last Pgscan: 0
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[systemctl] ManagedOOMSwap=auto
+[systemctl] ManagedOOMMemoryPressure=auto
+[KEEP] /home/rhd/.config/systemd/user/app-.scope.d/10-desktop-oomd-defaults.conf
+[KEEP] /home/rhd/.config/systemd/user/app.slice.d/30-desktop-oomd-monitor.conf
+[KEEP] /home/rhd/.config/systemd/user/slice.d/20-desktop-oomd-baseline.conf
+DRY-RUN: no systemd drop-in, unit property, or systemd manager state was changed.
+Policy: app.slice pressure kill at 60%% for 10s; swap=auto; user slices and app scopes auto/auto.
+Completed 06_oomd_tuning (mode=dry-run)
+
+==============================================================================
+Identificação de caminhos OOMD fora do UID atual
+==============================================================================
+
+### oomctl dump
+$ oomctl --no-pager dump
+Exit status: 0
+Dry Run: no
+Swap Used Limit: 90.00%
+Default Memory Pressure Limit: 60.00%
+Default Memory Pressure Duration: 30s
+System Context:
+	Memory: Used: 8.6G, Total: 58.7G
+	Swap: Used: 820K, Total: 7.9G
+Swap Monitored CGroups:
+	Path: /system.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+		Swap Usage: 0B
+	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+		Swap Usage: 0B
+Memory Pressure Monitored CGroups:
+	Path: /system.slice
+		Memory Pressure Limit: 80.00%
+		Memory Pressure Duration: 30s
+		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+		Current Memory Usage: 246.6M
+		Memory Min: 0B
+		Memory Low: 0B
+		Pgscan: 1401
+		Last Pgscan: 1401
+	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+		Memory Pressure Limit: 60.00%
+		Memory Pressure Duration: 10s
+		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+		Current Memory Usage: 9.7G
+		Memory Min: 0B
+		Memory Low: 2G
+		Pgscan: 0
+		Last Pgscan: 0
+UID atual: 1000
+UIDs externos citados no oomctl dump: [60578]
+
+--- UID 60578 ---
+passwd: nenhum usuário local encontrado para este UID
+
+### Unidades system carregadas relacionadas ao UID 60578
+$ systemctl --no-pager list-units --all --type=slice --no-legend --plain
+Exit status: 0
+-.slice                               loaded active   active Root Slice
+machine.slice                         loaded inactive dead   Virtual Machine and Container Slice
+system-dirmngr.slice                  loaded active   active Slice /system/dirmngr
+system-getty.slice                    loaded active   active Slice /system/getty
+system-gpg\x2dagent.slice             loaded active   active Slice /system/gpg-agent
+system-gpg\x2dagent\x2dbrowser.slice  loaded active   active Slice /system/gpg-agent-browser
+system-gpg\x2dagent\x2dextra.slice    loaded active   active Slice /system/gpg-agent-extra
+system-gpg\x2dagent\x2dssh.slice      loaded active   active Slice /system/gpg-agent-ssh
+system-keyboxd.slice                  loaded active   active Slice /system/keyboxd
+system-modprobe.slice                 loaded active   active Slice /system/modprobe
+system-systemd\x2dfsck.slice          loaded active   active Slice /system/systemd-fsck
+system-systemd\x2dpcrlogin.slice      loaded inactive dead   Slice /system/systemd-pcrlogin
+system-systemd\x2dzram\x2dsetup.slice loaded active   active Slice /system/systemd-zram-setup
+system.slice                          loaded active   active System Slice
+user-1000.slice                       loaded active   active User Slice of UID 1000
+user.slice                            loaded active   active User and Session Slice
+Unidades correspondentes:
+nenhuma user-UID.slice carregada
+cgroup directory: ausente (/sys/fs/cgroup/user.slice/user-60578.slice)
+Cgroups desse UID citados pelo oomctl: 10
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+AUSENTE: /user.slice/user-60578.slice/user@60578.service/session.slice
+
+### loginctl user-status 60578
+$ loginctl --no-pager user-status 60578
+Exit status: 1
+Failed to look up user 60578: No such process
+
+==============================================================================
+FIM DO RELATÓRIO
+Revise dados locais antes de publicar este arquivo.
