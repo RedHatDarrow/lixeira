@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 """Narrow privileged transaction for phase 02 system-manager drop-ins.
 
 This helper accepts only apply/rollback. The target UID is taken from
@@ -156,7 +156,7 @@ class SystemDropinTransaction:
             "LC_ALL": "C",
         }
         result = subprocess.run(
-            ["systemctl", "--no-pager", "daemon-reload"],
+            ["/usr/bin/systemctl", "--no-pager", "daemon-reload"],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -343,7 +343,12 @@ class SystemDropinTransaction:
             if previous is not None:
                 if previous["state"] in {"prepared", "rollback_failed"}:
                     raise HelperError("An interrupted system transaction exists; run rollback first.")
-                self.preflight()
+                plan = self.preflight()
+                if any(action != "KEEP" for _path, action in plan):
+                    raise HelperError(
+                        "A previously committed system drop-in is no longer exact; "
+                        "refusing to recreate or overwrite it automatically."
+                    )
                 self._verify_committed(previous)
                 return False
 
@@ -441,7 +446,11 @@ class SystemDropinTransaction:
                 raise HelperError(f"Previously created system drop-in is missing: {path}")
             if (info.st_dev, info.st_ino) != (entry.get("dev"), entry.get("ino")):
                 raise HelperError(f"Previously created system drop-in was replaced: {path}")
-            if path.read_bytes() != self._target_content(entry["relative"]):
+            if (
+                path.read_bytes() != self._target_content(entry["relative"])
+                or (info.st_uid, info.st_gid) != self.owner
+                or stat.S_IMODE(info.st_mode) != EXPECTED_MODE
+            ):
                 raise HelperError(f"Previously created system drop-in was modified: {path}")
 
     def _rollback_data(self, data: dict[str, Any]) -> None:
