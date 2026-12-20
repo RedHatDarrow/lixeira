@@ -20,7 +20,7 @@ application-policy utility). The application catalogue is outside `src/`, at
 
 ## Universal command contract
 
-Every installer step accepts exactly one of:
+Every migrated Python installer component using the shared CLI accepts exactly one of:
 
 - no option or `--dry-run`: preflight and show the plan; no configuration changes;
 - `--status`: inspect managed files and effective state, read-only;
@@ -35,7 +35,10 @@ fail before changing configuration. `--install` may use Polkit through an
 explicit privileged helper where a later step requires it.
 
 This component-level contract does not make the central runner unattended:
-`src/setup.py` deliberately does not expose `--auto-install`.
+`src/setup.py` deliberately does not expose `--auto-install`. Legacy Bash
+phases keep their existing command-line interfaces; the central runner passes
+their fixed installation arguments from the allowlist rather than assuming
+that every script has the same default mode.
 
 ## Shared library
 
