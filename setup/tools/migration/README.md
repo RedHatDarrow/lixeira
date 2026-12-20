@@ -4,7 +4,7 @@ Esta pasta contém scripts de coleta usados durante a migração e validação d
 
 ## Convenção
 
-- Um script por etapa de coleta, com prefixo numérico: `NNN_coletar_<alvo>.py`.
+- Um script por etapa de coleta, com prefixo numérico: `NNN_<ação>_<alvo>.py`.
 - O script deve poder ser executado a partir de qualquer diretório.
 - O destino do relatório deve ser resolvido relativamente ao diretório do próprio script, nunca pelo diretório de trabalho atual.
 - Os relatórios correspondentes ficam em `../../log/migration/`, mantendo o prefixo numérico do coletor.
@@ -19,6 +19,12 @@ Esta pasta contém scripts de coleta usados durante a migração e validação d
 - Não imprimir variáveis de ambiente completas, credenciais, tokens ou conteúdo de arquivos de autenticação.
 - Quando um coletor chamar modos de diagnóstico de outro componente, documentar qualquer efeito colateral restrito a logs ou locks.
 
-## Primeiro coletor
+## Coletores
 
-`001_coletar_estado_cachyos_fase06.py` coleta o ambiente, estado systemd/cgroups/OOMD, drop-ins e manifesto da fase 06. Também executa `06_oomd_tuning.py --status` e `--dry-run` como o usuário normal. Esses dois modos não alteram a configuração do sistema, mas o próprio componente grava seus logs e usa o lock habitual em `~/.local/state/hypr-setup/`.
+### 001 — estado CachyOS / fase 06
+
+`001_coletar_estado_cachyos_fase06.py` coleta o ambiente, estado systemd/cgroups/OOMD, drop-ins e manifesto da fase 06. Também executa `06_oomd_tuning.py --status` e `--dry-run` como o usuário normal. Esses modos não alteram a configuração do sistema, mas o próprio componente grava seus logs e usa o lock habitual em `~/.local/state/hypr-setup/`.
+
+### 002 — testes Python / caminhos OOMD externos
+
+`002_validar_base_python_e_oomd.py` compila os arquivos Python em memória, executa `unittest`, valida os CLIs de ajuda, repete `--status` e `--dry-run` da fase 06 e identifica a origem/estado dos UIDs externos listados pelo `oomctl dump`. A inspeção de cgroups limita-se aos caminhos citados pelo próprio OOMD.
