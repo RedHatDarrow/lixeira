@@ -226,6 +226,13 @@ class Phase02HelperTests(unittest.TestCase):
         self.assertEqual(manifest["state"], "rollback_failed")
         self.assertEqual(self.reloads, 2)
 
+    def test_privileged_helper_rejects_world_writable_parent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            helper_path = Path(directory) / "helper.py"
+            with patch.object(PHASE02_MODULE, "ROOT_HELPER", helper_path):
+                with self.assertRaises(PreflightError):
+                    PHASE02_MODULE._verify_root_helper_parent()
+
     def test_auto_install_refuses_any_create_without_privilege(self) -> None:
         with self.assertRaises(PreflightError):
             PHASE02["enforce_auto_install_read_only"](
