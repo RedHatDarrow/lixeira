@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import secrets
 import stat
 import subprocess
@@ -235,11 +236,28 @@ class SystemDropinTransaction:
         current_info = current.stat()
         if (current_info.st_uid, current_info.st_gid) != self.owner or not stat.S_ISDIR(current_info.st_mode):
             raise HelperError("Unsafe parent for privileged transaction state.")
+        if self.require_root:
+            ancestor = self.state_root.parent
+            while ancestor != Path("/"):
+                ancestor_info = _lstat(ancestor)
+                if ancestor_info is not None:
+                    if (
+                        not stat.S_ISDIR(ancestor_info.st_mode)
+                        or (ancestor_info.st_uid, ancestor_info.st_gid) != self.owner
+                        or stat.S_IMODE(ancestor_info.st_mode) & 0o022
+                    ):
+                        raise HelperError(
+                            f"Privileged transaction-state ancestor has unsafe owner, type or mode: {ancestor}"
+                        )
+                ancestor = ancestor.parent
+
         for directory in reversed(missing):
             directory.mkdir(mode=0o700 if directory == self.state_root else 0o755)
+            os.chmod(directory, 0o700 if directory == self.state_root else 0o755)
             info = directory.stat()
             if (info.st_uid, info.st_gid) != self.owner:
                 raise HelperError(f"Unexpected owner on transaction directory: {directory}")
+            _fsync_directory(directory.parent)
         self.state_root.chmod(0o700)
         final_info = self.state_root.stat()
         if (final_info.st_uid, final_info.st_gid) != self.owner:
@@ -269,32 +287,58 @@ class SystemDropinTransaction:
         ):
             raise HelperError("Privileged transaction manifest schema is invalid.")
         allowed_content = {relative.as_posix(): content for relative, content in self.targets}
+        seen_files: set[str] = set()
         for entry in data["files"]:
-            if not isinstance(entry, dict) or entry.get("relative") not in allowed_content:
-                raise HelperError("Privileged transaction manifest contains an unknown target.")
-            if entry.get("sha256") != hashlib.sha256(allowed_content[entry["relative"]]).hexdigest():
+            if not isinstance(entry, dict):
+                raise HelperError("Privileged transaction manifest contains a malformed file entry.")
+            relative = entry.get("relative")
+            if not isinstance(relative, str) or relative not in allowed_content or relative in seen_files:
+                raise HelperError("Privileged transaction manifest contains an unknown or duplicate target.")
+            seen_files.add(relative)
+            if entry.get("sha256") != hashlib.sha256(allowed_content[relative]).hexdigest():
                 raise HelperError("Privileged transaction manifest target hash is invalid.")
-            if entry.get("stage") not in {"planned", "staged", "created"}:
+            stage = entry.get("stage")
+            if stage not in {"planned", "staged", "created"}:
                 raise HelperError("Privileged transaction manifest has an invalid file stage.")
-            if entry.get("temp_name") is not None and (
-                not isinstance(entry["temp_name"], str)
-                or Path(entry["temp_name"]).name != entry["temp_name"]
-                or not entry["temp_name"].startswith(".")
+            dev, ino = entry.get("dev"), entry.get("ino")
+            if any(value is not None and (type(value) is not int or value < 0) for value in (dev, ino)):
+                raise HelperError("Privileged transaction manifest has invalid file identity metadata.")
+            temp_name = entry.get("temp_name")
+            expected_temp = rf"\\.{re.escape(Path(relative).name)}\\.hypr-setup-[0-9a-f]{{24}}\\.tmp"
+            if temp_name is not None and (
+                not isinstance(temp_name, str) or re.fullmatch(expected_temp, temp_name) is None
             ):
                 raise HelperError("Privileged transaction manifest has an invalid temporary filename.")
+            if stage == "planned" and (dev is not None or ino is not None or temp_name is None):
+                raise HelperError("Planned file entry has inconsistent recovery metadata.")
+            if stage == "staged" and (dev is None or ino is None or temp_name is None):
+                raise HelperError("Staged file entry has incomplete recovery metadata.")
+            if stage == "created" and (dev is None or ino is None or temp_name is not None):
+                raise HelperError("Created file entry has inconsistent recovery metadata.")
         allowed_directories = {
             parent.relative_to(self.system_root).as_posix()
             for relative, _content in self.targets
             for parent in (self.system_root / relative).parents
             if parent != self.system_root and self.system_root in parent.parents
         }
+        seen_directories: set[str] = set()
         for entry in data["directories"]:
+            if not isinstance(entry, dict):
+                raise HelperError("Privileged transaction manifest contains a malformed directory entry.")
+            relative = entry.get("relative")
             if (
-                not isinstance(entry, dict)
-                or entry.get("relative") not in allowed_directories
+                not isinstance(relative, str)
+                or relative not in allowed_directories
+                or relative in seen_directories
                 or not isinstance(entry.get("created"), bool)
             ):
-                raise HelperError("Privileged transaction manifest contains an unknown directory.")
+                raise HelperError("Privileged transaction manifest contains an unknown or duplicate directory.")
+            seen_directories.add(relative)
+            dev, ino = entry.get("dev"), entry.get("ino")
+            if any(value is not None and (type(value) is not int or value < 0) for value in (dev, ino)):
+                raise HelperError("Privileged transaction manifest has invalid directory identity metadata.")
+            if entry["created"] != (dev is not None and ino is not None):
+                raise HelperError("Directory creation state and identity metadata are inconsistent.")
         return data
 
     def _write_manifest(self, data: dict[str, Any]) -> None:
@@ -305,10 +349,17 @@ class SystemDropinTransaction:
         _check_path(self.lock_path)
         fd = os.open(
             self.lock_path,
-            os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+            os.O_RDWR | os.O_CREAT | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
             0o600,
         )
-        os.fchown(fd, *self.owner)
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or (info.st_uid, info.st_gid) != self.owner
+        ):
+            os.close(fd)
+            raise HelperError("Privileged transaction lock has an unsafe type, link count or owner.")
         os.fchmod(fd, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX)
         return fd
@@ -388,8 +439,10 @@ class SystemDropinTransaction:
                     if directory.exists():
                         continue
                     directory.mkdir(mode=0o755)
+                    os.chmod(directory, 0o755)
                     info = directory.stat()
                     entry.update({"created": True, "dev": info.st_dev, "ino": info.st_ino})
+                    _fsync_directory(directory.parent)
                     self._write_manifest(data)
 
                 for entry in data["files"]:
