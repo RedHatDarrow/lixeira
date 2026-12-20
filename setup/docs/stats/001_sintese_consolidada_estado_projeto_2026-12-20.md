@@ -411,7 +411,7 @@ O relatório 004_estado_fase02.txt confirmou os cinco arquivos exact e os valore
 ### 12.2 Implementação e journals
 
 - src/02_session_memory_low.py é o processo principal, executado como usuário normal; valida ownership/tipo/permissões dos diretórios HOME/.config/systemd antes de planejar os drop-ins locais.
-- src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema. Verifica ancestrais root-owned, journals e locks sem symlink/hardlinks inesperados.
+- src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema. Verifica cadeia de diretórios root-owned e não graváveis do próprio helper, ancestrais system/state, journals e locks sem symlink/hardlinks inesperados.
 - src/02_session_memory_low.sh é agora um stub não-executável.
 - O helper é instalado em /usr/libexec/hypr-setup/02_session_memory_low_helper.py apenas quando algum arquivo system-manager precisa de CREATE. Ele é root:root 0755; um helper root-owned existente com código diferente não é sobrescrito automaticamente.
 - O processo principal usa FileTransaction para os dois arquivos locais e coordena a operação em ~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json. O coordenador registra separadamente a conclusão do rollback system/user para permitir retomada após falha parcial.
@@ -434,7 +434,7 @@ O rollback é limitado à propriedade demonstrada pelos journals: arquivos exact
 
 ### 12.4 Testes presentes e lacunas
 
-Foi adicionado tests/test_phase02.py com cenários de preflight CREATE sem escrita, criação/rollback em diretório temporário, KEEP de arquivos preexistentes, conflito, diretório-pai symlink, preservação de edição externa com journal rollback_failed, recusa de recriação de um alvo removido depois de commit, retomada de rollback coordenado sem repetir a etapa concluída e recusa de auto-install em presença de CREATE. O helper também valida ownership, tipo, permissões e link count de diretórios/journals root-owned. tests/test_runner.py verifica a fase Python, fingerprint do helper e stub Bash.
+Foi adicionado tests/test_phase02.py com cenários de preflight CREATE sem escrita, criação/rollback em diretório temporário, KEEP de arquivos preexistentes, conflito, diretório-pai symlink, preservação de edição externa com journal rollback_failed, recusa de recriação de um alvo removido depois de commit, retomada de rollback coordenado sem repetir a etapa concluída, rejeição de caminho inseguro para o helper root e recusa de auto-install em presença de CREATE. O helper também valida ownership, tipo, permissões e link count de diretórios/journals root-owned. tests/test_runner.py verifica a fase Python, fingerprint do helper e stub Bash.
 
 Ainda faltam testes explícitos de falhas em cada ponto da coordenação mista, falha do daemon-reload, falhas da verificação efetiva, crash/recovery entre os journals e divergência de status. Os testes adicionados ainda não foram executados nesta etapa.
 
