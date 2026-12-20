@@ -734,7 +734,7 @@ Sequência:
 6. Registrar a intenção do lote system-manager no coordenador e executá-lo pelo helper.
 7. Verificar MemoryLow em systemctl e nos cinco arquivos memory.low reais dos cgroups.
 8. Marcar o coordenador COMMITTED somente após as verificações.
-9. Em falha, tentar rollback system-manager e depois user-manager; preservar o coordenador como rollback_failed se qualquer reversão falhar.
+9. Em falha, tentar rollback system-manager e depois user-manager; registrar separadamente cada reversão concluída para que uma nova tentativa não repita uma etapa já revertida; preservar o coordenador como rollback_failed se qualquer reversão falhar.
 
 O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pelos manifestos. Quando os cinco arquivos já existiam exact antes da migração, eles são preservados; não se atribui retroativamente propriedade ao instalador Python sobre arquivos que o Bash antigo criou.
 
@@ -758,6 +758,7 @@ Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios tempor
 - rejeição de diretório-pai symlink;
 - preservação de edição externa e retenção de journal rollback_failed;
 - recusa de recriação de um destino removido depois de uma transação committed;
+- retomada de rollback coordenado sem repetir a etapa que já foi revertida com sucesso;
 - rejeição de auto-install quando existe CREATE.
 
 `tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
