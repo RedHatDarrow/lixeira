@@ -41,7 +41,7 @@ A estratégia combina:
 - systemd-oomd com monitoramento agregado de pressão de memória;
 - classificação de aplicativos por unidades systemd;
 - scripts reproduzíveis, idempotentes, verificáveis e reversíveis;
-- automação de instalação controlada por um runner.
+- execução coordenada de etapas somente após chamada manual do runner pelo usuário.
 
 Fora do escopo, salvo decisão posterior expressa:
 
@@ -334,7 +334,7 @@ A fundação usa a biblioteca padrão do Python. Não introduzir dependências e
 - --auto-install: mesma lógica da instalação, mas sem input, credenciais ou saída de progresso na tela; se precisar de privilégio e não houver contexto já autorizado, falhar antes de qualquer efeito.
 - --rollback: reverter somente a transação do próprio componente, com snapshots e verificação.
 
-A diferença entre install e auto-install é a interação/apresentação, não o rigor da política. Auto-install nunca deve invocar pkexec.
+A diferença entre install e auto-install é a interação/apresentação, não o rigor da política. Auto-install nunca deve invocar pkexec. Esse modo permanece no contrato de alguns componentes, mas não é exposto nem despachado pelo runner central.
 
 ### 10.2 Transações compartilhadas
 
@@ -348,9 +348,11 @@ src/06_oomd_tuning.py é a primeira etapa legada migrada para Python. Mantém os
 
 ### 10.4 Runner
 
-src/setup.py é o runner Python. Usa registro explícito de etapas, estado, locks, logs e fingerprints. Não descobre nem executa scripts Bash indiscriminadamente. Não há rollback global superficial; o rollback é por componente até existir um journal coordenado.
+src/setup.py é o runner Python e o único orquestrador aprovado. Usa registro explícito de etapas, estado, locks, logs e fingerprints. Não descobre scripts no filesystem nem executa Bash. Não existe mais uma propriedade automatic/manual por etapa: as etapas registradas só são encaminhadas quando o usuário chama explicitamente setup.py --install em um terminal interativo.
 
-No estado validado em 19/12, somente 06_oomd_tuning.py estava registrada como etapa, e está marcada como MANUAL. Assim, setup.py --install e --auto-install não instalam automaticamente as fases legadas nesta versão. Isso é intencional.
+O runner não aceita --auto-install e recusa --install quando stdin não é um TTY. Sem argumentos, executa dry-run; --status também é somente leitura. No estado atual, somente 06_oomd_tuning.py está registrada. --install encaminha --install para essa etapa e continua sujeito às suas validações/transações. Não há rollback global superficial; o rollback é por componente até existir um journal coordenado.
+
+src/setup.sh, o runner Bash antigo, foi convertido em stub inofensivo: não descobre, executa ou marca scripts como concluídos. Apenas informa o comando manual de setup.py. Uma chamada de autostart antiga apontando para setup.sh não configura o sistema.
 
 08_app_policy.py permanece ferramenta manual especializada, com comandos de catálogo e sync. Não quebrar essa CLI ao adaptar futuramente o contrato universal.
 
@@ -478,7 +480,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 5. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 6. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta; os registros antigos as destinavam a scopes especiais e integração/validação final dos launchers.
 7. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-8. Só incluir etapas no registro automático do runner após migração completa, testes, auto-install sem Polkit e rollback verificado.
+8. Incluir etapas no registry do runner somente após migração completa, revisão de segurança e testes; toda execução de instalação deve continuar condicionada à chamada manual de setup.py --install. Não haverá registro automático nem despacho de --auto-install pelo runner.
 9. Não introduzir rollback global sem journal coordenado de todas as etapas.
 10. Atualizar docs/SPEC.md quando uma decisão normativa mudar e atualizar este único arquivo 001_* quando o estado ou a evidência mudar de forma material. Manter um único documento de status em docs/stats/; o histórico das versões anteriores é preservado pelos commits do Git, não por novos registros incrementais.
 
@@ -509,7 +511,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 
 **Concluído e aplicado:** fases 01, 02, 04, 05, 06, 07 e 08, conforme as evidências funcionais de 09–12/12 e revalidação da fase06 em 19/12. Hierarquia MemoryLow 4G/1G; zram 8G lzo-rle; sysctl aprovado; OOMD agregado em app.slice 60%/10s; app-interactive com pesos 300; catálogo de 10 apps/3 grupos e 9 drop-ins; Rofi e Kando integrados; políticas principais auditadas.
 
-**Fundação Python:** setup_core, fase06 Python, setup.py runner e testes criados. Em 19/12, 32 testes passaram e os modos somente leitura da fase06 e do runner passaram no host. Nenhuma política foi reinstalada durante essa validação.
+**Fundação Python:** setup_core, fase06 Python, setup.py runner e testes criados. Em 19/12, 32 testes passaram e os modos somente leitura da fase06 e do runner passaram no host. Em 20/12, o runner foi ajustado para instalação exclusivamente manual: --install exige terminal interativo, --auto-install foi removido da CLI do runner e src/setup.sh tornou-se stub sem execução. Os testes específicos dessa mudança ainda precisam ser executados no checkout local. Nenhuma política foi reinstalada durante essa validação.
 
 **Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
 
