@@ -425,6 +425,10 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             if any(action != "KEEP" for _path, action in (*user_plan, *system_plan)):
                 raise PreflightError("One or more phase-02 drop-ins are missing or not exact.")
             user_manifest = component.status()
+            if (user_manifest is None) != (coordinator is None):
+                raise TransactionError(
+                    "The phase-02 user manifest and coordinator journal are inconsistent."
+                )
             if user_manifest is not None and user_manifest["state"] != "committed":
                 raise TransactionError("The user-manager phase-02 transaction is not committed.")
             if coordinator is not None and coordinator["state"] != "committed":
@@ -448,10 +452,11 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             raise PreflightError(f"Unsupported phase-02 mode: {mode.value}")
 
         _require_interactive()
-        if coordinator is None and component.status() is not None:
+        user_manifest = component.status()
+        if (user_manifest is None) != (coordinator is None):
             raise TransactionError(
-                "A phase-02 user-manager transaction exists without its coordinator journal. "
-                "Refusing to guess ownership; inspect the manifests before continuing."
+                "The phase-02 user manifest and coordinator journal are inconsistent. "
+                "Inspect both manifests before continuing."
             )
         if coordinator is not None:
             if coordinator["state"] == "committed":
