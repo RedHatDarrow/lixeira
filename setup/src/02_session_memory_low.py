@@ -121,9 +121,27 @@ def check_static_prerequisites(user: SystemdClient, system: SystemdClient) -> No
         raise PreflightError("systemctl is required.")
     if not Path("/sys/fs/cgroup/cgroup.controllers").is_file():
         raise PreflightError("Unified cgroup v2 is not mounted at /sys/fs/cgroup.")
-    ensure_no_symlink_parents(SYSTEMD_USER_DIR)
-    if not SYSTEMD_USER_DIR.is_dir():
-        raise PreflightError("The systemd user configuration directory does not exist.")
+    for directory in (
+        HOME,
+        HOME / ".config",
+        HOME / ".config/systemd",
+        SYSTEMD_USER_DIR,
+    ):
+        ensure_no_symlink_parents(directory)
+        try:
+            info = directory.lstat()
+        except OSError as exc:
+            raise PreflightError(
+                "The systemd user configuration directory tree is incomplete or unreadable."
+            ) from exc
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != UID
+            or stat.S_IMODE(info.st_mode) & 0o022
+        ):
+            raise PreflightError(
+                f"User configuration directory has unexpected type, owner or permissions: {directory}"
+            )
     user_root = user.show("-.slice", "ControlGroup").get("ControlGroup", "")
     if not user_root.startswith("/"):
         raise PreflightError("The systemd user manager is unavailable or its root cgroup cannot be resolved.")
