@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.4  
+**Versão:** 1.9  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -91,7 +91,7 @@ O diretório conhecido de instalação do usuário permanece:
 
 O nome local continua sendo setup; não renomear para PROJETO. O layout versionado atual separa os componentes em src/, e os diretórios data/, docs/, log/, tests/ e tools/ ficam ao lado de src/.
 
-A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr não estão versionados integralmente neste repositório. Registros históricos mostram o uso de bash "$HOME/.config/hypr/setup/setup.sh". O src/setup.sh versionado fica em outro caminho (src/setup.sh) e sua conversão em stub não substitui nem desativa automaticamente uma cópia antiga no caminho raiz ~/.config/hypr/setup/setup.sh. O ponto de chamada real ainda deve ser coletado e verificado antes de afirmar que toda inicialização automática foi removida. O coletor sanitizado tools/info/002_hyprland_setup_autostart.py examina os locais conhecidos do usuário. Não renomear a pasta local.
+A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr não estão versionados integralmente neste repositório. Registros históricos mostram o uso de bash "$HOME/.config/hypr/setup/setup.sh". Os stubs versionados em src/setup.sh e src/02_session_memory_low.sh não substituem cópias antigas fora desses caminhos. O coletor sanitizado tools/info/002_hyprland_setup_autostart.py não conseguiu examinar o diretório ~/.config/hypr porque ele é symlink; portanto, seu resultado vazio não prova ausência de chamada. O usuário decidiu remover manualmente a chamada local; o repositório não editará essa configuração externa nem presumirá que já foi removida. Não renomear a pasta local.
 
 ### 3.3 Estrutura atual versionada
 
@@ -110,9 +110,13 @@ setup/
 │       ├── 001_estado_cachyos_fase06.txt
 │       ├── 002_validacao_base_python_e_oomd.txt
 │       ├── 003_runner_setup_real.txt
-│       └── 004_estado_fase02.txt
+│       ├── 004_estado_fase02.txt
+│       ├── 005_hyprland_setup_autostart.txt
+│       └── 006_validacao_runner_manual_20261220T225313Z.txt
 ├── src/
 │   ├── 01_session_slice.sh
+│   ├── 02_session_memory_low.py
+│   ├── 02_session_memory_low_helper.py
 │   ├── 02_session_memory_low.sh
 │   ├── 04_zram_memory_tuning.sh
 │   ├── 05_memory_sysctl.sh
@@ -141,6 +145,7 @@ setup/
 │   ├── test_core.py
 │   ├── test_filesystem.py
 │   ├── test_phase06.py
+│   ├── test_phase02.py
 │   ├── test_process.py
 │   └── test_runner.py
 └── tools/
@@ -536,7 +541,7 @@ Registry de instalação atual, na ordem de execução:
 | Ordem | Script | Argumentos de instalação | Observação |
 |---:|---|---|---|
 | 1 | 01_session_slice.sh | sem argumentos | fase legada sem modo próprio de dry-run/status |
-| 2 | 02_session_memory_low.sh | --install | exige fronteira privilegiada e transação coordenada |
+| 2 | 02_session_memory_low.py | --install | helper system-manager fixo; o helper auxiliar entra no fingerprint |
 | 3 | 04_zram_memory_tuning.sh | sem argumentos | configuração persistente; não reinicia o zram ativo |
 | 4 | 05_memory_sysctl.sh | install | fase sysctl/udev com helper Polkit próprio |
 | 5 | 06_oomd_tuning.py | --install | implementação Python migrada e validada |
@@ -545,7 +550,7 @@ Registry de instalação atual, na ordem de execução:
 
 As fases 05, 07 e 08 têm dependências declaradas no registry. Uma fase que falha bloqueia as fases dependentes e interrompe a sequência para evitar efeitos adicionais em estado incerto. Uma fase que o usuário pula não é declarada concluída; o preflight da própria fase dependente ainda precisa comprovar as pré-condições reais.
 
-O runner executa a fase 06 exclusivamente por src/06_oomd_tuning.py. O arquivo Bash src/06_oomd_tuning.sh é uma implementação legada duplicada e fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
+O runner executa a fase 02 por src/02_session_memory_low.py e inclui src/02_session_memory_low_helper.py no fingerprint dessa etapa, sem registrar o helper como fase independente. O Bash src/02_session_memory_low.sh foi substituído por stub não-executável. A fase 06 continua sendo executada exclusivamente por src/06_oomd_tuning.py; a implementação Bash duplicada fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
 
 Comandos, a partir da raiz setup/:
 
@@ -558,7 +563,7 @@ python src/setup.py --dry-run
 
 A execução sem argumentos e --install são interativas e pedem confirmação antes de cada fase. --status e --dry-run não instalam configurações; quando uma fase não oferece um modo somente leitura, o runner informa que ela não foi executada.
 
-Não existe execução baseada em autostart, descoberta dinâmica ou flag automática de fase. Ainda assim, o call-site real da instalação local precisa ser verificado e removido do autostart quando existir. A exigência de TTY no runner é uma segunda barreira, não substitui a inspeção da configuração externa.
+Não existe execução baseada em autostart, descoberta dinâmica ou flag automática de fase. A configuração de inicialização da máquina é externa a este repositório; sua remoção ficou sob responsabilidade do usuário. A exigência de TTY no runner é uma segunda barreira, mas não substitui a remoção do call-site externo.
 
 O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
 
@@ -568,9 +573,7 @@ Arquivo: src/setup.sh.
 
 O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento é incompatível com o novo fluxo porque ignora as confirmações centralizadas por etapa.
 
-**Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. Esse arquivo específico não enumera arquivos, não executa scripts, não escreve stamps e não altera configurações; apenas informa o comando manual do runner Python. O stub só protege quando a chamada realmente resolve para esse arquivo versionado.
-
-Ele não substitui uma cópia antiga em ~/.config/hypr/setup/setup.sh, nem remove/edita referências externas. Logo, não é correto concluir ainda que toda inicialização automática foi eliminada. O coletor tools/info/002_hyprland_setup_autostart.py procura referências nos diretórios conhecidos de configuração do usuário; seu relatório precisa ser revisado. Se algum mecanismo chamar src/setup.py diretamente no autostart, a exigência de terminal interativo impedirá a sequência de instalação, mas a chamada também deverá ser removida do autostart.
+**Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. O mesmo vale para src/02_session_memory_low.sh, agora um stub que não instala nem remove os drop-ins. Esses arquivos não enumeram ou executam etapas e não alteram configurações. A chamada externa de autostart não é controlada pelo repositório; o usuário decidiu removê-la manualmente. O relatório do coletor não examinou o caminho symlink ~/.config/hypr, portanto não serve como prova de ausência de chamada.
 
 ### 10.5 Biblioteca compartilhada src/setup_core/
 
@@ -590,7 +593,7 @@ Ele não substitui uma cópia antiga em ~/.config/hypr/setup/setup.sh, nem remov
 
 O núcleo foi desenhado para trabalhar com arquivos regulares e raízes permitidas. FileTransaction exige que as raízes autorizadas existam antes de iniciar. A restauração preserva conteúdo e metadados capturados (modo, UID e GID) e recusa sobrescrever alterações externas.
 
-**Limitação atual importante:** a transação Python existente executa gravações no contexto do processo principal. Ela não coordena automaticamente uma transação mista entre arquivos do user manager pertencentes ao usuário e arquivos system-manager em /etc pertencentes a root. Não executar todo o instalador como root para contornar isso. A migração da fase 02 precisa introduzir um helper privilegiado estreito e uma coordenação explícita.
+A transação compartilhada FileTransaction continua operando com as permissões do processo principal. A fase 02 resolve a fronteira mista com um coordenador executado pelo usuário, um manifesto FileTransaction para os dois arquivos do user manager e um helper privilegiado específico para os três arquivos system-manager. O helper não recebe caminhos ou comandos arbitrários; deriva os três destinos a partir do PKEXEC_UID e aceita somente apply/rollback. Não executar todo o instalador como root.
 
 ### 10.6 Contrato de transação
 
@@ -631,7 +634,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | Componente | Implementação atual | Estado funcional documentado | Situação de migração |
 |---|---|---|---|
 | 01 — session responsiveness | src/01_session_slice.sh | instalado: MemorySwapMax=0, CPUWeight=500 | Bash legado; ainda não migrado |
-| 02 — MemoryLow da sessão | src/02_session_memory_low.sh | instalado/testado: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Bash legado; próxima migração Python |
+| 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado; validação no host pendente; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.sh | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages, validada após reboot | Bash legado; ainda não migrado |
 | 05 — sysctl | src/05_memory_sysctl.sh | configuração persistente instalada/validada; runtime é aplicado conforme boot/Udev | Bash legado; ainda não migrado |
@@ -656,9 +659,9 @@ CPUWeight=500
 
 O estado documentado está instalado e verificado. O script é antigo, não usa o contrato Python universal e não possui a mesma transação/rollback do núcleo compartilhado. Não reexecutar sem necessidade. O arquivo atual também consulta session.slice com systemctl --user sem --no-pager, divergindo da convenção obrigatória; corrigir isso em uma revisão futura de código, sem alterar a política já aplicada.
 
-### 11.2 Fase 02 — MemoryLow da sessão
+### 11.2 Fase 02 — MemoryLow da sessão (Python)
 
-Alvos legados:
+Alvos mantidos, sem alteração de conteúdo ou nome:
 - /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
 - /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
 - /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
@@ -669,7 +672,7 @@ Valores:
 - user.slice, user-UID.slice e user@UID.service: MemoryLow=4G;
 - session.slice e session-graphical.slice: MemoryLow=1G.
 
-O script Bash já instalado preserva os drop-ins 20-* anteriores (incluindo o teste antigo de 768 MiB) e escreve os 30-* aprovados. A configuração host está instalada; o próximo trabalho é migrar sua implementação, não reinstalar valores.
+A configuração existente foi confirmada no relatório log/migration/004_estado_fase02.txt: os cinco arquivos estavam exact e as propriedades efetivas eram 4 GiB nos três ancestrais do sistema e 1 GiB nas duas slices da sessão. A implementação nova é src/02_session_memory_low.py. O Bash antigo fica como stub. A migração de linguagem não autoriza reinstalar esses valores.
 
 ### 11.3 Fase 06 — OOMD Python
 
@@ -692,68 +695,78 @@ O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/t
 
 O componente está instalado/auditado segundo LOG/017 e LOG/018. Reutilizar o catálogo como fonte de verdade e não duplicar suas políticas em novos scripts.
 
-## 12. Próxima etapa de desenvolvimento: migração transacional da fase 02
+## 12. Fase 02 — implementação Python e validação pendente
 
-O registro 023 é a referência específica para o próximo trabalho de código.
+A fase 02 foi migrada para Python no código versionado. O objetivo continua sendo preservar exatamente os cinco drop-ins e os valores MemoryLow aprovados; a validação automatizada e no host da implementação nova ainda precisa ser concluída.
 
-### 12.1 Objetivo
+### 12.1 Arquivos e responsabilidade
 
-Migrar src/02_session_memory_low.sh para Python, preservando exatamente a configuração aprovada e existente no host, com transação coordenada entre:
-- três arquivos system-manager em /etc;
-- dois arquivos do user manager em ~/.config/systemd/user.
+- `src/02_session_memory_low.py`: processo principal do usuário; faz preflight, lock, logs, snapshots, coordenação, arquivos do user manager e validação final.
+- `src/02_session_memory_low_helper.py`: helper administrativo estreito, com CLI limitado a `apply` e `rollback`.
+- `src/02_session_memory_low.sh`: stub Bash legado não-executável.
+- `src/setup.py`: registra a fase Python e inclui o helper no fingerprint da etapa, sem executá-lo como fase independente.
 
-A migração do código não é autorização para reinstalar ou alterar esses arquivos. Para a máquina atual, após implementação, executar somente --status e --dry-run. Não executar --install nessa etapa, pois a política já está instalada e verificada.
+O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd` e `~/.config/systemd/user`. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; o próprio arquivo e toda a cadeia de diretórios de `/usr/libexec/hypr-setup` são verificados quanto a ownership root, tipo diretório e ausência de escrita por grupo/outros. O helper recusa hardlinks. Um helper existente com conteúdo diferente não é sobrescrito automaticamente.
 
-### 12.2 Arquitetura exigida
+### 12.2 Fronteira privilegiada
 
-- Processo principal normal do usuário: faz preflight, lock, logs, manifest, snapshots, mudanças locais, coordenação e validação geral.
-- Helper privilegiado fixo/estreito via Polkit: aceita somente os três caminhos system-manager derivados de UID validado e operações previstas. Não recebe comando shell arbitrário nem path arbitrário.
-- Não executar todo o instalador como root.
-- Não gravar logs/manifestos privados em ~/.local/state/hypr-setup como root.
-- Proteger cada caminho de symlink em todos os diretórios ancestrais; rejeitar objetos inesperados.
-- Validar snapshots imediatamente antes do commit, para bloquear TOCTOU e alterações externas.
-- Criar diretórios com modos explícitos, arquivos temporários no mesmo filesystem, fsync, rename atômico, proprietário e modo corretos.
-- Fazer daemon-reload do gerenciador apropriado apenas quando os arquivos realmente mudarem.
-- Verificar todas as cinco propriedades e os valores memory.low efetivos.
+O helper:
+- deriva o UID solicitado de `PKEXEC_UID`; não aceita UID, caminho ou conteúdo de arquivo como argumento;
+- aceita somente `apply` e `rollback`;
+- limita-se aos três arquivos fixos sob `/etc/systemd/system`;
+- preserva arquivos exact preexistentes e recusa conteúdo, tipos, ownership, permissões ou diretórios inesperados;
+- usa journal root-owned em `/var/lib/hypr-setup/phase02/`, sem gravar manifesto ou log root-owned em `~/.local/state/hypr-setup`;
+- registra identidade de arquivos temporários/destinos e só remove no rollback aquilo que o journal comprova ter criado;
+- chama `systemctl --no-pager daemon-reload` somente quando houve alteração.
 
-### 12.3 Sequência transacional
+O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrários. O journal do helper é separado dos manifestos privados do usuário por pertencer a outro domínio de privilégio. Diretórios ancestrais de `/etc/systemd/system` e `/var/lib/hypr-setup` são verificados quanto a tipo, ownership e ausência de escrita por grupo/outros. O journal e o lock exigem arquivos regulares, sem hardlinks inesperados, e metadados de recuperação coerentes.
 
-1. Preflight dos cinco destinos, de conteúdo, metadados, symlinks, diretórios e propriedades efetivas.
-2. Classificar os arquivos como CREATE/KEEP; conflitos desconhecidos abortam sem alterações.
-3. Criar journal PREPARED e snapshots antes de qualquer efeito colateral.
-4. Aplicar lote local do user manager.
-5. Aplicar lote system manager pelo helper privilegiado.
-6. Recarregar os gerenciadores que precisarem.
-7. Validar os cinco valores e os cgroups memory.low reais.
-8. Marcar COMMITTED somente depois da validação integral.
-9. Em qualquer falha após side effect, reverter os dois lotes em ordem inversa, recarregar os gerenciadores necessários e verificar o estado anterior.
-10. Se recuperação falhar, preservar snapshots/journal em rollback_failed e não tentar esconder a falha.
+### 12.3 Coordenação e recuperação
 
-### 12.4 Modos da fase 02
+A coordenação do usuário fica em `~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json`. A transação FileTransaction dos arquivos locais mantém o próprio manifesto `02_session_memory_low_user.json`; o helper mantém o journal root-owned em `/var/lib/hypr-setup/phase02/<UID>.json`.
 
-- --dry-run default: sem escrita, sem pkexec e sem recarregar systemd.
-- --status: verificar arquivos, propriedades e memory.low real; retornar código diferente de zero em divergência.
-- --install: modo interativo com helper Polkit estrito, para uso futuro em uma instalação limpa.
-- --auto-install: se houver qualquer CREATE/UPDATE que exige privilégio, abortar antes de qualquer escrita; nunca chamar Polkit. Se tudo já estiver exatamente correto, pode apenas validar.
-- --rollback: restauração da transação própria, usando o mesmo helper privilegiado para o lote de sistema.
+Sequência:
+1. Preflight dos cinco destinos, metadados, diretórios e symlinks; confirmar a disponibilidade dos managers e caminhos ControlGroup. Os valores MemoryLow/cgroup são verificados após a aplicação e também no modo status.
+2. Classificar destinos como CREATE/KEEP; conflitos desconhecidos abortam.
+3. Se um drop-in system-manager precisar ser criado, instalar/verificar o helper antes de iniciar a transação dos arquivos.
+4. Gravar o coordenador PREPARED.
+5. Aplicar o lote local do user manager e recarregá-lo somente se houver CREATE.
+6. Registrar a intenção do lote system-manager no coordenador e executá-lo pelo helper.
+7. Verificar MemoryLow em systemctl e nos cinco arquivos memory.low reais dos cgroups.
+8. Marcar o coordenador COMMITTED somente após as verificações.
+9. Em falha, tentar rollback system-manager e depois user-manager; registrar separadamente cada reversão concluída para que uma nova tentativa não repita uma etapa já revertida; preservar o coordenador como rollback_failed se qualquer reversão falhar.
 
-### 12.5 Testes obrigatórios para a migração 02
+O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pelos manifestos. Quando os cinco arquivos já existiam exact antes da migração, eles são preservados; não se atribui retroativamente propriedade ao instalador Python sobre arquivos que o Bash antigo criou.
 
-- CREATE, KEEP e preservação de metadados;
-- conflitos e edição externa entre preflight e commit;
-- symlink no arquivo final e em qualquer ancestral;
-- falha na escrita local;
-- falha do helper/root batch;
-- falha no daemon-reload;
-- falha de validação;
-- rollback parcial e rollback_failed;
-- recuperação de journal PREPARED;
-- auto-install nunca executa pkexec;
-- dry-run/status sem mutações;
-- simulação do lote privilegiado com diretório temporário;
-- status divergente retorna exit code não zero.
+### 12.4 Modos
 
-A migração deve preservar valores 4 GiB/1 GiB e nomes de arquivos. Não alterar OOMD, zram, sysctl, CPUWeight, IOWeight, catálogo, fase 03 nem valores de nenhuma outra fase.
+- `--dry-run` (modo padrão do componente): mostra CREATE/KEEP e valores atuais; não chama Polkit nem recarrega systemd.
+- `--status`: exige que os cinco arquivos e as propriedades efetivas estejam exact; retorna erro em divergência.
+- `--install`: modo interativo, para uma instalação futura limpa; pode instalar o helper via Polkit somente se for necessário criar arquivos system-manager.
+- `--auto-install`: nunca chama Polkit. Só valida quando todos os cinco destinos já estão exact; se houver CREATE, falha antes de qualquer alteração.
+- `--rollback`: reverte somente os arquivos criados/gerenciados pela transação Python coordenada. Se não existir coordenador, preserva os drop-ins legados preexistentes.
+
+**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` para validar a migração. O script `NEXT.sh` executa apenas os testes, compileall, `--status` e `--dry-run`.
+
+### 12.5 Testes e lacunas de validação
+
+Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios temporários e cobre:
+- preflight CREATE sem escrever em diretórios de sistema;
+- criação e rollback de três destinos fixos;
+- KEEP de arquivos exact preexistentes sem reivindicar sua propriedade;
+- conflito com conteúdo não gerenciado;
+- rejeição de diretório-pai symlink;
+- rejeição de cadeia de diretórios insegura para o helper privilegiado;
+- preservação de edição externa e retenção de journal rollback_failed;
+- recusa de recriação de um destino removido depois de uma transação committed;
+- retomada de rollback coordenado sem repetir a etapa que já foi revertida com sucesso;
+- rejeição de auto-install quando existe CREATE.
+
+`tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
+
+Ainda precisam ser demonstrados por testes adicionais ou validação controlada: falhas em cada ponto da coordenação entre os dois managers, falha do daemon-reload, crash/recovery entre os journals, falha durante instalação/restauração pelo helper e códigos de saída de status divergente. Os testes recém-adicionados ainda não foram executados nesta etapa.
+
+A validação local do código deve terminar antes de qualquer execução de instalação. No CachyOS atual executar somente `--status` e `--dry-run`; jamais `--install` para comprovar a migração. Não alterar MemoryLow, OOMD, zram, sysctl, CPUWeight, IOWeight, catálogo, fase 03 ou valores de nenhuma outra fase.
 
 ## 13. Ferramentas e diagnóstico
 
@@ -899,26 +912,18 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.1 Imediato
 
-1. Executar tools/info/001_estado_fase02.py no CachyOS e revisar o relatório sanitizado gerado em log/migration/ antes de implementar.
-2. Implementar a migração Python da fase 02 conforme seção 12, sem reinstalar os arquivos que já estão corretos no CachyOS.
-3. Criar/coordenar o helper privilegiado estreito e a transação mista usuário/system conforme seção 12.
-4. Adicionar a suíte de testes indicada na seção 12.5.
-5. Executar testes locais, compile e revisão de diffs.
-6. No CachyOS real, executar apenas status e dry-run depois da migração. Não instalar nem alterar os valores atuais durante essa etapa.
-7. Atualizar a SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
+1. Revisar a implementação Python da fase 02, o helper privilegiado, os stubs e os diffs atuais.
+2. Completar a cobertura de testes de falhas e recuperação descrita na seção 12.5.
+3. Executar testes e compileall no checkout.
+4. No CachyOS real, executar somente `--status` e `--dry-run` pela versão atual de NEXT.sh. Não executar `--install` nem reaplicar os valores já instalados.
+5. Revisar o relatório 007 gerado no host antes de considerar a migração concluída.
+6. Atualizar a SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
 
 ### 16.2 Saneamento dos runners
 
-O src/setup.sh versionado já foi convertido em stub inofensivo. O src/setup.py agora executa as fases registradas em sequência quando chamado manualmente; sem argumentos, ou com --install, exige TTY e pede confirmação individual por fase. Isso não remove automaticamente uma chamada de inicialização antiga nem substitui uma cópia antiga de setup.sh.
+O src/setup.sh e src/02_session_memory_low.sh versionados são stubs inofensivos. O src/setup.py executa as fases registradas em sequência quando chamado manualmente; sem argumentos ou com --install, exige TTY e pede confirmação individual por fase. O call-site externo no Hyprland não é gerenciado por este repositório; o usuário decidiu removê-lo manualmente. O coletor não examinou o diretório ~/.config/hypr por ser symlink, então não se afirma que a chamada já foi removida.
 
-Próximas ações:
-1. executar bash NEXT.sh na raiz do repositório;
-2. revisar o relatório de tools/info/002_hyprland_setup_autostart.py, que procura referências nos locais conhecidos de configuração do usuário;
-3. identificar exatamente o arquivo e comando chamados no autostart real;
-4. remover/desativar somente a chamada comprovada de inicialização automática, preservando o restante da configuração Hyprland/UWSM;
-5. validar que setup.py não é chamado no login e permanece disponível para execução manual com confirmação por fase.
-
-Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
+A NEXT.sh atual não faz coleta de autostart. Ela valida exclusivamente testes, compilação, status e dry-run da fase 02; não instala nem altera políticas. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
 
 ### 16.3 Migrações seguintes
 
@@ -988,5 +993,10 @@ oomctl --no-pager dump
 | 1.2 | 20/12/2026 | Elimina a execução automática de etapas pelo runner central, restringe --install à chamada manual em terminal interativo, desativa o runner Bash legado e documenta o novo fluxo. |
 | 1.3 | 20/12/2026 | Delimita o efeito do stub versionado, documenta que a cópia/call-site local ainda precisa ser verificada e adiciona coletor sanitizado de referências de autostart. |
 | 1.4 | 20/12/2026 | Corrige a distinção entre inicialização automática e execução sequencial: setup.py passa a instalar todas as fases permitidas após chamada manual, com confirmação individual. Inclui Bash legado explicitamente em allowlist e mantém operações perigosas/duplicadas fora do fluxo. |
+| 1.5 | 20/12/2026 | Registra a migração da fase 02 para Python, a fronteira privilegiada estreita, os journals separados por domínio de privilégio, o stub Bash, os testes isolados iniciais e a validação host somente por status/dry-run. |
+| 1.6 | 20/12/2026 | Detalha as verificações de ownership/permissões dos ancestrais e dos journals root-owned, amplia a cobertura prevista para destino removido após commit e registra que a remoção do autostart externo cabe ao usuário. |
+| 1.7 | 20/12/2026 | Documenta a consistência obrigatória entre o manifesto local e o coordenador, o rollback parcial retomável e as verificações prévias da árvore de configuração do usuário. |
+| 1.8 | 20/12/2026 | Especifica a recusa de rollback quando existe manifesto local sem journal coordenador, evitando presumir ownership de arquivos legados. |
+| 1.9 | 20/12/2026 | Exige diretórios root-owned e não graváveis por grupo/outros ao longo do caminho do helper privilegiado e inclui o teste correspondente. |
 
 **Fim da especificação mestre do projeto setup.**

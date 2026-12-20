@@ -344,15 +344,15 @@ A limitação importante: FileTransaction opera no contexto de permissões do pr
 
 ### 10.3 Fase 06 migrada
 
-src/06_oomd_tuning.py é a primeira etapa legada migrada para Python. Mantém os três drop-ins e a política OOMD aprovada. Não reinstalar essa política só para provar a migração de linguagem.
+src/06_oomd_tuning.py foi a primeira etapa legada migrada para Python. src/02_session_memory_low.py é agora a segunda. A fase 02 mantém os cinco drop-ins e os valores MemoryLow aprovados; sua validação nova ainda está pendente. Não reinstalar nenhuma dessas políticas só para provar a migração de linguagem.
 
 ### 10.4 Runner
 
 src/setup.py é o runner Python e o único orquestrador aprovado. Usa allowlist explícita, estado, locks, logs e fingerprints; não descobre scripts no filesystem. Ao ser chamado manualmente, sem argumentos ou com --install, percorre as etapas registradas em sequência e pede confirmação individual antes de cada uma. A instalação exige stdin e stdout em terminal interativo. Enter/n pula; q interrompe. O runner pode executar scripts Bash ainda não migrados e componentes Python, sempre com argumentos fixos por etapa e sem shell=True.
 
-O registry contém: 01_session_slice.sh; 02_session_memory_low.sh --install; 04_zram_memory_tuning.sh; 05_memory_sysctl.sh install; 06_oomd_tuning.py --install; 07_app_memory_slices.sh --install; e 08_app_policy.py sync --install. Para status/dry-run, só são chamadas fases que oferecem o respectivo modo read-only; 01 e 04 não são executadas nesses modos. O registro de conclusão não suprime a confirmação em chamadas futuras. Uma fase que falha interrompe a sequência e bloqueia a continuação. A fase 06 é executada somente pela implementação Python; a antiga implementação Bash duplicada fica fora do registry. A operação dangerous/03_btrfs_swapfile.sh e ferramentas/coletores também ficam fora. O runner não aceita --auto-install nem rollback global; o rollback continua sendo por componente até existir um journal coordenado.
+O registry contém: 01_session_slice.sh; 02_session_memory_low.py --install; 04_zram_memory_tuning.sh; 05_memory_sysctl.sh install; 06_oomd_tuning.py --install; 07_app_memory_slices.sh --install; e 08_app_policy.py sync --install. O helper 02_session_memory_low_helper.py é suporte fingerprintado da fase 02, não uma fase independente. Para status/dry-run, só são chamadas fases que oferecem o respectivo modo read-only; 01 e 04 não são executadas nesses modos. O registro de conclusão não suprime a confirmação em chamadas futuras. Uma fase que falha interrompe a sequência e bloqueia a continuação. As fases 02 e 06 são executadas por implementações Python; as versões Bash antigas dessas fases ficam fora do registry (a fase 02 agora é stub; a 06 segue legado duplicado). A operação dangerous/03_btrfs_swapfile.sh e ferramentas/coletores também ficam fora. O runner não aceita --auto-install nem rollback global; o rollback continua sendo por componente até existir um journal coordenado.
 
-src/setup.sh, o runner Bash antigo versionado, continua como stub inofensivo: não descobre, executa ou marca scripts como concluídos. Porém, esse stub não substitui uma cópia antiga instalada em ~/.config/hypr/setup/setup.sh. A chamada histórica ainda precisa ser investigada; tools/info/002_hyprland_setup_autostart.py e NEXT.sh foram adicionados para localizar referências no host. O coletor ainda aguarda execução e revisão.
+src/setup.sh e src/02_session_memory_low.sh estão como stubs não-executáveis. O coletor de autostart encontrou zero referências no escopo examinado, mas ignorou ~/.config/hypr porque esse caminho é symlink; portanto, a coleta não prova ausência de chamada. O usuário decidiu retirar manualmente o call-site local. A configuração externa não será editada por este projeto nem declarada removida sem confirmação.
 
 08_app_policy.py mantém seu CLI especializado de catálogo e CRUD. O runner invoca exclusivamente sync --install para aplicar o catálogo aprovado.
 
@@ -360,7 +360,7 @@ src/setup.sh, o runner Bash antigo versionado, continua como stub inofensivo: n�
 
 ## 11. Evidência de validação Python e host real
 
-Os três relatórios estão em log/migration/ e foram produzidos em 19/12/2026.
+Os relatórios 001–004 são evidências anteriores da configuração funcional; os relatórios 005–006 foram produzidos em 20/12/2026 durante o saneamento do runner.
 
 ### 11.1 Fase 06 no host
 
@@ -387,95 +387,68 @@ No relatório 003:
 - os drop-ins continuaram exact/KEEP;
 - nenhuma configuração do sistema foi modificada.
 
-Os coletores 001–003 são diagnósticos; alguns modos status/dry-run atualizam logs e locks locais, mas não devem instalar, corrigir, reiniciar serviços ou executar daemon-reload.
+Os coletores e validadores podem atualizar somente logs/locks privados; não devem instalar, corrigir, reiniciar serviços ou executar daemon-reload. O relatório 006 confirma 40 testes e compileall aprovados para o estado do runner anterior à migração da fase 02; não é evidência de que os novos testes da fase 02 tenham passado.
 
 ---
 
-## 12. Estado exato da fase 02 — próxima implementação
+## 12. Estado exato da fase 02 — migração Python implementada; validação pendente
 
-**Próxima implementação após concluir o saneamento do runner/autostart:** portar 02_session_memory_low.sh para Python com uma transação coordenada entre o system manager e o user manager. Antes disso, executar e revisar a validação manual pendente descrita em NEXT.sh, incluindo o relatório sanitizado das referências de inicialização.
+A fase 02 já possui implementação Python e helper privilegiado no branch main. A política funcional anterior continua instalada; a migração não executou --install nem alterou seus valores.
 
-A política já está instalada. A tarefa é substituir com segurança o mecanismo instalador legado, não reaplicar os arquivos.
-
-### 12.1 Cinco destinos
+### 12.1 Cinco destinos mantidos
 
 Três drop-ins system-owned:
-
-1. /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf — seção [Slice], MemoryLow=4G.
-2. /etc/systemd/system/user-UID.slice.d/30-desktop-memory-low-4g-test.conf — seção [Slice], MemoryLow=4G.
-3. /etc/systemd/system/user@UID.service.d/30-desktop-memory-low-4g-test.conf — seção [Service], MemoryLow=4G.
+1. /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf — MemoryLow=4G.
+2. /etc/systemd/system/user-UID.slice.d/30-desktop-memory-low-4g-test.conf — MemoryLow=4G.
+3. /etc/systemd/system/user@UID.service.d/30-desktop-memory-low-4g-test.conf — MemoryLow=4G.
 
 Dois drop-ins user-owned:
+4. ~/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf — MemoryLow=1G.
+5. ~/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf — MemoryLow=1G.
 
-4. ~/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf — seção [Slice], MemoryLow=1G.
-5. ~/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf — seção [Slice], MemoryLow=1G.
+O relatório 004_estado_fase02.txt confirmou os cinco arquivos exact e os valores efetivos 4 GiB/1 GiB. Não renomear arquivos nem alterar conteúdo.
 
-Os diretórios devem ser verificados e criados apenas quando necessário. UID deve ser validado em runtime para formar os caminhos dependentes do usuário. O helper privilegiado deve aceitar somente os três destinos de sistema permitidos, não paths arbitrários.
+### 12.2 Implementação e journals
 
-### 12.2 Desenho transacional
+- src/02_session_memory_low.py é o processo principal, executado como usuário normal; valida ownership/tipo/permissões dos diretórios HOME/.config/systemd antes de planejar os drop-ins locais.
+- src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema. Verifica cadeia de diretórios root-owned e não graváveis do próprio helper, ancestrais system/state, journals e locks sem symlink/hardlinks inesperados.
+- src/02_session_memory_low.sh é agora um stub não-executável.
+- O helper é instalado em /usr/libexec/hypr-setup/02_session_memory_low_helper.py apenas quando algum arquivo system-manager precisa de CREATE. Ele é root:root 0755; um helper root-owned existente com código diferente não é sobrescrito automaticamente.
+- O processo principal usa FileTransaction para os dois arquivos locais e coordena a operação em ~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json. O coordenador registra separadamente a conclusão do rollback system/user para permitir retomada após falha parcial.
+- O manifesto dos arquivos de usuário fica em ~/.local/state/hypr-setup/transactions/02_session_memory_low_user.json.
+- O helper mantém seu próprio journal root-owned em /var/lib/hypr-setup/phase02/<UID>.json. Não grava logs nem manifestos root-owned em ~/.local/state.
+- O helper faz systemctl --no-pager daemon-reload somente quando arquivos system-manager mudam; o processo normal recarrega o user manager somente quando os dois arquivos locais mudam.
+- O runner usa 02_session_memory_low.py e inclui o helper no fingerprint da fase 02.
 
-Um único manifesto da fase02, guardado no estado privado do usuário, deve registrar snapshots e estado dos cinco destinos. Não executar todo o instalador como root e não criar manifesto/log root-owned em ~/.local/state.
+O rollback é limitado à propriedade demonstrada pelos journals: arquivos exact preexistentes (herdados do Bash antigo) não são reivindicados nem removidos pelo novo componente. Se não existir coordenador Python, --rollback preserva a política legada preexistente.
 
-Sequência:
-1. Preflight de todos os cinco caminhos, diretórios-pai, symlinks, tipos, permissões, conteúdo e propriedades efetivas.
-2. Classificar cada arquivo como CREATE ou KEEP; divergência desconhecida significa abortar sem sobrescrever.
-3. Capturar conteúdo, presença/ausência, modo, UID/GID e diretórios gerenciados.
-4. Gravar manifesto PREPARED antes de qualquer efeito.
-5. Aplicar os dois arquivos locais e o lote privilegiado dos três arquivos de sistema.
-6. Fazer daemon-reload somente nos managers cujos drop-ins mudaram.
-7. Validar MemoryLow em systemctl show e nos cinco arquivos memory.low reais dos cgroups.
-8. Marcar COMMITTED só após todas as verificações.
-9. Em qualquer falha após o primeiro efeito, reverter ambos os grupos em ordem inversa, recarregar managers afetados e verificar o estado anterior.
-10. Se o rollback for parcial/incompleto, manter rollback_failed e snapshots; nunca declarar sucesso.
+### 12.3 Modos
 
-### 12.3 Helper privilegiado fixo
+- --dry-run e --status são somente leitura quanto às políticas; podem atualizar logs/locks privados do usuário.
+- --status retorna erro se algum arquivo ou valor efetivo divergir.
+- --install é interativo e só instala o helper via Polkit quando for necessário criar arquivos system-manager.
+- --auto-install nunca chama Polkit e recusa CREATE antes de qualquer escrita; se todos os destinos já estiverem exact, limita-se a validar.
+- --rollback reverte somente a transação coordenada própria. Se um manifesto local existir sem o coordenador, aborta por não conseguir provar a ownership do estado; sem ambos os journals, preserva os drop-ins legados.
 
-O helper Polkit deve fazer somente a aplicação/restauração do lote dos três drop-ins de sistema. Deve:
-- validar UID e allowlist de caminhos;
-- recusar symlinks no destino e em todos os diretórios-pai;
-- verificar snapshot atual antes de cada operação, detectando concorrência;
-- criar somente diretórios necessários;
-- usar temporários no mesmo filesystem, fsync e substituição atômica;
-- garantir root:root e modo 0644;
-- recarregar o system manager somente se houve mudança;
-- restaurar o lote inteiro e verificar se qualquer escrita/reload falhar;
-- retornar erro inequívoco e preservar evidências em falha de restauração.
+**Não executar --install neste host.** A política já está instalada e validada; a migração deve ser comprovada sem reinstalação.
 
-O processo principal continua coordenando manifesto, logs, lock, arquivos do user manager e validação global. Não transformar PrivilegeBroker.run_pkexec em executor genérico de comandos arbitrários.
+### 12.4 Testes presentes e lacunas
 
-### 12.4 Modos e segurança
+Foi adicionado tests/test_phase02.py com cenários de preflight CREATE sem escrita, criação/rollback em diretório temporário, KEEP de arquivos preexistentes, conflito, diretório-pai symlink, preservação de edição externa com journal rollback_failed, recusa de recriação de um alvo removido depois de commit, retomada de rollback coordenado sem repetir a etapa concluída, rejeição de caminho inseguro para o helper root e recusa de auto-install em presença de CREATE. O helper também valida ownership, tipo, permissões e link count de diretórios/journals root-owned. tests/test_runner.py verifica a fase Python, fingerprint do helper e stub Bash.
 
-- Default/--dry-run: plano sem autenticação ou escrita.
-- --status: read-only; divergência deve gerar exit code diferente de zero.
-- --install: pode pedir Polkit através do helper específico após apresentar o plano.
-- --auto-install: nunca chamar pkexec. Se houver alteração necessária em /etc e não existir contexto privilegiado já autorizado, falhar no preflight antes de qualquer efeito. Se tudo já estiver exato, apenas validar.
-- --rollback: restaurar snapshots próprios pela mesma fronteira privilegiada e manter manifesto/backups até comprovar restauração.
+Ainda faltam testes explícitos de falhas em cada ponto da coordenação mista, falha do daemon-reload, falhas da verificação efetiva, crash/recovery entre os journals e divergência de status. Os testes adicionados ainda não foram executados nesta etapa.
 
-### 12.5 Testes obrigatórios
+### 12.5 Validação pendente no CachyOS
 
-Antes de usar no host:
-- CREATE, KEEP e metadados corretos;
-- conflito com arquivo desconhecido/alterado externamente;
-- symlink no destino e nos pais;
-- falha de escrita local e rollback;
-- falha no helper e rollback do lote inteiro;
-- falha em daemon-reload de cada manager;
-- falha de verificação efetiva depois do reload;
-- falha durante rollback e retenção rollback_failed;
-- recuperação de PREPARED interrompido;
-- confirmar que auto-install nunca invoca pkexec;
-- status/dry-run sem mudanças;
-- helper testado em diretório temporário, sem gravação real em /etc.
-
-Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar com os valores instalados. Não executar --install para provar a migração.
+NEXT.sh foi atualizado para executar, nesta ordem: unittest, compileall, src/02_session_memory_low.py --status e --dry-run. Ele não executa --install, --auto-install, --rollback, instalação de helper ou alteração de política. Os modos somente leitura podem escrever apenas logs/locks privados; não devem alterar drop-ins, cgroups, serviços nem recarregar systemd. O resultado vai para log/migration/007_validacao_fase02_python_<UTC>.txt e passa por sanitização de HOME/UID.
 
 ---
 
 ## 13. Roadmap depois da fase 02
 
-1. Implementar e testar a fronteira transacional privilegiada da fase02.
-2. Migrar 02_session_memory_low.sh para 02_session_memory_low.py, sem alterar políticas.
-3. Migrar gradualmente 01, 04, 05 e 07 para Python, uma fase por vez.
+1. Completar os testes de falhas e recuperação da fase 02, revisar os diffs e executar NEXT.sh.
+2. Corrigir qualquer divergência nos testes ou nos modos --status/--dry-run; não executar --install no host atual.
+3. Depois da validação da fase 02, migrar gradualmente 01, 04, 05 e 07 para Python, uma fase por vez.
 4. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 5. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 6. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta; os registros antigos as destinavam a scopes especiais e integração/validação final dos launchers.
@@ -505,7 +478,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 15. Manter logs, manifestos e locks sob ~/.local/state/hypr-setup, com ownership do usuário.
 16. Atualizar SPEC.md quando a especificação mudar e atualizar este único documento de status quando houver mudança material no estado/evidência. Não criar uma sequência de registros incrementais por padrão.
 17. O runner central nunca deve ser chamado pelo autostart; quando o usuário inicia src/setup.py manualmente, com ou sem --install, ele apresenta a sequência de fases e pede confirmação individual em terminal interativo.
-18. Antes de declarar removida toda inicialização automática, revisar o relatório de tools/info/002_hyprland_setup_autostart.py; o stub versionado src/setup.sh não substitui cópias antigas na instalação local.
+18. A configuração externa de autostart não é editada pelo repositório. O usuário assumiu a remoção manual da chamada local; não afirmar que ela foi removida sem confirmação. O relatório do coletor ignorou ~/.config/hypr por ser symlink e não prova ausência de referência.
 
 ---
 
@@ -513,9 +486,9 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 
 **Concluído e aplicado:** fases 01, 02, 04, 05, 06, 07 e 08, conforme as evidências funcionais de 09–12/12 e revalidação da fase06 em 19/12. Hierarquia MemoryLow 4G/1G; zram 8G lzo-rle; sysctl aprovado; OOMD agregado em app.slice 60%/10s; app-interactive com pesos 300; catálogo de 10 apps/3 grupos e 9 drop-ins; Rofi e Kando integrados; políticas principais auditadas.
 
-**Fundação Python:** setup_core, fase06 Python, setup.py e testes criados. Em 19/12, 32 testes passaram e os modos somente leitura da fase06 e do runner passaram no host. Em 20/12, foi corrigida a semântica do runner: ele não deve ser chamado no autostart, mas uma chamada manual de setup.py (sem argumentos ou com --install) inicia a sequência completa de fases registradas, com confirmação por etapa. O registry foi expandido para as fases 01, 02, 04, 05, 06 Python, 07 e sync da fase 08. A fase perigosa 03, a implementação Bash duplicada da 06 e as ferramentas permanecem excluídas. src/setup.sh segue stub sem execução. A nova sequência ainda precisa passar pelos testes e validação no checkout local; nenhuma política foi reinstalada durante essa alteração.
+**Fundação Python:** setup_core, fases 06 e 02 Python, setup.py e testes criados. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém as fases 01, 02 Python, 04, 05, 06 Python, 07 e sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A suíte nova da fase 02 ainda precisa ser executada; nenhuma política foi reinstalada durante a migração.
 
 **Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
 
-**Próximo passo:** executar `bash NEXT.sh`, revisar os resultados dos testes e o relatório sanitizado de autostart; identificar e remover somente a chamada comprovada do setup no login/session startup. Em seguida, revisar qualquer falha do novo runner antes de utilizá-lo para instalação real. Após confirmar o autostart manual, retomar a migração Python da fase 02, sem reinstalar os valores atuais apenas para testar a migração.
+**Próximo passo:** executar `bash NEXT.sh` na raiz do repositório e revisar os testes, compilação, `--status` e `--dry-run` da fase 02. Não executar `--install` neste host. Corrigir qualquer falha e ampliar a cobertura transacional antes de considerar a migração concluída. A remoção da chamada externa ao autostart ficou sob responsabilidade do usuário.
 
