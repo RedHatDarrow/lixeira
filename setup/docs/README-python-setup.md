@@ -91,6 +91,14 @@ central entrypoint, review its dry-run first, then invoke
 The runner does not implement global `--rollback` until it has a journal that
 coordinates every registered step. Use `--rollback` on an individual
 component in the meantime.
+
+The `src/setup.sh` stub only makes that specific versioned entrypoint
+non-executing. It does not replace or disable a separate older copy at
+`~/.config/hypr/setup/setup.sh`, which may still exist in the local
+installation. The real Hyprland/UWSM startup references have not yet been
+verified. Run `bash NEXT.sh` from the repository root and review the
+sanitized report from `tools/info/002_hyprland_setup_autostart.py` before
+concluding that every external automatic invocation has been removed.
 ## Tests
 
 Run from the `setup/` directory:
