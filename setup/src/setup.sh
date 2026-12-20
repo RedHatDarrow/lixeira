@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Incremental setup runner for ~/.config/hypr/setup/.
+# Incremental setup runner for ~/.config/hypr/setup/src/.
 # Supports direct-child Bash (.sh) and Python (.py) setup steps.
-# Subdirectories (dangerous/, data/, tools/, LOG/) are never scanned.
+# Only direct-child setup steps are scanned. The dangerous/ subdirectory is excluded;
+# data/, docs/, log/, tests/ and tools/ are sibling directories outside src/.
 set -Eeuo pipefail
 
 if [[ -z "${HOME:-}" || ! -d "$HOME" ]]; then
@@ -49,7 +50,8 @@ fi
 
 # Collect only direct-child setup steps. Sorting the combined list keeps .sh
 # and .py steps in one deterministic lexical order (e.g. 01_, 02_, 06_).
-# Helpers and data in tools/, dangerous/, data/ and LOG/ are deliberately excluded.
+# Helpers and data in dangerous/ and sibling directories ../data/, ../docs/,
+# ../log/, ../tests/ and ../tools/ are deliberately excluded.
 shopt -s nullglob
 CANDIDATES=( "$SETUP_DIR"/*.sh "$SETUP_DIR"/*.py )
 SCRIPTS=()

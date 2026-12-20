@@ -8,7 +8,7 @@
 #   app-graphical.slice       MemoryLow=1G
 #   app-interactive.slice     MemoryLow=1G, CPUWeight=300, IOWeight=300
 #
-# Phase 08 (08_app_policy.py + data/app-policy.toml) assigns applications.
+# Phase 08 (08_app_policy.py + ../data/app-policy.toml) assigns applications.
 # Kando is deliberately classified as graphical by the current catalogue.
 # This script does not move applications, alter OOMD, or change system units.
 #

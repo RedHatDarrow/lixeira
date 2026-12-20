@@ -33,7 +33,7 @@
 #     subvolume, mount, or fstab entry.
 #
 # Intended location:
-#   ~/.config/hypr/setup/03_btrfs_swapfile.sh
+#   ~/.config/hypr/setup/src/dangerous/03_btrfs_swapfile.sh
 
 set -Eeuo pipefail
 umask 077

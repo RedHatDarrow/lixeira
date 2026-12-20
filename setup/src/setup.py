@@ -101,7 +101,7 @@ def step_fingerprint(step: Step) -> str:
     collect_dependencies(step)
     paths = [Path(__file__).resolve(), step.path, *[by_name[name].path for name in sorted(dependencies)]]
     paths.extend(sorted((ROOT / "setup_core").glob("*.py")))
-    data_dir = ROOT / "data"
+    data_dir = ROOT.parent / "data"
     if data_dir.exists():
         paths.extend(sorted(path for path in data_dir.rglob("*") if path.is_file()))
     # Include registered data dependencies here when steps begin using TOML or

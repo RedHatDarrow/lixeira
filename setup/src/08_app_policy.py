@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_CATALOG = SCRIPT_DIR / "data" / "app-policy.toml"
+DEFAULT_CATALOG = SCRIPT_DIR.parent / "data" / "app-policy.toml"
 HOME = Path(os.environ.get("HOME", str(Path.home()))).expanduser()
 DEFAULT_SYSTEMD_DIR = HOME / ".config/systemd/user"
 DEFAULT_STATE_DIR = HOME / ".local/state/hypr-setup/app-policy"

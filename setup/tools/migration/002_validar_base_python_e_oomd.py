@@ -24,6 +24,7 @@ from typing import Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
+SRC_DIR = PROJECT_ROOT / "src"
 REPORT_RELATIVE_PATH = Path("../../log/migration/002_validacao_base_python_e_oomd.txt")
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 TIMEOUT = 240
@@ -37,6 +38,9 @@ ENV.update({
     "PAGER": "cat",
     "LC_ALL": "C",
 })
+ENV["PYTHONPATH"] = os.pathsep.join(
+    value for value in (str(SRC_DIR), ENV.get("PYTHONPATH", "")) if value
+)
 
 
 def section(lines: list[str], title: str) -> None:
@@ -100,9 +104,9 @@ def capture(
 def compile_python_sources(lines: list[str]) -> None:
     section(lines, "Compilação sintática em memória — sem gerar __pycache__")
     paths = [
-        PROJECT_ROOT / "setup.py",
-        PROJECT_ROOT / "06_oomd_tuning.py",
-        *sorted((PROJECT_ROOT / "setup_core").glob("*.py")),
+        SRC_DIR / "setup.py",
+        SRC_DIR / "06_oomd_tuning.py",
+        *sorted((SRC_DIR / "setup_core").glob("*.py")),
         *sorted((PROJECT_ROOT / "tests").glob("*.py")),
         *sorted(SCRIPT_DIR.glob("*.py")),
     ]
@@ -212,8 +216,8 @@ def collect_external_oomd_users(lines: list[str]) -> None:
 
 def inspect_phase06_log_safety(lines: list[str]) -> None:
     section(lines, "Verificação estática de exposição do ambiente")
-    phase06 = PROJECT_ROOT / "06_oomd_tuning.py"
-    systemd_module = PROJECT_ROOT / "setup_core" / "systemd.py"
+    phase06 = SRC_DIR / "06_oomd_tuning.py"
+    systemd_module = SRC_DIR / "setup_core" / "systemd.py"
     phase_text = phase06.read_text(encoding="utf-8")
     systemd_text = systemd_module.read_text(encoding="utf-8")
     checks = {
@@ -228,13 +232,13 @@ def inspect_phase06_log_safety(lines: list[str]) -> None:
 
 def collect_phase06(lines: list[str]) -> None:
     section(lines, "Fase 06 — status e dry-run após a correção de logging")
-    phase06 = PROJECT_ROOT / "06_oomd_tuning.py"
+    phase06 = SRC_DIR / "06_oomd_tuning.py"
     for mode in ("--status", "--dry-run"):
         capture(
             lines,
             f"06_oomd_tuning.py {mode}",
             [sys.executable, str(phase06), mode],
-            cwd=PROJECT_ROOT,
+            cwd=SRC_DIR,
             timeout=150,
         )
 
@@ -300,8 +304,8 @@ def main() -> int:
     ]
     try:
         section(lines, "CLI help — sem alterar configurações")
-        capture(lines, "setup.py --help", [sys.executable, str(PROJECT_ROOT / "setup.py"), "--help"], cwd=PROJECT_ROOT)
-        capture(lines, "06_oomd_tuning.py --help", [sys.executable, str(PROJECT_ROOT / "06_oomd_tuning.py"), "--help"], cwd=PROJECT_ROOT)
+        capture(lines, "setup.py --help", [sys.executable, str(SRC_DIR / "setup.py"), "--help"], cwd=SRC_DIR)
+        capture(lines, "06_oomd_tuning.py --help", [sys.executable, str(SRC_DIR / "06_oomd_tuning.py"), "--help"], cwd=SRC_DIR)
 
         compile_python_sources(lines)
 

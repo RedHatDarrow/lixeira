@@ -12,8 +12,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 class RunnerCliTests(unittest.TestCase):
     def test_runner_does_not_expose_global_rollback_cli(self) -> None:
         result = subprocess.run(
-            [sys.executable, str(PROJECT / "setup.py"), "--rollback"],
-            cwd=PROJECT,
+            [sys.executable, str(PROJECT / "src" / "setup.py"), "--rollback"],
+            cwd=PROJECT / "src",
             text=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,

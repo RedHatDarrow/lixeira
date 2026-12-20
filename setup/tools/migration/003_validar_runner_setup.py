@@ -22,6 +22,7 @@ from typing import Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
+SRC_DIR = PROJECT_ROOT / "src"
 REPORT_RELATIVE_PATH = Path("../../log/migration/003_runner_setup_real.txt")
 TIMEOUT = 180
 
@@ -44,7 +45,7 @@ def run_command(argv: Sequence[str], *, timeout: int = TIMEOUT) -> tuple[int | N
     try:
         result = subprocess.run(
             list(argv),
-            cwd=PROJECT_ROOT,
+            cwd=SRC_DIR,
             env=ENV,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -142,8 +143,8 @@ def main() -> int:
     try:
         if os.geteuid() == 0:
             raise RuntimeError("Execute como usuário normal, sem sudo.")
-        if not (PROJECT_ROOT / "setup.py").is_file():
-            raise RuntimeError(f"Runner não encontrado: {PROJECT_ROOT / 'setup.py'}")
+        if not (SRC_DIR / "setup.py").is_file():
+            raise RuntimeError(f"Runner não encontrado: {SRC_DIR / 'setup.py'}")
 
         lines.extend([
             "",
@@ -154,7 +155,7 @@ def main() -> int:
         status_code = capture(
             lines,
             "setup.py --status",
-            [sys.executable, str(PROJECT_ROOT / "setup.py"), "--status"],
+            [sys.executable, str(SRC_DIR / "setup.py"), "--status"],
         )
 
         lines.extend([
@@ -166,7 +167,7 @@ def main() -> int:
         dry_run_code = capture(
             lines,
             "setup.py --dry-run",
-            [sys.executable, str(PROJECT_ROOT / "setup.py"), "--dry-run"],
+            [sys.executable, str(SRC_DIR / "setup.py"), "--dry-run"],
         )
 
         lines.extend([

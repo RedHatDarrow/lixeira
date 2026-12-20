@@ -1,9 +1,10 @@
-# Relatórios da migração
+# Documentação do projeto
 
-Os relatórios gerados pelos scripts em `../tools/migration/` devem ser gravados aqui.
+Esta pasta reúne as especificações, decisões, instruções e registros históricos da migração Omarchy → CachyOS + Hyprland.
 
-Cada relatório deve conservar o prefixo numérico do coletor correspondente para manter a sequência de evidências. Ao executar novamente um coletor, preserve o relatório anterior e acrescente timestamp ao novo nome.
+- [README-python-setup.md](README-python-setup.md): estrutura atual do código Python, comandos do runner e validação.
+- [stats/](stats/): registros cronológicos de decisões, implementação, auditoria e estado do projeto.
 
-Os relatórios podem conter nomes de unidades, caminhos locais, identificadores de usuário, processos ou estado do sistema. Revise o conteúdo antes de publicar ou compartilhar o repositório. Não inclua senhas, tokens ou dados de autenticação.
+Os relatórios operacionais produzidos pelos coletores em [../tools/migration/](../tools/migration/) devem ser gravados em [../log/migration/](../log/migration/), não nesta pasta. Esses relatórios são evidências geradas pelos scripts; não devem ser consumidos pelo runner nem editados para simular uma execução diferente.
 
-Os relatórios são evidências de diagnóstico, não configuração do instalador. Não devem ser consumidos pelo runner nem descobertos como scripts de instalação.
+Os documentos em `stats/` e os relatórios em `../log/migration/` preservam o contexto histórico de cada etapa. Caminhos citados neles podem refletir a estrutura existente quando foram escritos; consulte o README de implementação para os caminhos atuais. Revise os relatórios antes de publicá-los ou compartilhá-los: eles podem conter nomes de unidades, caminhos locais, identificadores de usuário, processos ou estado do sistema. Nunca inclua senhas, tokens ou dados de autenticação.

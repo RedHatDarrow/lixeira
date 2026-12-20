@@ -26,8 +26,9 @@ from typing import Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
+SRC_DIR = PROJECT_ROOT / "src"
 LOG_RELATIVE_PATH = Path("../../log/migration/001_estado_cachyos_fase06.txt")
-PHASE06_SCRIPT = PROJECT_ROOT / "06_oomd_tuning.py"
+PHASE06_SCRIPT = SRC_DIR / "06_oomd_tuning.py"
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 MAX_COMMAND_OUTPUT = 60_000
 COMMAND_TIMEOUT = 30
@@ -374,7 +375,7 @@ def collect_phase06_cli(lines: list[str]) -> None:
             lines,
             f"06_oomd_tuning.py {mode}",
             [sys.executable, str(PHASE06_SCRIPT), mode],
-            cwd=PROJECT_ROOT,
+            cwd=SRC_DIR,
             timeout=120,
         )
 

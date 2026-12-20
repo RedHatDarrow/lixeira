@@ -11,7 +11,7 @@ from setup_core.errors import PreflightError
 
 
 PROJECT = Path(__file__).resolve().parents[1]
-PHASE06 = runpy.run_path(str(PROJECT / "06_oomd_tuning.py"))
+PHASE06 = runpy.run_path(str(PROJECT / "src" / "06_oomd_tuning.py"))
 
 
 class Phase06PolicyTests(unittest.TestCase):
