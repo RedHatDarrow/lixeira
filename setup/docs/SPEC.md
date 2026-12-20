@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.8  
+**Versão:** 1.9  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -706,7 +706,7 @@ A fase 02 foi migrada para Python no código versionado. O objetivo continua sen
 - `src/02_session_memory_low.sh`: stub Bash legado não-executável.
 - `src/setup.py`: registra a fase Python e inclui o helper no fingerprint da etapa, sem executá-lo como fase independente.
 
-O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd` e `~/.config/systemd/user`. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; um helper existente com conteúdo diferente não é sobrescrito automaticamente.
+O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd` e `~/.config/systemd/user`. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; o próprio arquivo e toda a cadeia de diretórios de `/usr/libexec/hypr-setup` são verificados quanto a ownership root, tipo diretório e ausência de escrita por grupo/outros. O helper recusa hardlinks. Um helper existente com conteúdo diferente não é sobrescrito automaticamente.
 
 ### 12.2 Fronteira privilegiada
 
@@ -756,6 +756,7 @@ Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios tempor
 - KEEP de arquivos exact preexistentes sem reivindicar sua propriedade;
 - conflito com conteúdo não gerenciado;
 - rejeição de diretório-pai symlink;
+- rejeição de cadeia de diretórios insegura para o helper privilegiado;
 - preservação de edição externa e retenção de journal rollback_failed;
 - recusa de recriação de um destino removido depois de uma transação committed;
 - retomada de rollback coordenado sem repetir a etapa que já foi revertida com sucesso;
@@ -996,5 +997,6 @@ oomctl --no-pager dump
 | 1.6 | 20/12/2026 | Detalha as verificações de ownership/permissões dos ancestrais e dos journals root-owned, amplia a cobertura prevista para destino removido após commit e registra que a remoção do autostart externo cabe ao usuário. |
 | 1.7 | 20/12/2026 | Documenta a consistência obrigatória entre o manifesto local e o coordenador, o rollback parcial retomável e as verificações prévias da árvore de configuração do usuário. |
 | 1.8 | 20/12/2026 | Especifica a recusa de rollback quando existe manifesto local sem journal coordenador, evitando presumir ownership de arquivos legados. |
+| 1.9 | 20/12/2026 | Exige diretórios root-owned e não graváveis por grupo/outros ao longo do caminho do helper privilegiado e inclui o teste correspondente. |
 
 **Fim da especificação mestre do projeto setup.**
