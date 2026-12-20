@@ -226,7 +226,7 @@ class Phase02HelperTests(unittest.TestCase):
         self.assertEqual(manifest["state"], "rollback_failed")
         self.assertEqual(self.reloads, 2)
 
-    def test_privileged_helper_rejects_world_writable_parent(self) -> None:
+    def test_privileged_helper_rejects_untrusted_parent(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             helper_path = Path(directory) / "helper.py"
             with patch.object(PHASE02_MODULE, "ROOT_HELPER", helper_path):
