@@ -267,7 +267,10 @@ def confirm_step(
         print(f"  {step.description}", file=stream)
     print("  Esta etapa pode solicitar autorização Polkit e alterar configurações.", file=stream)
     while True:
-        answer = ask("  Executar esta etapa? [s]im / [n]ão / [q]sair (padrão: não): ")
+        try:
+            answer = ask("  Executar esta etapa? [s]im / [n]ão / [q]sair (padrão: não): ")
+        except EOFError:
+            return None
         normalized = answer.strip().casefold()
         if normalized in {"s", "sim", "y", "yes"}:
             return True
