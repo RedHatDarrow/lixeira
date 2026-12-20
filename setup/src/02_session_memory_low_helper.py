@@ -192,6 +192,20 @@ class SystemDropinTransaction:
 
     def preflight(self) -> list[tuple[Path, str]]:
         _check_path(self.system_root, final_may_be_missing=False)
+        if self.require_root:
+            for ancestor in reversed(self.system_root.parents):
+                if ancestor == Path("/"):
+                    continue
+                info = _lstat(ancestor)
+                if (
+                    info is None
+                    or not stat.S_ISDIR(info.st_mode)
+                    or (info.st_uid, info.st_gid) != self.owner
+                    or stat.S_IMODE(info.st_mode) & 0o022
+                ):
+                    raise HelperError(
+                        f"System unit-directory ancestor has unsafe owner, type or mode: {ancestor}"
+                    )
         root_info = self.system_root.stat()
         if (root_info.st_uid, root_info.st_gid) != self.owner:
             raise HelperError("The systemd unit directory has unexpected ownership.")
@@ -270,8 +284,12 @@ class SystemDropinTransaction:
             return None
         if not stat.S_ISREG(info.st_mode):
             raise HelperError("Privileged transaction manifest is not a regular file.")
-        if (info.st_uid, info.st_gid) != self.owner or stat.S_IMODE(info.st_mode) != 0o600:
-            raise HelperError("Privileged transaction manifest has unexpected ownership or mode.")
+        if (
+            (info.st_uid, info.st_gid) != self.owner
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1
+        ):
+            raise HelperError("Privileged transaction manifest has unexpected ownership, mode or link count.")
         try:
             data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
@@ -304,7 +322,7 @@ class SystemDropinTransaction:
             if any(value is not None and (type(value) is not int or value < 0) for value in (dev, ino)):
                 raise HelperError("Privileged transaction manifest has invalid file identity metadata.")
             temp_name = entry.get("temp_name")
-            expected_temp = rf"\\.{re.escape(Path(relative).name)}\\.hypr-setup-[0-9a-f]{{24}}\\.tmp"
+            expected_temp = rf"\.{re.escape(Path(relative).name)}\.hypr-setup-[0-9a-f]{{24}}\.tmp"
             if temp_name is not None and (
                 not isinstance(temp_name, str) or re.fullmatch(expected_temp, temp_name) is None
             ):
@@ -337,6 +355,8 @@ class SystemDropinTransaction:
             dev, ino = entry.get("dev"), entry.get("ino")
             if any(value is not None and (type(value) is not int or value < 0) for value in (dev, ino)):
                 raise HelperError("Privileged transaction manifest has invalid directory identity metadata.")
+            if (dev is None) != (ino is None):
+                raise HelperError("Directory identity metadata is incomplete.")
             if entry["created"] != (dev is not None and ino is not None):
                 raise HelperError("Directory creation state and identity metadata are inconsistent.")
         return data
