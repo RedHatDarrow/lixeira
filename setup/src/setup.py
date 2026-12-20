@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
-"""Explicit, dependency-aware runner for migrated Python setup steps."""
+"""Interactive, dependency-aware runner for the CachyOS/Hyprland setup."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence, TextIO
 
 from setup_core.cli import Mode, add_mode_arguments, parse_mode
 from setup_core.errors import InstallerError
-from setup_core.logging_config import configure_logging
-from setup_core.locking import FileLock
 from setup_core.filesystem import ensure_no_symlink_parents
+from setup_core.locking import FileLock
+from setup_core.logging_config import configure_logging
 
 ROOT = Path(__file__).resolve().parent
 STATE_DIR = Path.home() / ".local/state/hypr-setup"
@@ -29,21 +30,70 @@ STAMPS_DIR = RUNNER_STATE / "steps"
 @dataclass(frozen=True)
 class Step:
     filename: str
+    install_args: tuple[str, ...] = ()
+    dry_run_args: tuple[str, ...] | None = None
+    status_args: tuple[str, ...] | None = None
     dependencies: tuple[str, ...] = ()
-    reason: str = ""
+    description: str = ""
 
     @property
     def path(self) -> Path:
         return ROOT / self.filename
 
 
-# The registry is the sole source of approved Python setup steps. The runner
-# never discovers scripts from the filesystem or executes legacy Bash files.
-# A step runs only after the user explicitly invokes --install in a terminal.
+# This allowlist contains installation phases only. Tools, the dangerous
+# Btrfs swapfile operation, the retired Bash runner, and the duplicate legacy
+# Bash implementation of phase 06 are deliberately excluded.
+#
+# Calling setup.py manually starts this sequence. Each phase has its own
+# confirmation prompt; declining one phase does not prevent unrelated phases
+# from being offered. Failed prerequisites block their dependent phases.
 STEP_REGISTRY: tuple[Step, ...] = (
     Step(
+        filename="01_session_slice.sh",
+        description="Proteção de responsividade da session.slice (MemorySwapMax e CPUWeight).",
+    ),
+    Step(
+        filename="02_session_memory_low.sh",
+        install_args=("--install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        description="Hierarquia MemoryLow de 4 GiB/1 GiB.",
+    ),
+    Step(
+        filename="04_zram_memory_tuning.sh",
+        description="Configuração persistente do zram para o próximo boot; não reinicia o zram atual.",
+    ),
+    Step(
+        filename="05_memory_sysctl.sh",
+        install_args=("install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        dependencies=("04_zram_memory_tuning.sh",),
+        description="Sysctl de memória e regra udev de swappiness.",
+    ),
+    Step(
         filename="06_oomd_tuning.py",
-        reason="Política de encerramento por pressão de memória; instalação explicitamente manual.",
+        install_args=("--install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        description="Política systemd-oomd para app.slice.",
+    ),
+    Step(
+        filename="07_app_memory_slices.sh",
+        install_args=("--install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        dependencies=("02_session_memory_low.sh",),
+        description="Hierarquia app.slice e pesos de CPU/I/O.",
+    ),
+    Step(
+        filename="08_app_policy.py",
+        install_args=("sync", "--install"),
+        dry_run_args=("sync", "--dry-run"),
+        status_args=("sync", "--status"),
+        dependencies=("07_app_memory_slices.sh",),
+        description="Sincronização do catálogo de aplicativos para drop-ins systemd.",
     ),
 )
 
@@ -55,8 +105,8 @@ def validate_registry() -> None:
     by_name = {step.filename: step for step in STEP_REGISTRY}
     earlier_steps: set[str] = set()
     for step in STEP_REGISTRY:
-        if Path(step.filename).name != step.filename or not step.filename.endswith(".py"):
-            raise InstallerError(f"Setup steps must be direct-child Python files: {step.filename!r}")
+        if Path(step.filename).name != step.filename or Path(step.filename).suffix not in {".py", ".sh"}:
+            raise InstallerError(f"Setup steps must be direct-child Python or Bash files: {step.filename!r}")
         if not step.path.is_file() or step.path.is_symlink():
             raise InstallerError(f"Registered setup step is missing or unsafe: {step.path}")
         unknown = set(step.dependencies) - names
@@ -98,8 +148,6 @@ def step_fingerprint(step: Step) -> str:
     data_dir = ROOT.parent / "data"
     if data_dir.exists():
         paths.extend(sorted(path for path in data_dir.rglob("*") if path.is_file()))
-    # Include registered data dependencies here when steps begin using TOML or
-    # other project data. Hashing the shared core prevents stale completion stamps.
     for path in paths:
         if path.is_symlink() or not path.is_file():
             raise InstallerError(f"Cannot fingerprint missing/unsafe setup dependency: {path}")
@@ -107,6 +155,12 @@ def step_fingerprint(step: Step) -> str:
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
+    digest.update(json.dumps({
+        "install_args": step.install_args,
+        "dry_run_args": step.dry_run_args,
+        "status_args": step.status_args,
+        "dependencies": step.dependencies,
+    }, sort_keys=True).encode("utf-8"))
     return digest.hexdigest()
 
 
@@ -150,42 +204,83 @@ def read_stamp(step: Step) -> dict[str, object] | None:
     return data
 
 
-def child_mode(mode: Mode) -> str:
-    return {
-        Mode.DRY_RUN: "--dry-run",
-        Mode.STATUS: "--status",
-        Mode.INSTALL: "--install",
-    }[mode]
+def arguments_for_mode(step: Step, mode: Mode) -> tuple[str, ...] | None:
+    if mode is Mode.INSTALL:
+        return step.install_args
+    if mode is Mode.DRY_RUN:
+        return step.dry_run_args
+    if mode is Mode.STATUS:
+        return step.status_args
+    return None
 
 
 def run_child(step: Step, mode: Mode, logger) -> None:
-    command = [sys.executable, str(step.path), child_mode(mode)]
-    logger.info("Running %s: %s", step.filename, child_mode(mode))
+    arguments = arguments_for_mode(step, mode)
+    if arguments is None:
+        logger.info("Skipping %s: this phase has no safe %s mode.", step.filename, mode.value)
+        return
+
+    if step.path.suffix == ".sh":
+        bash = shutil.which("bash")
+        if bash is None:
+            raise InstallerError("Bash is required to run registered legacy shell phases.")
+        command = [bash, str(step.path), *arguments]
+    else:
+        command = [sys.executable, str(step.path), *arguments]
+
+    logger.info("Running %s: %s", step.filename, " ".join(arguments) if arguments else "(no arguments)")
     try:
         result = subprocess.run(
             command,
             cwd=ROOT,
-            text=True,
-            stdin=subprocess.DEVNULL if mode in {Mode.DRY_RUN, Mode.STATUS} else None,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env={**os.environ, "SYSTEMD_PAGER": "cat", "SYSTEMD_COLORS": "0", "LC_ALL": "C"},
+            stdin=None if mode is Mode.INSTALL else subprocess.DEVNULL,
+            stdout=None,
+            stderr=None,
+            env={
+                **os.environ,
+                "SYSTEMD_PAGER": "cat",
+                "SYSTEMD_COLORS": "0",
+                "LC_ALL": "C",
+            },
             check=False,
             shell=False,
         )
     except OSError as exc:
         raise InstallerError(f"Could not execute {step.filename}: {exc}") from exc
-    output = result.stdout or ""
-    if output:
-        for line in output.rstrip().splitlines():
-            logger.info("[%s] %s", step.filename, line)
     if result.returncode != 0:
         raise InstallerError(f"{step.filename} failed with exit code {result.returncode}.")
 
 
+def confirm_step(
+    step: Step,
+    index: int,
+    total: int,
+    *,
+    input_fn: Callable[[str], str] | None = None,
+    output: TextIO | None = None,
+) -> bool | None:
+    """Ask before each install phase. True=run, False=skip, None=quit."""
+    ask = input if input_fn is None else input_fn
+    stream = sys.stdout if output is None else output
+    print(f"\n[{index}/{total}] {step.filename}", file=stream)
+    if step.description:
+        print(f"  {step.description}", file=stream)
+    print("  Esta etapa pode solicitar autorização Polkit e alterar configurações.", file=stream)
+    while True:
+        answer = ask("  Executar esta etapa? [s]im / [n]ão / [q]sair (padrão: não): ")
+        normalized = answer.strip().casefold()
+        if normalized in {"s", "sim", "y", "yes"}:
+            return True
+        if normalized in {"q", "quit", "sair", "cancelar"}:
+            return None
+        if normalized in {"", "n", "não", "nao", "no"}:
+            return False
+        print("  Responda s, n ou q.", file=stream)
+
+
 def execute(mode: Mode, logger) -> int:
     if mode not in {Mode.DRY_RUN, Mode.STATUS, Mode.INSTALL}:
-        raise InstallerError(f"Unsupported mode for the manual setup runner: {mode.value}")
+        raise InstallerError(f"Unsupported mode for the setup runner: {mode.value}")
     validate_registry()
     machine_id = read_machine_id()
     for directory in (STATE_DIR, RUNNER_STATE, STAMPS_DIR):
@@ -193,17 +288,20 @@ def execute(mode: Mode, logger) -> int:
             raise InstallerError(f"Refusing a symlinked runner state directory: {directory}")
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(directory, 0o700)
-    logger.info("Registered steps: %d", len(STEP_REGISTRY))
+
+    logger.info("Registered installation phases: %d", len(STEP_REGISTRY))
     if mode in {Mode.DRY_RUN, Mode.STATUS}:
         failures = 0
-        selected = list(STEP_REGISTRY)
-        for step in selected:
+        for step in STEP_REGISTRY:
             logger.info("[REGISTERED] %s%s", step.filename,
-                        f" — {step.reason}" if step.reason else "")
+                        f" — {step.description}" if step.description else "")
             try:
+                if arguments_for_mode(step, mode) is None:
+                    logger.info("No safe %s mode; phase not executed.", mode.value)
+                    continue
                 run_child(step, mode, logger)
-                stamp = read_stamp(step)
                 if mode is Mode.STATUS:
+                    stamp = read_stamp(step)
                     if stamp is None:
                         stamp_state = "absent"
                     elif (
@@ -218,26 +316,43 @@ def execute(mode: Mode, logger) -> int:
                 failures += 1
                 logger.error("%s", exc)
         if failures:
-            raise InstallerError(f"{failures} setup step(s) reported a failure.")
+            raise InstallerError(f"{failures} setup phase(s) reported a failure.")
         return 0
 
-    # Installation runs only because the user explicitly invoked --install.
-    # Every registered step is therefore part of this manually requested run.
+    print("\nSetup CachyOS + Hyprland — execução manual")
+    print("Cada fase será apresentada separadamente. Enter/n pula; q encerra.")
+    print("Nenhuma etapa será executada sem uma confirmação explícita.\n")
+
     failures: set[str] = set()
+    skipped: set[str] = set()
     executed = 0
-    for step in STEP_REGISTRY:
+    for index, step in enumerate(STEP_REGISTRY, start=1):
         blocked = set(step.dependencies) & failures
         if blocked:
-            logger.error("Blocking %s because dependencies failed: %s", step.filename, sorted(blocked))
-            failures.add(step.filename)
+            logger.error("Skipping %s because prerequisite phase(s) failed: %s", step.filename, sorted(blocked))
+            skipped.add(step.filename)
             continue
+
         fingerprint = step_fingerprint(step)
         stamp = read_stamp(step)
-        if stamp and stamp.get("machine_id") == machine_id and stamp.get("fingerprint") == fingerprint:
-            logger.info("Already completed and unchanged: %s", step.filename)
+        if stamp is not None:
+            if stamp.get("machine_id") == machine_id and stamp.get("fingerprint") == fingerprint:
+                print("  Registro anterior: concluída nesta máquina e sem alterações no código.")
+            else:
+                print("  Registro anterior: ausente, desatualizado ou de outra instalação.")
+
+        decision = confirm_step(step, index, len(STEP_REGISTRY))
+        if decision is None:
+            logger.info("Setup interrupted by user before %s.", step.filename)
+            print("\nExecução interrompida pelo usuário. As etapas seguintes não foram iniciadas.")
+            break
+        if decision is False:
+            logger.info("User skipped %s.", step.filename)
+            skipped.add(step.filename)
             continue
+
         try:
-            run_child(step, mode, logger)
+            run_child(step, Mode.INSTALL, logger)
             if step_fingerprint(step) != fingerprint:
                 raise InstallerError(f"{step.filename} or one of its dependencies changed while it was running.")
             atomic_json(stamp_path(step), {
@@ -247,22 +362,38 @@ def execute(mode: Mode, logger) -> int:
                 "completed_at": datetime.now(timezone.utc).isoformat(),
             })
             executed += 1
+            logger.info("Completed %s.", step.filename)
         except InstallerError as exc:
             failures.add(step.filename)
             logger.error("%s", exc)
+            print(f"\nA etapa {step.filename} falhou. As próximas etapas dependentes serão bloqueadas.")
+            print("Revise o erro e execute novamente o setup depois de corrigir a causa.")
+            break
+
+    print("\nResumo da execução")
+    print(f"  Etapas concluídas nesta chamada: {executed}")
+    print(f"  Etapas ignoradas/bloqueadas: {len(skipped)}")
     if failures:
-        raise InstallerError(f"{len(failures)} setup step(s) failed; no success stamps were written for them.")
-    logger.info("Runner completed. Registered steps executed: %d.", executed)
+        print(f"  Etapas com falha: {len(failures)}")
+        raise InstallerError(f"{len(failures)} setup phase(s) failed; inspect the output before retrying.")
+    logger.info(
+        "Manual setup run finished. Executed=%d skipped_or_blocked=%d.",
+        executed,
+        len(skipped),
+    )
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Orchestrate registered CachyOS/Hyprland setup steps.")
+    parser = argparse.ArgumentParser(
+        description="Run the CachyOS/Hyprland setup phases interactively, with confirmation for each phase."
+    )
     add_mode_arguments(parser, allow_rollback=False, allow_auto_install=False)
+    parser.set_defaults(mode=Mode.INSTALL.value)
     _args, mode = parse_mode(parser, argv)
-    if mode is Mode.INSTALL and not sys.stdin.isatty():
+    if mode is Mode.INSTALL and (not sys.stdin.isatty() or not sys.stdout.isatty()):
         print(
-            "ERROR: --install must be launched manually from an interactive terminal.",
+            "ERROR: manual setup installation requires an interactive terminal.",
             file=sys.stderr,
         )
         return 2
@@ -280,6 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     except KeyboardInterrupt:
         logger.warning("Interrupted by user.")
+        print("\nExecução interrompida pelo usuário.", file=sys.stderr)
         return 130
     except Exception:
         logger.exception("Unexpected runner failure.")
