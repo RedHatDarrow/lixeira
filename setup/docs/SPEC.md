@@ -864,7 +864,7 @@ Não alegar que os testes foram executados na sessão atual de desenvolvimento s
 
 - Executar normalmente como usuário comum.
 - Usar Polkit apenas em modo --install manual, via helper de propósito único e argumentos validados.
-- O runner central exige terminal interativo para iniciar a sequência (python src/setup.py ou --install) e não oferece --auto-install.
+- O runner central só instala após chamada manual em terminal interativo (python src/setup.py, sem argumentos, ou --install); pede confirmação por fase e não oferece --auto-install.
 - Nunca usar sudo como atalho dentro do script.
 - Nunca depender de senha em stdin/TTY de autostart.
 - Nunca usar pkexec em --auto-install de componentes.
