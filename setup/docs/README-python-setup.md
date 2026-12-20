@@ -34,6 +34,9 @@ stdin. A step needing administrative approval or explicit human approval must
 fail before changing configuration. `--install` may use Polkit through an
 explicit privileged helper where a later step requires it.
 
+This component-level contract does not make the central runner unattended:
+`src/setup.py` deliberately does not expose `--auto-install`.
+
 ## Shared library
 
 `src/setup_core/` provides command parsing, logging, process execution, file
@@ -56,22 +59,38 @@ recognized as pre-existing instead of rewritten.
 
 ## Runner
 
-`src/setup.py` uses an explicit registry. It never discovers scripts by
-scanning the directory and never executes `.sh` files. Only steps deliberately
-migrated to Python may be registered. Phase 06 is currently registered as
-manual and also rejects direct `--auto-install`; its OOMD kill policy requires
-an explicit `--install` call.
+`src/setup.py` is the single orchestration entrypoint and is started manually
+by the user. It uses an explicit registry of approved Python steps; it never
+scans the directory, never invokes legacy Bash phases, and has no automatic
+step flag.
+
+Commands, from the `setup/` directory:
+
+- `python src/setup.py`: dry-run of registered steps; no installation.
+- `python src/setup.py --status`: read-only status of registered steps.
+- `python src/setup.py --dry-run`: explicit dry-run.
+- `python src/setup.py --install`: run the registered steps only after the
+  user explicitly launches the command from an interactive terminal.
+- `python src/setup.py --auto-install`: not supported by the runner.
+- `python src/setup.py --rollback`: not supported as a global operation.
+
+The runner forwards only `--dry-run`, `--status` or `--install` to each
+registered component. It never dispatches `--auto-install`. Dependencies
+must appear before the dependent step in the registry; a failed dependency
+blocks later steps that depend on it.
+
+`src/setup.sh` is a deprecated compatibility stub. It does not discover,
+execute, stamp or modify any setup step. It only prints the manual command
+for starting `src/setup.py`. This prevents an old Hyprland autostart entry
+that still points to `setup.sh` from installing anything.
+
+The current registry contains `06_oomd_tuning.py`. To run it through the
+central entrypoint, review its dry-run first, then invoke
+`python src/setup.py --install` manually from a terminal.
 
 The runner does not implement global `--rollback` until it has a journal that
 coordinates every registered step. Use `--rollback` on an individual
 component in the meantime.
-
-At this stage, no step is registered for automatic installation. Therefore,
-`python src/setup.py --install` and `python src/setup.py --auto-install` do
-not install phase 06 or change setup configuration yet. Invoke that step
-directly with `python src/06_oomd_tuning.py --install` only after reviewing
-its dry-run.
-
 ## Tests
 
 Run from the `setup/` directory:
