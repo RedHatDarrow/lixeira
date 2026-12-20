@@ -34,6 +34,7 @@ class Step:
     dry_run_args: tuple[str, ...] | None = None
     status_args: tuple[str, ...] | None = None
     dependencies: tuple[str, ...] = ()
+    support_files: tuple[str, ...] = ()
     description: str = ""
 
     @property
@@ -54,10 +55,11 @@ STEP_REGISTRY: tuple[Step, ...] = (
         description="Proteção de responsividade da session.slice (MemorySwapMax e CPUWeight).",
     ),
     Step(
-        filename="02_session_memory_low.sh",
+        filename="02_session_memory_low.py",
         install_args=("--install",),
         dry_run_args=("--dry-run",),
         status_args=("--status",),
+        support_files=("02_session_memory_low_helper.py",),
         description="Hierarquia MemoryLow de 4 GiB/1 GiB.",
     ),
     Step(
@@ -84,7 +86,7 @@ STEP_REGISTRY: tuple[Step, ...] = (
         install_args=("--install",),
         dry_run_args=("--dry-run",),
         status_args=("--status",),
-        dependencies=("02_session_memory_low.sh",),
+        dependencies=("02_session_memory_low.py",),
         description="Hierarquia app.slice e pesos de CPU/I/O.",
     ),
     Step(
@@ -108,6 +110,17 @@ def validate_registry() -> None:
             raise InstallerError(f"Setup steps must be direct-child Python or Bash files: {step.filename!r}")
         if not step.path.is_file() or step.path.is_symlink():
             raise InstallerError(f"Registered setup step is missing or unsafe: {step.path}")
+        if len(set(step.support_files)) != len(step.support_files):
+            raise InstallerError(f"Duplicate support-file entry for {step.filename}.")
+        for support_file in step.support_files:
+            support_path = ROOT / support_file
+            if (
+                Path(support_file).name != support_file
+                or Path(support_file).suffix != ".py"
+                or not support_path.is_file()
+                or support_path.is_symlink()
+            ):
+                raise InstallerError(f"Setup support file is missing or unsafe: {support_path}")
         unknown = set(step.dependencies) - names
         if unknown:
             raise InstallerError(f"Step {step.filename} has unknown dependencies: {sorted(unknown)}")
@@ -142,7 +155,10 @@ def step_fingerprint(step: Step) -> str:
                 collect_dependencies(by_name[dependency])
 
     collect_dependencies(step)
+    related_steps = [step, *[by_name[name] for name in sorted(dependencies)]]
     paths = [Path(__file__).resolve(), step.path, *[by_name[name].path for name in sorted(dependencies)]]
+    for related in related_steps:
+        paths.extend(ROOT / support_file for support_file in related.support_files)
     paths.extend(sorted((ROOT / "setup_core").glob("*.py")))
     data_dir = ROOT.parent / "data"
     if data_dir.exists():
@@ -159,6 +175,7 @@ def step_fingerprint(step: Step) -> str:
         "dry_run_args": step.dry_run_args,
         "status_args": step.status_args,
         "dependencies": step.dependencies,
+        "support_files": step.support_files,
     }, sort_keys=True).encode("utf-8"))
     return digest.hexdigest()
 
