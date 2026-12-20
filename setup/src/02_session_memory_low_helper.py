@@ -640,15 +640,31 @@ def _main(argv: list[str]) -> int:
     if os.geteuid() != 0:
         print("ERROR: privileged helper must run as root.", file=sys.stderr)
         return 2
-    executable = Path(__file__)
-    info = executable.lstat()
+    executable = Path(os.path.abspath(__file__))
+    try:
+        for directory in reversed(executable.parents):
+            if directory == Path("/"):
+                continue
+            directory_info = directory.lstat()
+            if (
+                not stat.S_ISDIR(directory_info.st_mode)
+                or directory_info.st_uid != 0
+                or directory_info.st_gid != 0
+                or stat.S_IMODE(directory_info.st_mode) & 0o022
+            ):
+                raise HelperError("The helper executable has an unsafe parent directory.")
+        info = executable.lstat()
+    except (OSError, HelperError) as exc:
+        print(f"ERROR: helper path validation failed: {exc}", file=sys.stderr)
+        return 2
     if (
         not stat.S_ISREG(info.st_mode)
         or info.st_uid != 0
         or info.st_gid != 0
         or stat.S_IMODE(info.st_mode) != 0o755
+        or info.st_nlink != 1
     ):
-        print("ERROR: helper must be a root-owned regular executable with mode 0755.", file=sys.stderr)
+        print("ERROR: helper must be a root-owned regular executable with mode 0755 and no hardlinks.", file=sys.stderr)
         return 2
     if len(argv) != 1 or argv[0] not in {"apply", "rollback"}:
         print("Usage: 02_session_memory_low_helper.py [apply|rollback]", file=sys.stderr)
