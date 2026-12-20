@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import ast
+import importlib.util
+import io
 import subprocess
 import sys
 import unittest
@@ -7,13 +10,23 @@ from pathlib import Path
 
 
 PROJECT = Path(__file__).resolve().parents[1]
+SRC = PROJECT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+RUNNER_SPEC = importlib.util.spec_from_file_location("hypr_setup_runner", SRC / "setup.py")
+if RUNNER_SPEC is None or RUNNER_SPEC.loader is None:
+    raise RuntimeError("Could not load setup.py for tests.")
+RUNNER = importlib.util.module_from_spec(RUNNER_SPEC)
+sys.modules[RUNNER_SPEC.name] = RUNNER
+RUNNER_SPEC.loader.exec_module(RUNNER)
 
 
 class RunnerCliTests(unittest.TestCase):
     def run_runner(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, str(PROJECT / "src" / "setup.py"), *arguments],
-            cwd=PROJECT / "src",
+            [sys.executable, str(SRC / "setup.py"), *arguments],
+            cwd=SRC,
             text=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -31,15 +44,20 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("unrecognized arguments: --auto-install", result.stderr)
 
+    def test_default_invocation_requires_interactive_terminal(self) -> None:
+        result = self.run_runner()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("manual setup installation requires an interactive terminal", result.stderr)
+
     def test_manual_install_requires_interactive_terminal(self) -> None:
         result = self.run_runner("--install")
         self.assertEqual(result.returncode, 2)
-        self.assertIn("--install must be launched manually", result.stderr)
+        self.assertIn("manual setup installation requires an interactive terminal", result.stderr)
 
     def test_legacy_shell_runner_is_non_executing_stub(self) -> None:
         result = subprocess.run(
-            ["bash", str(PROJECT / "src" / "setup.sh")],
-            cwd=PROJECT / "src",
+            ["bash", str(SRC / "setup.sh")],
+            cwd=SRC,
             text=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -48,6 +66,34 @@ class RunnerCliTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0)
         self.assertIn("no longer executes setup steps", result.stdout)
+
+    def test_registry_contains_only_approved_installation_phases(self) -> None:
+        expected = [
+            "01_session_slice.sh",
+            "02_session_memory_low.sh",
+            "04_zram_memory_tuning.sh",
+            "05_memory_sysctl.sh",
+            "06_oomd_tuning.py",
+            "07_app_memory_slices.sh",
+            "08_app_policy.py",
+        ]
+        self.assertEqual([step.filename for step in RUNNER.STEP_REGISTRY], expected)
+        self.assertTrue(all(step.path.is_file() for step in RUNNER.STEP_REGISTRY))
+        self.assertFalse(any("dangerous" in step.filename for step in RUNNER.STEP_REGISTRY))
+        self.assertNotIn("06_oomd_tuning.sh", [step.filename for step in RUNNER.STEP_REGISTRY])
+
+    def test_confirmation_requires_an_explicit_yes(self) -> None:
+        step = RUNNER.STEP_REGISTRY[0]
+        output = io.StringIO()
+        self.assertTrue(
+            RUNNER.confirm_step(step, 1, 7, input_fn=lambda _prompt: "s", output=output)
+        )
+        self.assertFalse(
+            RUNNER.confirm_step(step, 1, 7, input_fn=lambda _prompt: "", output=io.StringIO())
+        )
+        self.assertIsNone(
+            RUNNER.confirm_step(step, 1, 7, input_fn=lambda _prompt: "q", output=io.StringIO())
+        )
 
 
 if __name__ == "__main__":
