@@ -28,6 +28,10 @@ SECRET_PATTERN = re.compile(
     r"(?i)\b(password|passwd|token|secret|api[_-]?key)\s*=\s*"
     r"(?:(?:\"[^\"]*\")|(?:'[^']*')|[^\s]+)"
 )
+CLI_SECRET_PATTERN = re.compile(
+    r"(?i)(--?(?:password|passwd|token|secret|api[-_]?key)(?:=|\s+))"
+    r"(?:\"[^\"]*\"|'[^']*'|[^\s]+)"
+)
 ALLOWED_SUFFIXES = {
     ".conf", ".ini", ".service", ".desktop", ".sh", ".lua", ".toml",
     ".fish", ".profile", ".bashrc", ".zshrc", ".yaml", ".yml",
@@ -130,6 +134,7 @@ def candidate_files() -> tuple[list[Path], list[tuple[str, str]]]:
 def sanitise_line(line: str) -> str:
     value = line.strip().replace(str(HOME), "$HOME")
     value = SECRET_PATTERN.sub(lambda match: f"{match.group(1)}=<redacted>", value)
+    value = CLI_SECRET_PATTERN.sub(lambda match: f"{match.group(1)}<redacted>", value)
     if len(value) > MAX_MATCH_LENGTH:
         value = value[:MAX_MATCH_LENGTH] + " …[truncated]"
     return value
