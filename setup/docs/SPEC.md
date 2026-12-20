@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.2  
+**Versão:** 1.3  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -91,7 +91,7 @@ O diretório conhecido de instalação do usuário permanece:
 
 O nome local continua sendo setup; não renomear para PROJETO. O layout versionado atual separa os componentes em src/, e os diretórios data/, docs/, log/, tests/ e tools/ ficam ao lado de src/.
 
-A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr não estão versionados integralmente neste repositório. Registros históricos mostram o uso de bash "$HOME/.config/hypr/setup/setup.sh"; o src/setup.sh versionado foi convertido em stub inofensivo e não executa etapas. Antes de remover ou alterar a chamada externa de autostart, verificar a configuração real no sistema. Não presumir que o call-site já foi atualizado. Não renomear a pasta local do usuário.
+A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr não estão versionados integralmente neste repositório. Registros históricos mostram o uso de bash "$HOME/.config/hypr/setup/setup.sh". O src/setup.sh versionado fica em outro caminho (src/setup.sh) e sua conversão em stub não substitui nem desativa automaticamente uma cópia antiga no caminho raiz ~/.config/hypr/setup/setup.sh. O ponto de chamada real ainda deve ser coletado e verificado antes de afirmar que toda inicialização automática foi removida. O coletor sanitizado tools/info/002_hyprland_setup_autostart.py examina os locais conhecidos do usuário. Não renomear a pasta local.
 
 ### 3.3 Estrutura atual versionada
 
@@ -145,7 +145,8 @@ setup/
 │   └── test_runner.py
 └── tools/
     ├── info/
-    │   └── 001_estado_fase02.py
+    │   ├── 001_estado_fase02.py
+    │   └── 002_hyprland_setup_autostart.py
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
     ├── 16_confirm-rofi-unit.sh
@@ -535,7 +536,7 @@ Não existe execução de instalação baseada em autostart, descoberta dinâmic
 python src/setup.py --install
 ~~~
 
-O comando sem opção permanece dry-run. --status e --dry-run podem percorrer o registry porque são operações de inspeção; não alteram políticas de configuração. A instalação de cada etapa continua sujeita ao preflight, às transações e às salvaguardas do próprio componente.
+O comando sem opção permanece dry-run. --status e --dry-run podem percorrer o registry porque são operações de inspeção; não alteram políticas de configuração. A instalação de cada etapa continua sujeita ao preflight, às transações e às salvaguardas do próprio componente. O runner não inicia por conta própria, mas ainda é necessário verificar os pontos externos de chamada no host antes de declarar o ambiente de inicialização totalmente livre de referências antigas.
 
 O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
 
@@ -545,9 +546,9 @@ Arquivo: src/setup.sh.
 
 O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento era inseguro para uso em autostart porque scripts legados com instalação como modo padrão podiam ser executados após mudança de hash.
 
-**Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. Ele não enumera arquivos, não executa scripts, não escreve stamps e não altera configurações. Apenas informa o comando manual do runner Python. Assim, uma chamada de autostart antiga que ainda aponte para setup.sh não instala nem modifica o Hyprland.
+**Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. Esse arquivo específico não enumera arquivos, não executa scripts, não escreve stamps e não altera configurações; apenas informa o comando manual do runner Python. O stub só protege quando a chamada realmente resolve para esse arquivo versionado.
 
-O stub não remove nem altera a configuração externa de autostart. Antes de remover a referência antiga, verificar o call-site real na configuração local do Hyprland/UWSM. Se algum mecanismo chamar src/setup.py diretamente com --install, a exigência de terminal interativo deve impedir que a instalação ocorra sem sessão manual.
+Ele não substitui uma cópia antiga em ~/.config/hypr/setup/setup.sh, nem remove/edita referências externas. Logo, não é correto concluir ainda que toda execução automática no host foi eliminada. O coletor tools/info/002_hyprland_setup_autostart.py procura referências nos diretórios conhecidos de configuração do usuário; seu relatório precisa ser revisado. Se algum mecanismo chamar src/setup.py diretamente com --install, a exigência de terminal interativo deve impedir a instalação sem sessão manual.
 
 ### 10.5 Biblioteca compartilhada src/setup_core/
 
@@ -886,16 +887,16 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.2 Saneamento dos runners
 
-O src/setup.sh já foi convertido em stub inofensivo: não descobre nem executa scripts. O src/setup.py é o único orquestrador e só instala etapas registradas mediante --install explícito em terminal interativo; --auto-install não é aceito pelo runner.
+O src/setup.sh versionado já foi convertido em stub inofensivo e o src/setup.py só instala etapas mediante --install explícito em terminal interativo; --auto-install não é aceito pelo runner. Isso desativa a execução automática por esses entrypoints versionados, mas não garante que uma cópia antiga no diretório local do usuário tenha sido substituída.
 
-Ainda é necessário, antes de remover a referência de autostart antiga:
-1. inspecionar o caminho real chamado pela configuração local do Hyprland/UWSM;
-2. confirmar se a chamada aponta para setup.sh, setup.py ou outro wrapper;
-3. se houver chamada antiga a setup.sh, removê-la quando apropriado, sem depender dela para instalar;
-4. se houver chamada direta a setup.py --install, removê-la da inicialização; a exigência de TTY é uma segunda barreira, não substitui a limpeza do autostart;
-5. manter a execução manual por python src/setup.py --install.
+Próximas ações:
+1. executar bash NEXT.sh na raiz do repositório;
+2. revisar o relatório de tools/info/002_hyprland_setup_autostart.py, que procura referências nos locais conhecidos de configuração do usuário;
+3. identificar exatamente o arquivo e comando chamados no autostart real;
+4. preparar uma alteração segura para remover/desativar somente a chamada comprovada, preservando o restante da configuração Hyprland/UWSM;
+5. validar novamente que a execução manual permanece disponível por python src/setup.py --install.
 
-Não remover scripts/entrypoints sem verificar referências externas reais e fornecer plano de migração.
+Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
 
 ### 16.3 Migrações seguintes
 
@@ -963,5 +964,6 @@ oomctl --no-pager dump
 | 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |
 | 1.1 | 20/12/2026 | Alinha a estrutura documental ao único status consolidado, remove referências a registros e pastas históricas ausentes, formaliza a regra de privacidade para tools/info/ e documenta o coletor sanitizado da fase 02. |
 | 1.2 | 20/12/2026 | Elimina a execução automática de etapas pelo runner central, restringe --install à chamada manual em terminal interativo, desativa o runner Bash legado e documenta o novo fluxo. |
+| 1.3 | 20/12/2026 | Delimita o efeito do stub versionado, documenta que a cópia/call-site local ainda precisa ser verificada e adiciona coletor sanitizado de referências de autostart. |
 
 **Fim da especificação mestre do projeto setup.**
