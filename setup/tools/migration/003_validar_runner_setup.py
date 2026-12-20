@@ -4,9 +4,11 @@
 Run as the regular desktop user:
     python3 tools/migration/003_validar_runner_setup.py
 
-This collector runs only setup.py --status and --dry-run. The runner may update
-its diagnostic logs, lock file, and private state-directory metadata. No setup
-step is installed and no systemd policy is changed.
+This collector runs only setup.py --status and --dry-run. The central runner
+does not support --auto-install and requires an interactive terminal for
+--install. The runner may update diagnostic logs, a lock file, and private
+state-directory metadata. No setup step is installed and no systemd policy is
+changed.
 """
 from __future__ import annotations
 
@@ -135,8 +137,9 @@ def main() -> int:
         f"Kernel: {os.uname().release}",
         "",
         "ESCOPO: executar setup.py --status e setup.py --dry-run.",
-        "Não são executados modos --install ou --auto-install.",
-        "A fase 06 permanece registrada como manual.",
+        "Nenhum modo de instalação é chamado por este coletor.",
+        "O runner exige chamada manual de --install em terminal interativo e rejeita --auto-install.",
+        "A fase 06 está registrada; sua instalação depende da chamada manual do runner.",
         "O runner pode atualizar logs, lock e metadados privados em ~/.local/state/hypr-setup/.",
         "Nenhuma configuração de sistema ou drop-in deve ser alterado.",
     ]
