@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Validation requested for the manual Hyprland setup runner.
 # Run from the repository root with: bash NEXT.sh
-# This script runs tests and syntax compilation only; it does not install setup policies.
+# This script collects sanitized startup references and runs tests/compilation only;
+# it does not install setup policies or edit host startup configuration.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
