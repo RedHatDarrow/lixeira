@@ -7,7 +7,7 @@ DROPIN="$DROPIN_DIR/10-desktop-responsiveness.conf"
 echo "Configuring session.slice protection..."
 
 # Ensure the user systemd manager is accessible.
-systemctl --user show session.slice >/dev/null
+systemctl --user --no-pager show session.slice >/dev/null
 
 mkdir -p "$DROPIN_DIR"
 
@@ -40,18 +40,18 @@ EOF
 fi
 
 # Reload persistent configuration.
-systemctl --user daemon-reload
+systemctl --user --no-pager daemon-reload
 
 # Apply immediately to the currently running session.
-systemctl --user set-property --runtime session.slice \
+systemctl --user --no-pager set-property --runtime session.slice \
   MemorySwapMax=0 \
   CPUWeight=500
 
 # Verify effective unit properties.
-swap=$(systemctl --user show session.slice \
+swap=$(systemctl --user --no-pager show session.slice \
   -p MemorySwapMax --value)
 
-cpu=$(systemctl --user show session.slice \
+cpu=$(systemctl --user --no-pager show session.slice \
   -p CPUWeight --value)
 
 echo
