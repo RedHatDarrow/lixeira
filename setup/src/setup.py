@@ -29,7 +29,6 @@ STAMPS_DIR = RUNNER_STATE / "steps"
 @dataclass(frozen=True)
 class Step:
     filename: str
-    automatic: bool
     dependencies: tuple[str, ...] = ()
     reason: str = ""
 
@@ -38,12 +37,12 @@ class Step:
         return ROOT / self.filename
 
 
-# The registry is the sole source of automatic execution. The runner never
-# discovers scripts from the filesystem and never executes legacy Bash files.
+# The registry is the sole source of approved Python setup steps. The runner
+# never discovers scripts from the filesystem or executes legacy Bash files.
+# A step runs only after the user explicitly invokes --install in a terminal.
 STEP_REGISTRY: tuple[Step, ...] = (
     Step(
         filename="06_oomd_tuning.py",
-        automatic=False,
         reason="Política de encerramento por pressão de memória; instalação explicitamente manual.",
     ),
 )
@@ -67,11 +66,6 @@ def validate_registry() -> None:
         if later_dependencies:
             raise InstallerError(
                 f"Dependencies must appear before {step.filename} in the registry: {sorted(later_dependencies)}"
-            )
-        manual_dependencies = [name for name in step.dependencies if not by_name[name].automatic]
-        if step.automatic and manual_dependencies:
-            raise InstallerError(
-                f"Automatic step {step.filename} cannot depend on manual steps: {manual_dependencies}"
             )
         earlier_steps.add(step.filename)
 
@@ -161,7 +155,6 @@ def child_mode(mode: Mode) -> str:
         Mode.DRY_RUN: "--dry-run",
         Mode.STATUS: "--status",
         Mode.INSTALL: "--install",
-        Mode.AUTO_INSTALL: "--auto-install",
     }[mode]
 
 
@@ -173,11 +166,7 @@ def run_child(step: Step, mode: Mode, logger) -> None:
             command,
             cwd=ROOT,
             text=True,
-            stdin=(
-                subprocess.DEVNULL
-                if mode in {Mode.AUTO_INSTALL, Mode.DRY_RUN, Mode.STATUS}
-                else None
-            ),
+            stdin=subprocess.DEVNULL if mode in {Mode.DRY_RUN, Mode.STATUS} else None,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env={**os.environ, "SYSTEMD_PAGER": "cat", "SYSTEMD_COLORS": "0", "LC_ALL": "C"},
@@ -207,7 +196,7 @@ def execute(mode: Mode, logger) -> int:
         failures = 0
         selected = list(STEP_REGISTRY)
         for step in selected:
-            logger.info("[%s] %s%s", "MANUAL" if not step.automatic else "AUTO", step.filename,
+            logger.info("[REGISTERED] %s%s", step.filename,
                         f" — {step.reason}" if step.reason else "")
             try:
                 run_child(step, mode, logger)
@@ -230,17 +219,11 @@ def execute(mode: Mode, logger) -> int:
             raise InstallerError(f"{failures} setup step(s) reported a failure.")
         return 0
 
-    # Install modes run only explicitly registered automatic steps. Manual steps
-    # remain discoverable for --status/--dry-run but are never silently applied.
+    # Installation runs only because the user explicitly invoked --install.
+    # Every registered step is therefore part of this manually requested run.
     failures: set[str] = set()
     executed = 0
-    automatic_steps = [step for step in STEP_REGISTRY if step.automatic]
-    if not automatic_steps:
-        logger.info("No automatic steps are registered yet; manual steps remain available individually.")
     for step in STEP_REGISTRY:
-        if not step.automatic:
-            logger.info("Skipping manual step %s: %s", step.filename, step.reason)
-            continue
         blocked = set(step.dependencies) & failures
         if blocked:
             logger.error("Blocking %s because dependencies failed: %s", step.filename, sorted(blocked))
@@ -267,19 +250,24 @@ def execute(mode: Mode, logger) -> int:
             logger.error("%s", exc)
     if failures:
         raise InstallerError(f"{len(failures)} setup step(s) failed; no success stamps were written for them.")
-    logger.info("Runner completed. Automatic steps executed: %d.", executed)
+    logger.info("Runner completed. Registered steps executed: %d.", executed)
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Orchestrate registered CachyOS/Hyprland setup steps.")
-    add_mode_arguments(parser, allow_rollback=False)
+    add_mode_arguments(parser, allow_rollback=False, allow_auto_install=False)
     _args, mode = parse_mode(parser, argv)
+    if mode is Mode.INSTALL and not sys.stdin.isatty():
+        print(
+            "ERROR: --install must be launched manually from an interactive terminal.",
+            file=sys.stderr,
+        )
+        return 2
     try:
         logger = configure_logging("setup_runner", mode, STATE_DIR)
     except (InstallerError, OSError) as exc:
-        if mode is not Mode.AUTO_INSTALL:
-            print(f"ERROR: logging initialization failed: {exc}", file=sys.stderr)
+        print(f"ERROR: logging initialization failed: {exc}", file=sys.stderr)
         return 1
     logger.info("Starting setup runner (mode=%s)", mode.value)
     try:
