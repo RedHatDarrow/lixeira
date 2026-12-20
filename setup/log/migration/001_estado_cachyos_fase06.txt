@@ -633,48 +633,48 @@ EXACT    /home/rhd/.config/systemd/user/app-.scope.d/10-desktop-oomd-defaults.co
 Transaction manifest: absent
 [systemctl] systemd 262 (262.2-1-arch)
 [systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
-[systemctl] HOME=/home/rhd
-[systemctl] LANG=en_US.UTF-8
-[systemctl] LOGNAME=rhd
-[systemctl] PATH=/usr/local/bin:/usr/bin
-[systemctl] SHELL=/bin/bash
-[systemctl] USER=rhd
-[systemctl] XDG_DATA_DIRS=/home/rhd/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/
-[systemctl] XDG_RUNTIME_DIR=/run/user/1000
-[systemctl] QT_QPA_PLATFORMTHEME=qt6ct
-[systemctl] GTK_MODULES=appmenu-gtk-module
-[systemctl] UBUNTU_MENUPROXY=1
-[systemctl] BROWSER=firefox
-[systemctl] DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
-[systemctl] DESKTOP_SESSION=hyprland-uwsm
-[systemctl] DISPLAY=:0
-[systemctl] ELECTRON_OZONE_PLATFORM_HINT=auto
-[systemctl] GDMSESSION=hyprland-uwsm
-[systemctl] GDM_LANG=en_US.UTF-8
-[systemctl] HYPRCURSOR_SIZE=24
-[systemctl] HYPRCURSOR_THEME=Bibata-Modern-Ice
-[systemctl] HYPRLAND_INSTANCE_SIGNATURE=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_1797710170_1312589762
-[systemctl] MAIL=/var/spool/mail/rhd
-[systemctl] MOTD_SHOWN=pam
-[systemctl] QT_QPA_PLATFORM=$'wayland;xcb'
-[systemctl] USERNAME=rhd
-[systemctl] UWSM_FINALIZE_VARNAMES=$'HYPRLAND_INSTANCE_SIGNATURE HYPRLAND_CMD HYPRCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_SIZE XCURSOR_THEME'
-[systemctl] UWSM_WAIT_VARNAMES=HYPRLAND_INSTANCE_SIGNATURE
-[systemctl] WAYLAND_DISPLAY=wayland-1
-[systemctl] XCURSOR_SIZE=24
-[systemctl] XCURSOR_THEME=Bibata-Modern-Ice
-[systemctl] XDG_BACKEND=wayland
-[systemctl] XDG_CACHE_HOME=/home/rhd/.cache
-[systemctl] XDG_CONFIG_DIRS=/etc/xdg
-[systemctl] XDG_CONFIG_HOME=/home/rhd/.config
-[systemctl] XDG_CURRENT_DESKTOP=Hyprland
-[systemctl] XDG_DATA_HOME=/home/rhd/.local/share
-[systemctl] XDG_MENU_PREFIX=hyprland-
-[systemctl] XDG_SESSION_CLASS=user
-[systemctl] XDG_SESSION_DESKTOP=Hyprland
-[systemctl] XDG_SESSION_EXTRA_DEVICE_ACCESS=render:accel
-[systemctl] XDG_SESSION_TYPE=wayland
-[systemctl] XDG_STATE_HOME=/home/rhd/.local/state
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
 [oomctl] Dry Run: no
 [oomctl] Swap Used Limit: 90.00%
 [oomctl] Default Memory Pressure Limit: 60.00%
@@ -848,48 +848,48 @@ Exit status: 0
 Starting 06_oomd_tuning (mode=dry-run)
 [systemctl] systemd 262 (262.2-1-arch)
 [systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
-[systemctl] HOME=/home/rhd
-[systemctl] LANG=en_US.UTF-8
-[systemctl] LOGNAME=rhd
-[systemctl] PATH=/usr/local/bin:/usr/bin
-[systemctl] SHELL=/bin/bash
-[systemctl] USER=rhd
-[systemctl] XDG_DATA_DIRS=/home/rhd/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/
-[systemctl] XDG_RUNTIME_DIR=/run/user/1000
-[systemctl] QT_QPA_PLATFORMTHEME=qt6ct
-[systemctl] GTK_MODULES=appmenu-gtk-module
-[systemctl] UBUNTU_MENUPROXY=1
-[systemctl] BROWSER=firefox
-[systemctl] DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
-[systemctl] DESKTOP_SESSION=hyprland-uwsm
-[systemctl] DISPLAY=:0
-[systemctl] ELECTRON_OZONE_PLATFORM_HINT=auto
-[systemctl] GDMSESSION=hyprland-uwsm
-[systemctl] GDM_LANG=en_US.UTF-8
-[systemctl] HYPRCURSOR_SIZE=24
-[systemctl] HYPRCURSOR_THEME=Bibata-Modern-Ice
-[systemctl] HYPRLAND_INSTANCE_SIGNATURE=11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947_1797710170_1312589762
-[systemctl] MAIL=/var/spool/mail/rhd
-[systemctl] MOTD_SHOWN=pam
-[systemctl] QT_QPA_PLATFORM=$'wayland;xcb'
-[systemctl] USERNAME=rhd
-[systemctl] UWSM_FINALIZE_VARNAMES=$'HYPRLAND_INSTANCE_SIGNATURE HYPRLAND_CMD HYPRCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_SIZE XCURSOR_THEME'
-[systemctl] UWSM_WAIT_VARNAMES=HYPRLAND_INSTANCE_SIGNATURE
-[systemctl] WAYLAND_DISPLAY=wayland-1
-[systemctl] XCURSOR_SIZE=24
-[systemctl] XCURSOR_THEME=Bibata-Modern-Ice
-[systemctl] XDG_BACKEND=wayland
-[systemctl] XDG_CACHE_HOME=/home/rhd/.cache
-[systemctl] XDG_CONFIG_DIRS=/etc/xdg
-[systemctl] XDG_CONFIG_HOME=/home/rhd/.config
-[systemctl] XDG_CURRENT_DESKTOP=Hyprland
-[systemctl] XDG_DATA_HOME=/home/rhd/.local/share
-[systemctl] XDG_MENU_PREFIX=hyprland-
-[systemctl] XDG_SESSION_CLASS=user
-[systemctl] XDG_SESSION_DESKTOP=Hyprland
-[systemctl] XDG_SESSION_EXTRA_DEVICE_ACCESS=render:accel
-[systemctl] XDG_SESSION_TYPE=wayland
-[systemctl] XDG_STATE_HOME=/home/rhd/.local/state
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
+[systemctl] [REDACTED: session environment variable from the original diagnostic capture]
 [oomctl] Dry Run: no
 [oomctl] Swap Used Limit: 90.00%
 [oomctl] Default Memory Pressure Limit: 60.00%
