@@ -3,6 +3,11 @@
 # Run from the repository root with: bash NEXT.sh
 set -Eeuo pipefail
 
+if (( EUID == 0 )); then
+    printf 'ERRO: execute como usuário normal, sem sudo.\n' >&2
+    exit 2
+fi
+
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 if [[ -d "$ROOT_DIR/PROJETO" ]]; then
