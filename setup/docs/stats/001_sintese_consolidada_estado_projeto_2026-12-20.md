@@ -414,7 +414,7 @@ O relatório 004_estado_fase02.txt confirmou os cinco arquivos exact e os valore
 - src/02_session_memory_low_helper.py é um helper de escopo fixo: recebe somente apply/rollback, deriva UID por PKEXEC_UID e gerencia os três destinos de sistema. Verifica ancestrais root-owned, journals e locks sem symlink/hardlinks inesperados.
 - src/02_session_memory_low.sh é agora um stub não-executável.
 - O helper é instalado em /usr/libexec/hypr-setup/02_session_memory_low_helper.py apenas quando algum arquivo system-manager precisa de CREATE. Ele é root:root 0755; um helper root-owned existente com código diferente não é sobrescrito automaticamente.
-- O processo principal usa FileTransaction para os dois arquivos locais e coordena a operação em ~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json.
+- O processo principal usa FileTransaction para os dois arquivos locais e coordena a operação em ~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json. O coordenador registra separadamente a conclusão do rollback system/user para permitir retomada após falha parcial.
 - O manifesto dos arquivos de usuário fica em ~/.local/state/hypr-setup/transactions/02_session_memory_low_user.json.
 - O helper mantém seu próprio journal root-owned em /var/lib/hypr-setup/phase02/<UID>.json. Não grava logs nem manifestos root-owned em ~/.local/state.
 - O helper faz systemctl --no-pager daemon-reload somente quando arquivos system-manager mudam; o processo normal recarrega o user manager somente quando os dois arquivos locais mudam.
