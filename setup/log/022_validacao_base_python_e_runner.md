@@ -26,6 +26,8 @@ Ambiente:
 
 A nova verificação do preflight consulta apenas `ControlGroup` da raiz `-.slice`, sem despejar as variáveis do ambiente da sessão no log.
 
+O relatório 001, já publicado anteriormente, também foi higienizado: suas 84 linhas de variáveis de ambiente foram redigidas no commit `862d4f806985aa3376eacf4fe6fc79c24156e53e`. Os resultados relevantes de política e cgroup foram preservados.
+
 ## 3. Estado OOMD externo — UID 60578
 
 A captura global do `oomctl dump` ainda lista dez caminhos de swap sob `/user.slice/user-60578.slice`.
