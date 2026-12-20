@@ -363,15 +363,32 @@ def _rollback_coordinator(
     failures: list[str] = []
 
     # Reverse the install order: system manager first, then the user manager.
-    if data.get("system_started") is True:
+    if (
+        data.get("system_started") is True
+        and data.get("system_rollback_completed") is not True
+    ):
         try:
             run_privileged_helper("rollback", mode, logger)
+            data["system_rollback_completed"] = True
+            _write_coordinator(data)
         except Exception as exc:
             failures.append(f"system-manager rollback: {exc}")
-    if data.get("user_started") is True:
+    if (
+        data.get("user_started") is True
+        and data.get("user_rollback_completed") is not True
+    ):
         try:
-            activate = user.daemon_reload if data.get("user_reload_required") is True else None
-            component.rollback(activate=activate)
+            user_manifest = component.status()
+            if user_manifest is None:
+                if data.get("system_started") is True:
+                    raise TransactionError(
+                        "The system-manager transaction started but the user-manager manifest is missing."
+                    )
+            else:
+                activate = user.daemon_reload if data.get("user_reload_required") is True else None
+                component.rollback(activate=activate)
+            data["user_rollback_completed"] = True
+            _write_coordinator(data)
         except Exception as exc:
             failures.append(f"user-manager rollback: {exc}")
 
@@ -493,8 +510,10 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "files": {},
             "user_started": True,
+            "user_rollback_completed": False,
             "user_reload_required": user_reload_required,
             "system_started": False,
+            "system_rollback_completed": False,
         }
         _write_coordinator(coordinator)
 
