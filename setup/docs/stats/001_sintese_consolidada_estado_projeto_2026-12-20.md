@@ -504,7 +504,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 14. Preferir Python e biblioteca padrão para nova lógica de instalação e estado.
 15. Manter logs, manifestos e locks sob ~/.local/state/hypr-setup, com ownership do usuário.
 16. Atualizar SPEC.md quando a especificação mudar e atualizar este único documento de status quando houver mudança material no estado/evidência. Não criar uma sequência de registros incrementais por padrão.
-17. O runner central não tem flag de execução automática; instalações devem partir de uma chamada explícita de src/setup.py --install em terminal interativo.
+17. O runner central nunca deve ser chamado pelo autostart; quando o usuário inicia src/setup.py manualmente, com ou sem --install, ele apresenta a sequência de fases e pede confirmação individual em terminal interativo.
 18. Antes de declarar removida toda inicialização automática, revisar o relatório de tools/info/002_hyprland_setup_autostart.py; o stub versionado src/setup.sh não substitui cópias antigas na instalação local.
 
 ---
