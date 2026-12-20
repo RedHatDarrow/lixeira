@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.3  
+**Versão:** 1.4  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -483,7 +483,7 @@ O novo sistema usa:
 - transações com manifestos e rollback;
 - privilégios mínimos e helpers fixos para operações administrativas.
 
-Não usar descoberta dinâmica de scripts como arquitetura do novo runner Python. O registry deve enumerar explicitamente as etapas Python aprovadas e suas dependências. Não existe flag de execução automática por etapa: nenhuma instalação ocorre sem uma chamada explícita do usuário ao runner com --install.
+Não usar descoberta dinâmica de scripts como arquitetura do runner. O registry deve enumerar explicitamente as etapas aprovadas, que podem ser scripts Bash ainda não migrados ou componentes Python. O runner nunca inicia sozinho: ele só entra no fluxo de instalação quando o usuário o chama manualmente. Durante essa chamada, executa as etapas registradas em sequência, após confirmação explícita para cada uma.
 
 ### 10.2 Contrato CLI universal
 
@@ -499,7 +499,7 @@ Todo instalador migrado deve aceitar um único modo por execução:
 
 As opções são mutuamente exclusivas. O modo default é dry-run. Para componentes individuais, a instalação só ocorre com --install ou --auto-install explícito, e este último só pode prosseguir quando todos os requisitos de privilégio e aprovação já estiverem satisfeitos sem interação.
 
-O runner central src/setup.py é deliberadamente mais restrito: ele não oferece --auto-install e só encaminha --install aos componentes quando o usuário o inicia explicitamente em um terminal interativo. A opção --auto-install permanece disponível apenas no contrato de componentes que a implementem; o runner nunca a despacha.
+O runner central src/setup.py não oferece --auto-install. Seu contrato é distinto do contrato de cada componente: sem argumentos, a chamada manual inicia a sequência interativa de instalação; --install é um alias explícito para o mesmo fluxo. O runner exige stdin e stdout conectados a um terminal e pede confirmação para cada etapa antes de executá-la. A opção --auto-install permanece disponível apenas no contrato de componentes que a implementem; o runner nunca a despacha.
 
 Regras de auto-install:
 - nunca chamar pkexec;
@@ -514,29 +514,51 @@ Modos somente leitura também usam stdin fechado. Comandos externos devem ser ch
 
 O contrato deve ser aplicado a cada componente Python. Scripts Bash legados que ainda tenham instalação como padrão são exceções transitórias e devem ser migrados ou claramente impedidos de entrar no runner.
 
-### 10.3 Runner Python: execução manual
+### 10.3 Runner central: instalação manual e sequencial
 
 Arquivo: src/setup.py.
 
 O runner:
-- usa registry explícito, sem percorrer a pasta para descobrir scripts;
-- registra somente 06_oomd_tuning.py no estado atual;
-- não possui propriedade automatic/manual por etapa;
-- executa status/dry-run quando solicitado e encaminha --install somente após chamada explícita do usuário;
-- executa as etapas registradas em ordem, respeitando dependências, apenas em --install;
-- exige stdin associado a um terminal interativo para --install e recusa execução sem TTY;
+- é iniciado exclusivamente por uma chamada explícita do usuário; não deve ser adicionado ao autostart do Hyprland/UWSM;
+- usa um registry allowlist explícito, sem varrer o filesystem nem executar arquivos por prefixo/extensão;
+- aceita etapas Bash legadas e componentes Python, executados respectivamente por Bash e pelo interpretador Python, sempre com vetor argv e shell=False;
+- sem argumentos, inicia a sequência de instalação interativa; --install faz o mesmo;
+- exige stdin e stdout em terminal interativo antes de qualquer etapa de instalação;
+- apresenta uma confirmação individual para cada etapa; somente resposta afirmativa executa; Enter/n pula e q interrompe a sequência;
+- passa argumentos fixos definidos no registry para cada fase; nenhum argumento é derivado de input não confiável;
+- encaminha --status e --dry-run somente às etapas que implementam esses modos seguros; etapas sem suporte são informadas e ignoradas nesses modos;
 - não aceita --auto-install nem rollback global;
 - usa lock, diretório de estado por etapa e fingerprint/hash;
-- incorpora ao fingerprint o runner, código da etapa, módulos compartilhados e dados declarados no projeto;
-- grava stamp de conclusão após saída bem-sucedida da etapa e validação correspondente.
+- registra a conclusão depois de saída bem-sucedida e fingerprint estável, mas um registro anterior não pula a confirmação nem impede uma execução solicitada pelo usuário.
 
-Não existe execução de instalação baseada em autostart, descoberta dinâmica, flag automática no registry ou modo silencioso no runner. O comando de instalação é explícito:
+Registry de instalação atual, na ordem de execução:
+
+| Ordem | Script | Argumentos de instalação | Observação |
+|---:|---|---|---|
+| 1 | 01_session_slice.sh | sem argumentos | fase legada sem modo próprio de dry-run/status |
+| 2 | 02_session_memory_low.sh | --install | exige fronteira privilegiada e transação coordenada |
+| 3 | 04_zram_memory_tuning.sh | sem argumentos | configuração persistente; não reinicia o zram ativo |
+| 4 | 05_memory_sysctl.sh | install | fase sysctl/udev com helper Polkit próprio |
+| 5 | 06_oomd_tuning.py | --install | implementação Python migrada e validada |
+| 6 | 07_app_memory_slices.sh | --install | depende de pré-condições da fase 02 |
+| 7 | 08_app_policy.py | sync --install | sincroniza apenas o catálogo já aprovado |
+
+As fases 05, 07 e 08 têm dependências declaradas no registry. Uma fase que falha bloqueia as fases dependentes e interrompe a sequência para evitar efeitos adicionais em estado incerto. Uma fase que o usuário pula não é declarada concluída; o preflight da própria fase dependente ainda precisa comprovar as pré-condições reais.
+
+O runner executa a fase 06 exclusivamente por src/06_oomd_tuning.py. O arquivo Bash src/06_oomd_tuning.sh é uma implementação legada duplicada e fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
+
+Comandos, a partir da raiz setup/:
 
 ~~~bash
+python src/setup.py
 python src/setup.py --install
+python src/setup.py --status
+python src/setup.py --dry-run
 ~~~
 
-O comando sem opção permanece dry-run. --status e --dry-run podem percorrer o registry porque são operações de inspeção; não alteram políticas de configuração. A instalação de cada etapa continua sujeita ao preflight, às transações e às salvaguardas do próprio componente. O runner não inicia por conta própria, mas ainda é necessário verificar os pontos externos de chamada no host antes de declarar o ambiente de inicialização totalmente livre de referências antigas.
+A execução sem argumentos e --install são interativas e pedem confirmação antes de cada fase. --status e --dry-run não instalam configurações; quando uma fase não oferece um modo somente leitura, o runner informa que ela não foi executada.
+
+Não existe execução baseada em autostart, descoberta dinâmica ou flag automática de fase. Ainda assim, o call-site real da instalação local precisa ser verificado e removido do autostart quando existir. A exigência de TTY no runner é uma segunda barreira, não substitui a inspeção da configuração externa.
 
 O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
 
@@ -544,11 +566,11 @@ O rollback global somente poderá ser implementado quando existir um coordenador
 
 Arquivo: src/setup.sh.
 
-O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento era inseguro para uso em autostart porque scripts legados com instalação como modo padrão podiam ser executados após mudança de hash.
+O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento é incompatível com o novo fluxo porque ignora as confirmações centralizadas por etapa.
 
 **Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. Esse arquivo específico não enumera arquivos, não executa scripts, não escreve stamps e não altera configurações; apenas informa o comando manual do runner Python. O stub só protege quando a chamada realmente resolve para esse arquivo versionado.
 
-Ele não substitui uma cópia antiga em ~/.config/hypr/setup/setup.sh, nem remove/edita referências externas. Logo, não é correto concluir ainda que toda execução automática no host foi eliminada. O coletor tools/info/002_hyprland_setup_autostart.py procura referências nos diretórios conhecidos de configuração do usuário; seu relatório precisa ser revisado. Se algum mecanismo chamar src/setup.py diretamente com --install, a exigência de terminal interativo deve impedir a instalação sem sessão manual.
+Ele não substitui uma cópia antiga em ~/.config/hypr/setup/setup.sh, nem remove/edita referências externas. Logo, não é correto concluir ainda que toda inicialização automática foi eliminada. O coletor tools/info/002_hyprland_setup_autostart.py procura referências nos diretórios conhecidos de configuração do usuário; seu relatório precisa ser revisado. Se algum mecanismo chamar src/setup.py diretamente no autostart, a exigência de terminal interativo impedirá a sequência de instalação, mas a chamada também deverá ser removida do autostart.
 
 ### 10.5 Biblioteca compartilhada src/setup_core/
 
@@ -616,8 +638,8 @@ A existência de um script não significa que o runner Python o execute. Também
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
-| 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | Python especializado, CLI próprio; permanece fora do runner |
-| runner Python | src/setup.py | registry explícito; instalação somente por --install manual em terminal | orquestrador atual |
+| 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | CLI especializado; sync --install incluído no registry |
+| runner Python | src/setup.py | registry explícito das fases 01, 02, 04, 05, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
 | fase 09 | não existe script dedicado confirmado | revisão/migração de scopes | pendente |
 | fase 10 | não existe script dedicado confirmado | integração/validação dos launchers | pendente |
@@ -666,7 +688,7 @@ Verifica a fase 06 e os controladores cgroup antes de instalar. A auditoria conf
 
 ### 11.5 Fase 08 — catálogo especializado
 
-O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/transação própria e sincronização dos drop-ins. Não forçar sua migração para o contrato universal do runner sem plano que preserve todo seu CLI e toda a capacidade CRUD/sync/rollback.
+O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/transação própria e sincronização dos drop-ins. O runner central chama somente sync --install; os comandos CRUD, list/groups/validate/units e status/dry-run/rollback permanecem disponíveis diretamente e não são substituídos pelo runner.
 
 O componente está instalado/auditado segundo LOG/017 e LOG/018. Reutilizar o catálogo como fonte de verdade e não duplicar suas políticas em novos scripts.
 
@@ -785,7 +807,7 @@ python src/setup.py --status
 python src/setup.py --dry-run
 ~~~
 
-A opção --install deve ser chamada manualmente em um terminal interativo. O runner recusa essa opção quando stdin não é um TTY e não aceita --auto-install.
+Para instalar, executar manualmente `python src/setup.py` ou `python src/setup.py --install` em um terminal interativo. O runner pede confirmação individual antes de cada fase e recusa iniciar a sequência quando stdin ou stdout não são TTY. Não chamar o runner a partir de autostart.
 
 Para fase 06 individual:
 
@@ -816,7 +838,7 @@ Os relatórios 001 e 002 foram gerados em 19/12/2026 no CachyOS:
 - session.slice CPUWeight=500; app-interactive.slice CPUWeight=300 e IOWeight=300.
 - fase 06 status e dry-run: exit 0.
 - 21 arquivos Python compilaram em memória no estado de código testado; 32 testes passaram.
-- runner Python status/dry-run: exit 0; registry tinha somente a fase 06 como manual; nenhum install/auto-install foi chamado.
+- runner Python status/dry-run: exit 0; no estado daquele relatório, o registry tinha somente a fase 06; nenhum install/auto-install foi chamado. Essa validação histórica precede a expansão do registry e não valida a nova sequência interativa.
 - UID 60578 citado em caminhos antigos do oomctl não tinha entrada passwd, unidade/cgroup ou sessão correspondente; tratado como referência stale não pertencente ao usuário atual.
 
 Esses relatórios foram produzidos antes da última reestruturação para src/. Após a correção dos paths, os coletores foram atualizados, mas os relatórios presentes continuam sendo evidência da execução histórica anterior. Não afirmar que os caminhos neles impressos são os atuais nem que os coletores já foram reexecutados após a mudança para src/. O coletor info/001_estado_fase02.py foi criado para uma nova coleta sanitizada; até que seja executado no CachyOS, nenhum resultado atual da fase 02 deve ser presumido.
@@ -842,7 +864,7 @@ Não alegar que os testes foram executados na sessão atual de desenvolvimento s
 
 - Executar normalmente como usuário comum.
 - Usar Polkit apenas em modo --install manual, via helper de propósito único e argumentos validados.
-- O runner central exige terminal interativo para --install e não oferece --auto-install.
+- O runner central exige terminal interativo para iniciar a sequência (python src/setup.py ou --install) e não oferece --auto-install.
 - Nunca usar sudo como atalho dentro do script.
 - Nunca depender de senha em stdin/TTY de autostart.
 - Nunca usar pkexec em --auto-install de componentes.
@@ -852,7 +874,7 @@ Não alegar que os testes foram executados na sessão atual de desenvolvimento s
 ### 15.3 Processos e sistema
 
 - Processos externos por vetor argv, shell=False.
-- stdin DEVNULL em status, dry-run e auto-install de componentes; --install do runner central exige terminal interativo.
+- stdin DEVNULL em status, dry-run e auto-install de componentes; a instalação central herda o terminal e pede confirmação por fase.
 - Timeouts para subprocessos.
 - systemctl e oomctl sempre com --no-pager.
 - Não despejar variáveis de ambiente completas. A fase Python 06 já removeu a consulta show-environment; preservar essa proteção.
@@ -887,14 +909,14 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.2 Saneamento dos runners
 
-O src/setup.sh versionado já foi convertido em stub inofensivo e o src/setup.py só instala etapas mediante --install explícito em terminal interativo; --auto-install não é aceito pelo runner. Isso desativa a execução automática por esses entrypoints versionados, mas não garante que uma cópia antiga no diretório local do usuário tenha sido substituída.
+O src/setup.sh versionado já foi convertido em stub inofensivo. O src/setup.py agora executa as fases registradas em sequência quando chamado manualmente; sem argumentos, ou com --install, exige TTY e pede confirmação individual por fase. Isso não remove automaticamente uma chamada de inicialização antiga nem substitui uma cópia antiga de setup.sh.
 
 Próximas ações:
 1. executar bash NEXT.sh na raiz do repositório;
 2. revisar o relatório de tools/info/002_hyprland_setup_autostart.py, que procura referências nos locais conhecidos de configuração do usuário;
 3. identificar exatamente o arquivo e comando chamados no autostart real;
-4. preparar uma alteração segura para remover/desativar somente a chamada comprovada, preservando o restante da configuração Hyprland/UWSM;
-5. validar novamente que a execução manual permanece disponível por python src/setup.py --install.
+4. remover/desativar somente a chamada comprovada de inicialização automática, preservando o restante da configuração Hyprland/UWSM;
+5. validar que setup.py não é chamado no login e permanece disponível para execução manual com confirmação por fase.
 
 Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
 
@@ -965,5 +987,6 @@ oomctl --no-pager dump
 | 1.1 | 20/12/2026 | Alinha a estrutura documental ao único status consolidado, remove referências a registros e pastas históricas ausentes, formaliza a regra de privacidade para tools/info/ e documenta o coletor sanitizado da fase 02. |
 | 1.2 | 20/12/2026 | Elimina a execução automática de etapas pelo runner central, restringe --install à chamada manual em terminal interativo, desativa o runner Bash legado e documenta o novo fluxo. |
 | 1.3 | 20/12/2026 | Delimita o efeito do stub versionado, documenta que a cópia/call-site local ainda precisa ser verificada e adiciona coletor sanitizado de referências de autostart. |
+| 1.4 | 20/12/2026 | Corrige a distinção entre inicialização automática e execução sequencial: setup.py passa a instalar todas as fases permitidas após chamada manual, com confirmação individual. Inclui Bash legado explicitamente em allowlist e mantém operações perigosas/duplicadas fora do fluxo. |
 
 **Fim da especificação mestre do projeto setup.**
