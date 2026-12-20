@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.5  
+**Versão:** 1.6  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -563,7 +563,7 @@ python src/setup.py --dry-run
 
 A execução sem argumentos e --install são interativas e pedem confirmação antes de cada fase. --status e --dry-run não instalam configurações; quando uma fase não oferece um modo somente leitura, o runner informa que ela não foi executada.
 
-Não existe execução baseada em autostart, descoberta dinâmica ou flag automática de fase. Ainda assim, o call-site real da instalação local precisa ser verificado e removido do autostart quando existir. A exigência de TTY no runner é uma segunda barreira, não substitui a inspeção da configuração externa.
+Não existe execução baseada em autostart, descoberta dinâmica ou flag automática de fase. A configuração de inicialização da máquina é externa a este repositório; sua remoção ficou sob responsabilidade do usuário. A exigência de TTY no runner é uma segunda barreira, mas não substitui a remoção do call-site externo.
 
 O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
 
@@ -719,7 +719,7 @@ O helper:
 - registra identidade de arquivos temporários/destinos e só remove no rollback aquilo que o journal comprova ter criado;
 - chama `systemctl --no-pager daemon-reload` somente quando houve alteração.
 
-O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrários. O journal do helper é separado dos manifestos privados do usuário por pertencer a outro domínio de privilégio.
+O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrários. O journal do helper é separado dos manifestos privados do usuário por pertencer a outro domínio de privilégio. Diretórios ancestrais de `/etc/systemd/system` e `/var/lib/hypr-setup` são verificados quanto a tipo, ownership e ausência de escrita por grupo/outros. O journal e o lock exigem arquivos regulares, sem hardlinks inesperados, e metadados de recuperação coerentes.
 
 ### 12.3 Coordenação e recuperação
 
@@ -757,6 +757,7 @@ Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios tempor
 - conflito com conteúdo não gerenciado;
 - rejeição de diretório-pai symlink;
 - preservação de edição externa e retenção de journal rollback_failed;
+- recusa de recriação de um destino removido depois de uma transação committed;
 - rejeição de auto-install quando existe CREATE.
 
 `tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
@@ -991,5 +992,6 @@ oomctl --no-pager dump
 | 1.3 | 20/12/2026 | Delimita o efeito do stub versionado, documenta que a cópia/call-site local ainda precisa ser verificada e adiciona coletor sanitizado de referências de autostart. |
 | 1.4 | 20/12/2026 | Corrige a distinção entre inicialização automática e execução sequencial: setup.py passa a instalar todas as fases permitidas após chamada manual, com confirmação individual. Inclui Bash legado explicitamente em allowlist e mantém operações perigosas/duplicadas fora do fluxo. |
 | 1.5 | 20/12/2026 | Registra a migração da fase 02 para Python, a fronteira privilegiada estreita, os journals separados por domínio de privilégio, o stub Bash, os testes isolados iniciais e a validação host somente por status/dry-run. |
+| 1.6 | 20/12/2026 | Detalha as verificações de ownership/permissões dos ancestrais e dos journals root-owned, amplia a cobertura prevista para destino removido após commit e registra que a remoção do autostart externo cabe ao usuário. |
 
 **Fim da especificação mestre do projeto setup.**
