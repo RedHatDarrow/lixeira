@@ -1,0 +1,28 @@
+DIAGNÓSTICO SANITIZADO — FASE 02 / MEMORYLOW
+Coletado em UTC: 2026-12-20T17:51:28+00:00
+Modo: somente leitura no sistema; apenas este relatório é criado.
+
+PRIVACIDADE
+- Não inclui nome/UID/GID do usuário, hostname ou identificadores de máquina.
+- Não inclui caminhos pessoais ou caminhos ControlGroup concretos.
+- Não inclui conteúdo de arquivos, processos, argumentos ou variáveis de ambiente.
+- A coleta consulta somente os cinco drop-ins conhecidos e cinco unidades fixas.
+
+ARQUIVOS GERENCIADOS
+system.user.slice.dropin: content=exact owner=expected mode=0644
+system.current_user.slice.dropin: content=exact owner=expected mode=0644
+system.current_user_manager.dropin: content=exact owner=expected mode=0644
+user.session.slice.dropin: content=exact owner=expected mode=0644
+user.session_graphical.slice.dropin: content=exact owner=expected mode=0644
+
+MEMORYLOW EFETIVO
+system.user.slice: expected_bytes=4294967296 systemd.MemoryLow_bytes=4294967296 cgroup.memory.low_bytes=4294967296
+system.current_user.slice: expected_bytes=4294967296 systemd.MemoryLow_bytes=4294967296 cgroup.memory.low_bytes=4294967296
+system.current_user_manager: expected_bytes=4294967296 systemd.MemoryLow_bytes=4294967296 cgroup.memory.low_bytes=4294967296
+user.session.slice: expected_bytes=1073741824 systemd.MemoryLow_bytes=1073741824 cgroup.memory.low_bytes=1073741824
+user.session_graphical.slice: expected_bytes=1073741824 systemd.MemoryLow_bytes=1073741824 cgroup.memory.low_bytes=1073741824
+
+ESCOPO
+A coleta não executa install, rollback, daemon-reload, restart, set-property, pkexec ou sudo.
+Valores indisponíveis indicam que o manager/unidade/cgroup não pôde ser consultado; não são substituídos por suposições.
+O conteúdo dos cinco arquivos foi comparado em memória com os valores esperados, mas nunca é impresso.
