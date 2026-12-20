@@ -426,6 +426,11 @@ def run(mode: Mode, logger: logging.Logger) -> None:
 
         if mode is Mode.ROLLBACK:
             if coordinator is None:
+                if component.status() is not None:
+                    raise TransactionError(
+                        "A phase-02 user manifest exists without its coordinator journal; "
+                        "refusing to guess how to roll back the files."
+                    )
                 logger.info(
                     "No coordinated phase-02 transaction exists; preserving existing drop-ins "
                     "that may have been created by the legacy installer."
