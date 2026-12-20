@@ -400,11 +400,20 @@ def resolve_report_path() -> Path:
     if report_path.parent != expected_dir:
         raise RuntimeError("O caminho relativo do relatório não resolve para setup/log/migration.")
     expected_dir.mkdir(parents=True, exist_ok=True)
+    if report_path.is_symlink():
+        raise RuntimeError(f"Destino existente é symlink: {report_path}")
     if report_path.exists():
-        if report_path.is_symlink() or not report_path.is_file():
+        if not report_path.is_file():
             raise RuntimeError(f"Destino existente não é um arquivo regular: {report_path}")
-        stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S")
-        report_path = report_path.with_name(f"{report_path.stem}_{stamp}{report_path.suffix}")
+        stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S_%f")
+        candidate = report_path.with_name(f"{report_path.stem}_{stamp}{report_path.suffix}")
+        suffix = 1
+        while candidate.exists() or candidate.is_symlink():
+            candidate = report_path.with_name(
+                f"{report_path.stem}_{stamp}_{suffix}{report_path.suffix}"
+            )
+            suffix += 1
+        report_path = candidate
     return report_path
 
 
@@ -418,6 +427,11 @@ def write_report(path: Path, content: str) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
