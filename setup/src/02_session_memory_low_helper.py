@@ -268,14 +268,33 @@ class SystemDropinTransaction:
             or not isinstance(data.get("directories"), list)
         ):
             raise HelperError("Privileged transaction manifest schema is invalid.")
-        allowed = {relative.as_posix() for relative, _ in self.targets}
+        allowed_content = {relative.as_posix(): content for relative, content in self.targets}
         for entry in data["files"]:
-            if not isinstance(entry, dict) or entry.get("relative") not in allowed:
+            if not isinstance(entry, dict) or entry.get("relative") not in allowed_content:
                 raise HelperError("Privileged transaction manifest contains an unknown target.")
-            if entry.get("sha256") != hashlib.sha256(
-                dict((rel.as_posix(), content) for rel, content in self.targets)[entry["relative"]]
-            ).hexdigest():
+            if entry.get("sha256") != hashlib.sha256(allowed_content[entry["relative"]]).hexdigest():
                 raise HelperError("Privileged transaction manifest target hash is invalid.")
+            if entry.get("stage") not in {"planned", "staged", "created"}:
+                raise HelperError("Privileged transaction manifest has an invalid file stage.")
+            if entry.get("temp_name") is not None and (
+                not isinstance(entry["temp_name"], str)
+                or Path(entry["temp_name"]).name != entry["temp_name"]
+                or not entry["temp_name"].startswith(".")
+            ):
+                raise HelperError("Privileged transaction manifest has an invalid temporary filename.")
+        allowed_directories = {
+            parent.relative_to(self.system_root).as_posix()
+            for relative, _content in self.targets
+            for parent in (self.system_root / relative).parents
+            if parent != self.system_root and self.system_root in parent.parents
+        }
+        for entry in data["directories"]:
+            if (
+                not isinstance(entry, dict)
+                or entry.get("relative") not in allowed_directories
+                or not isinstance(entry.get("created"), bool)
+            ):
+                raise HelperError("Privileged transaction manifest contains an unknown directory.")
         return data
 
     def _write_manifest(self, data: dict[str, Any]) -> None:
@@ -514,7 +533,7 @@ class SystemDropinTransaction:
     def rollback(self) -> bool:
         if self.require_root and os.geteuid() != 0:
             raise HelperError("The privileged system drop-in helper must run as root.")
-        if not self.state_root.exists():
+        if _lstat(self.state_root) is None:
             return False
         fd = self._lock()
         try:
