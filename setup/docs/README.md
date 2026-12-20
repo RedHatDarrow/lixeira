@@ -2,6 +2,7 @@
 
 Esta pasta reúne as especificações, decisões, instruções e registros históricos da migração Omarchy → CachyOS + Hyprland.
 
+- [SPEC.md](SPEC.md): especificação mestre normativa e documento de continuidade do projeto. Deve ser lido integralmente antes de qualquer nova implementação.
 - [README-python-setup.md](README-python-setup.md): estrutura atual do código Python, comandos do runner e validação.
 - [stats/](stats/): registros cronológicos de decisões, implementação, auditoria e estado do projeto.
 

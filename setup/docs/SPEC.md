@@ -1,0 +1,981 @@
+# Especificação mestre — projeto setup
+
+**Versão:** 1.0  
+**Data:** 20/12/2026  
+**Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
+**Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
+**Idioma de trabalho e documentação:** português brasileiro.
+
+> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. Ele consolida as decisões vigentes; não substitui os relatórios históricos, que permanecem preservados em docs/stats/.
+
+---
+
+## 1. Propósito do projeto
+
+O projeto **setup** reúne a configuração reproduzível do ambiente CachyOS + Hyprland/UWSM e a migração gradual de melhorias de responsividade e gerenciamento de memória inspiradas no Omarchy 4.6.
+
+O objetivo funcional principal não é simplesmente reduzir o uso de RAM. É manter o desktop responsivo durante contenção de CPU, memória e I/O, preservando a infraestrutura essencial da sessão e dando prioridade relativa aos aplicativos usados continuamente, sem conceder proteção indevida a navegadores ou workloads pesados.
+
+O projeto deve:
+
+1. Organizar aplicações e serviços em cgroups v2 e systemd slices coerentes com sua função.
+2. Preservar a responsividade do compositor e dos serviços essenciais da sessão.
+3. Dar prioridade relativa de memória, CPU e I/O às aplicações interativas de uso cotidiano.
+4. Permitir que o systemd-oomd trate aplicações comuns quando houver pressão real de memória.
+5. Manter configurações persistentes e reproduzíveis após reinstalação/formatação.
+6. Ser idempotente, auditável, conservador diante de configurações desconhecidas e reversível.
+7. Migrar gradualmente a implementação antiga Bash para uma fundação Python compartilhada, sem reescrever tudo de uma vez nem alterar políticas funcionais já aprovadas.
+
+A implementação deve portar seletivamente conceitos do Omarchy para o comportamento efetivo do CachyOS, kernel, systemd, UWSM e hardware instalados. Não se deve copiar arquivos ou valores do Omarchy sem compreender a finalidade, as dependências e os efeitos no sistema de destino.
+
+## 2. Escopo e exclusões
+
+### 2.1 Dentro do escopo
+
+- cgroups v2 unificado;
+- systemd slices e resource control;
+- MemoryLow, MemorySwapMax, CPUWeight e IOWeight;
+- classificação de serviços e scopes de aplicações;
+- systemd-oomd, ManagedOOMPreference e PSI;
+- zram-generator e sysctl relacionados à recuperação de memória;
+- configuração persistente e segura pós-formatação;
+- diagnóstico, testes, logging, manifestos, transações e rollback;
+- migração dos scripts Bash existentes para componentes Python, um por vez.
+
+### 2.2 Fora do escopo ou explicitamente adiados
+
+- **Gerenciador dinâmico de swap do BigLinux:** não instalar, portar ou reproduzir.
+- Crescimento/redução dinâmica de swapfiles: fora do escopo.
+- Trocar UWSM, Hyprland ou o mecanismo geral de inicialização da sessão: não faz parte deste projeto.
+- Limites rígidos de RAM para todos os aplicativos: não aplicar sem decisão específica e análise dos workloads.
+- Alterar indiscriminadamente arquivos de fornecedor em /usr/lib: proibido.
+- Renomear slices nesta versão: manter app-interactive.slice e app-graphical.slice. Uma eventual renomeação exige migração coordenada.
+- Alterar scheduler NVMe ou habilitar IOCost/BFQ: estudo separado, não modificar sem nova especificação.
+- Mover aplicativos para slices por um launcher paralelo que substitua o mecanismo nativo: não fazer. O systemd deve classificar as unidades que os launchers já criam.
+- Aplicar políticas OOM em ancestrais do gerenciador system sem uma necessidade expressamente aprovada.
+- Executar automaticamente o swapfile Btrfs da fase 03.
+
+### 2.3 Swapfile Btrfs: operação opcional e perigosa
+
+Existe o script isolado:
+
+~~~text
+setup/src/dangerous/03_btrfs_swapfile.sh
+~~~
+
+Ele foi concebido para uma operação explícita e manual: criar um subvolume Btrfs @swap, montar em /swap, criar um swapfile nativo Btrfs de 8 GiB, acrescentar entradas em /etc/fstab e ativar o swapfile com prioridade 0. Não configura hibernação/resume e não altera intencionalmente o zram existente.
+
+O script exige terminal interativo e a confirmação literal EU_ACEITO antes de chamar pkexec. Algumas operações Btrfs não possuem dry-run verdadeiro; o script usa pré-condições fortes e validação posterior, mas não simula criação de subvolume ou swapfile. A operação também impõe requisitos de filesystem e espaço livre, cria backup de fstab e imprime instruções de recuperação.
+
+**Estado vigente:** operação adiada e fora do fluxo normal do setup. Não executar, não incluir na descoberta automática e não presumir que o swapfile esteja instalado. Um subvolume separado no mesmo filesystem não elimina as restrições Btrfs do swapfile; não fazer snapshots de @swap com swap ativo e revisar a documentação Btrfs antes de operações de manutenção.
+
+## 3. Caminhos, nomes e organização
+
+### 3.1 Repositório
+
+A raiz canônica do projeto dentro do repositório é:
+
+~~~text
+setup/
+~~~
+
+O link simbólico PROJETO, quando presente na raiz do repositório, é somente um alias que aponta para setup/. Não é uma segunda cópia nem uma raiz independente. Em scripts, documentação e commits, tratar setup/ como o caminho canônico.
+
+### 3.2 Instalação local
+
+O diretório conhecido de instalação do usuário permanece:
+
+~~~text
+~/.config/hypr/setup/
+~~~
+
+O nome local continua sendo setup; não renomear para PROJETO. O layout versionado atual separa os componentes em src/, e os diretórios data/, docs/, log/, tests/ e tools/ ficam ao lado de src/.
+
+A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr não estão versionados integralmente neste repositório. Antes de mudar um ponto de inicialização, caminho de autostart ou cópia instalada, verificar a chamada real no sistema. Registros históricos mostram o uso de bash "$HOME/.config/hypr/setup/setup.sh", mas o runner Bash foi movido no repositório para src/setup.sh. Não presumir que a chamada externa já foi atualizada. Não renomear a pasta local do usuário.
+
+### 3.3 Estrutura atual versionada
+
+~~~text
+setup/
+├── data/
+│   └── app-policy.toml
+├── docs/
+│   ├── README.md
+│   ├── README-python-setup.md
+│   ├── SPEC.md
+│   └── stats/
+│       ├── 001_Especificacao_port_Omarchy_4.6_CachyOS_Hyprland.md
+│       ├── 002_proximos_passos_projeto_omarchy_cachyos.md
+│       ├── 003_ultimos_prompts.txt
+│       ├── 004_proximos_passos.txt
+│       ├── 005_systemd_drop_in.txt
+│       ├── 006_oomd_tunning.txt
+│       ├── 007_catalogo_central_dropins.txt
+│       ├── 009_revisao_06_oomd.txt
+│       ├── 010_oomd_scope_dropins.md
+│       ├── 011_oomd_status.txt
+│       ├── 012_estado_atual_projeto_2026-12-09.md
+│       ├── 013_fase_07_app_interactive_slice.md
+│       ├── 013_teste_memorylow_4g.md
+│       ├── 014_nomenclatura_e_prioridade_slices_app.md
+│       ├── 015_kando_e_classificacao_slices_apps.md
+│       ├── 016_estado_fase_08_integracao_rofi.md
+│       ├── 017_08_aplicado.md
+│       ├── 018_auditoria_funcional_pos_fase_08.md
+│       ├── 019_especificacao_python_contrato_instalador.md
+│       ├── 020_implementacao_base_python.md
+│       ├── 021_validacao_host_real_fase06.md
+│       ├── 022_validacao_base_python_e_runner.md
+│       └── 023_revisao_privilegios_transacoes_fase02.md
+├── log/
+│   └── migration/
+│       ├── 001_estado_cachyos_fase06.txt
+│       ├── 002_validacao_base_python_e_oomd.txt
+│       └── 003_runner_setup_real.txt
+├── src/
+│   ├── 01_session_slice.sh
+│   ├── 02_session_memory_low.sh
+│   ├── 04_zram_memory_tuning.sh
+│   ├── 05_memory_sysctl.sh
+│   ├── 06_oomd_tuning.py
+│   ├── 06_oomd_tuning.sh
+│   ├── 07_app_memory_slices.sh
+│   ├── 08_app_policy.py
+│   ├── setup.py
+│   ├── setup.sh
+│   ├── setup_core/
+│   │   ├── __init__.py
+│   │   ├── app.py
+│   │   ├── cli.py
+│   │   ├── errors.py
+│   │   ├── filesystem.py
+│   │   ├── locking.py
+│   │   ├── logging_config.py
+│   │   ├── manifest.py
+│   │   ├── privilege.py
+│   │   ├── process.py
+│   │   ├── systemd.py
+│   │   └── transaction.py
+│   └── dangerous/
+│       └── 03_btrfs_swapfile.sh
+├── tests/
+│   ├── test_core.py
+│   ├── test_filesystem.py
+│   ├── test_phase06.py
+│   ├── test_process.py
+│   └── test_runner.py
+└── tools/
+    ├── 14_session_process_memory_v3.py
+    ├── 15_io_weight_diagnostics.sh
+    ├── 16_confirm-rofi-unit.sh
+    ├── rofi_test.sh
+    └── migration/
+        ├── 001_coletar_estado_cachyos_fase06.py
+        ├── 002_validar_base_python_e_oomd.py
+        ├── 003_validar_runner_setup.py
+        └── README.md
+~~~
+
+O diretório docs/ contém especificações, decisões e histórico. O diretório log/ contém exclusivamente relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+
+### 3.4 Resolução de caminhos
+
+- Componentes devem derivar caminhos de arquivos a partir de Path(__file__) ou de uma raiz do projeto calculada explicitamente; não depender do diretório de trabalho atual.
+- A raiz setup/ contém src/, data/, docs/, log/, tests/ e tools/ como diretórios irmãos.
+- A biblioteca do runner está em src/setup_core/.
+- O catálogo está em data/app-policy.toml, fora de src/.
+- As ferramentas de migração escrevem em log/migration/ com destinos relativos ao próprio script.
+- Não introduzir caminhos absolutos da máquina de desenvolvimento em código versionado.
+- Não supor que o nome da raiz local e o nome da raiz no repo sempre serão intercambiáveis. Atualmente ambos são setup, mas o contrato deve continuar robusto a essa distinção.
+
+## 4. Documentação, autoridade e manutenção desta SPEC
+
+### 4.1 Ordem de autoridade
+
+1. **Este arquivo SPEC.md** define a especificação normativa atual: objetivos, arquitetura aprovada, comportamento esperado, salvaguardas e estado de continuidade.
+2. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
+3. Os registros **017 e 018** são a referência histórica para políticas funcionais aplicadas e auditadas.
+4. O registro **019** define e prevalece sobre linguagem, arquitetura do instalador, CLI, logging, transações e estratégia de migração. Não substitui decisões funcionais aprovadas em 017/018.
+5. Os registros **020 a 023** registram implementação da base Python, verificações e requisitos seguintes. O 023 é a referência específica mais recente para a migração transacional da fase 02.
+6. Os arquivos de código descrevem o comportamento que está efetivamente implementado. Se o código divergir da SPEC, não assumir que o código está correto: registrar a divergência, investigar e propor correção.
+7. docs/stats/ preserva decisões e evidências históricas. Registros antigos podem estar superados por registros posteriores.
+8. log/migration/ contém saídas de execução situadas no tempo. Não é especificação e não deve ser reescrito para aparentar um estado diferente.
+
+### 4.2 Interpretação dos registros históricos
+
+- Há dois documentos diferentes com prefixo 013: um sobre a preparação da fase 07 e outro sobre o teste de MemoryLow de 4 GiB. Ambos devem ser considerados.
+- O registro 012 descreve o estado funcional de dezembro antes da migração Python. Ele continua útil para as políticas, mas não define a arquitetura atual do instalador.
+- Os registros 016 e anteriores podem descrever fase 08 em preparação; 017 documenta a aplicação e 018 a auditoria posterior.
+- O catálogo atual e 015/016/017/018 definem Kando como interactive; comentários antigos que o classificam como graphical são obsoletos.
+- Os registros 001–018 são predominantemente históricos e funcionais. O 019 e os posteriores estabelecem a arquitetura de migração Python.
+- Os relatórios 001–003 foram coletados em 19/12/2026, antes da última reorganização de diretórios. Caminhos como setup/setup.py ou setup/06_oomd_tuning.py neles são evidência histórica da execução anterior, não caminhos atuais do checkout. Os coletores foram posteriormente adaptados para src/.
+
+### 4.3 Regra de atualização desta especificação
+
+A SPEC deve ser atualizada sempre que houver mudança aprovada em:
+- objetivos, escopo ou exclusões;
+- hierarquia de slices, valores MemoryLow/CPUWeight/IOWeight ou política OOMD;
+- classificação das aplicações;
+- contratos CLI, transações, privilégios, logging ou runner;
+- estrutura de diretórios e responsabilidades dos componentes;
+- critérios de segurança, teste ou ordem de migração.
+
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Se a implementação mudar sem alterar o contrato, atualizar os documentos de estado/evidência apropriados, sem modificar a SPEC desnecessariamente. Não apagar nem reescrever os registros históricos de docs/stats/ ou log/.
+
+Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
+
+## 5. Ambiente de referência e compatibilidade
+
+A máquina-alvo documentada usa:
+- CachyOS Linux, distribuição rolling baseada em Arch;
+- Hyprland iniciado por UWSM;
+- systemd e cgroup v2 unificado;
+- GPU AMD integrada Cezanne/Vega, com memória compartilhada;
+- filesystem Btrfs;
+- memória física reportada em torno de 58,7 GiB.
+
+O relatório operacional de 19/12/2026 registrou kernel 7.3.9-1-cachyos, systemd 262.2 e Python 3.14.10. Esses números são uma fotografia da máquina na data da coleta, não requisitos universais imutáveis.
+
+Requisitos e observações de compatibilidade:
+- cgroup v2 unificado é requisito dos componentes que verificam memory.low, io.weight e controladores cgroup.
+- A fase Python 06 exige systemd >=257 para ManagedOOMMemoryPressureDurationSec; a máquina observada usava systemd 262.
+- Python 3.11+ é necessário para o catálogo 08, que usa tomllib da biblioteca padrão. A base Python usa recursos de linguagem contemporâneos; manter Python 3.11+ como baseline do projeto.
+- Os controladores cpu, io e memory devem ser disponibilizados/delegados ao user manager quando uma fase precisar deles. Disponibilidade e habilitação são coisas distintas; systemd pode habilitar controladores durante a ativação de resource-control.
+- Não presumir que pesos de I/O são aplicados proporcionalmente em todo dispositivo apenas porque systemd aceitou IOWeight.
+
+Todos os comandos systemctl em scripts, diagnósticos, exemplos e instruções devem incluir --no-pager. Para o gerenciador do usuário, usar também --user. Chamadas oomctl devem usar --no-pager. Isso evita paginadores em autostart, subprocessos e coletores.
+
+## 6. Arquitetura de gerenciamento de recursos
+
+### 6.1 Princípio de separação
+
+A arquitetura separa a infraestrutura da sessão gráfica dos aplicativos do usuário:
+
+- A árvore session.slice contém o compositor e os serviços essenciais da sessão.
+- A árvore app.slice contém aplicações e seus serviços/scopes.
+- session-graphical.slice é subárvore da sessão essencial.
+- app-interactive.slice e app-graphical.slice são filhas de app.slice.
+
+Não mover um processo para a sessão apenas porque sua interface é interativa. Um terminal, por exemplo, pode iniciar compilações, modelos locais e processos de longa duração que herdariam a proteção da sessão. A classificação deve seguir a unidade systemd que contém o trabalho real, não apenas o nome da janela.
+
+### 6.2 Hierarquia e valores aprovados
+
+~~~text
+system manager
+└── user.slice                         MemoryLow=4 GiB
+    └── user-<UID>.slice               MemoryLow=4 GiB
+        └── user@<UID>.service         MemoryLow=4 GiB
+            └── user manager
+                ├── session.slice             MemoryLow=1 GiB
+                │   MemorySwapMax=0
+                │   CPUWeight=500
+                │   └── session-graphical.slice  MemoryLow=1 GiB
+                │       ├── Noctalia
+                │       └── Quickshell
+                └── app.slice                 MemoryLow=2 GiB
+                    ├── app-graphical.slice    MemoryLow=1 GiB
+                    │   ├── Firefox
+                    │   ├── Vivaldi
+                    │   ├── Qimgv
+                    │   └── demais aplicações comuns
+                    └── app-interactive.slice  MemoryLow=1 GiB
+                        CPUWeight=300
+                        IOWeight=300
+                        ├── Kando
+                        ├── Rofi
+                        ├── Dolphin
+                        ├── Ghostty
+                        └── Kitty
+~~~
+
+Tabela normativa:
+
+| Unidade | MemoryLow | Outras propriedades | Finalidade |
+|---|---:|---|---|
+| user.slice | 4 GiB | — | Ancestral de proteção do usuário |
+| user-<UID>.slice | 4 GiB | — | Ancestral de proteção do usuário |
+| user@<UID>.service | 4 GiB | — | Fronteira da sessão systemd do usuário |
+| session.slice | 1 GiB | MemorySwapMax=0; CPUWeight=500 | Infraestrutura essencial da sessão |
+| session-graphical.slice | 1 GiB | — | Shell e componentes gráficos essenciais |
+| app.slice | 2 GiB | Monitor OOMD agregado | Pai das aplicações comuns e interativas |
+| app-graphical.slice | 1 GiB | — | Aplicações comuns |
+| app-interactive.slice | 1 GiB | CPUWeight=300; IOWeight=300 | Ferramentas interativas prioritárias |
+
+Esses valores representam proteções MemoryLow best-effort em uma hierarquia, não reservas rígidas nem MemoryMax. Valores pai/filho não devem ser somados como reservas independentes. O ancestral user@<UID>.service recebe 4 GiB para evitar que a proteção dos ramos da sessão e dos aplicativos seja limitada pelo orçamento ancestral. O orçamento app.slice=2 GiB sustenta dois alvos filhos de 1 GiB.
+
+MemoryLow protege memória de melhor esforço: o kernel tenta preservar as páginas protegidas durante reclaim, mas a garantia depende da memória disponível e dos ancestrais. Não é um limite de consumo e não torna os processos imunes ao OOM.
+
+### 6.3 Responsividade de CPU e memória
+
+- session.slice mantém CPUWeight=500 e MemorySwapMax=0.
+- app-interactive.slice mantém CPUWeight=300.
+- Os pesos são relativos aos grupos irmãos quando existe contenção, não prioridade real-time, reserva de núcleo nem garantia de latência.
+- Não aplicar CPUQuota ou limitar arbitrariamente a CPU de navegadores sem uma proposta específica.
+- Não elevar aplicativos comuns a session.slice.
+
+### 6.4 I/O e Dolphin
+
+app-interactive.slice mantém IOWeight=300. O valor deve ser preservado mesmo que o dispositivo atual não aplique enforcement proporcional, porque integra a política portátil do projeto.
+
+A eficácia de IOWeight depende do caminho de I/O e do dispositivo. Em cgroup v2, io.weight precisa de política compatível, como BFQ com suporte hierárquico ou IOCost habilitado e configurado no dispositivo. A existência do arquivo io.weight ou a propriedade IOWeight aceita por systemd não prova, sozinha, que o throughput está sendo ponderado.
+
+O NVMe principal foi observado com scheduler none; BFQ estava disponível, mas não ativo, e IOCost não estava configurado para o dispositivo. A eficácia proporcional no NVMe não foi comprovada. Não trocar o scheduler, habilitar IOCost ou remover IOWeight sem nova decisão e validação.
+
+Para Dolphin, identificar também os processos de transferência KIO e as unidades/scopes que realmente executam cópia/movimentação de arquivos. Priorizar apenas a interface Dolphin não garante que o worker de transferência receba o mesmo peso. Manter a investigação específica de KIO no plano da fase 09/validação de scopes.
+
+## 7. Política systemd-oomd
+
+### 7.1 Objetivo
+
+O OOMD deve reagir à pressão real e sustentada de memória da árvore de aplicativos, sem monitorar a árvore de sessão essencial nem usar o preenchimento de swap como gatilho de encerramento para o user manager.
+
+OOMD envia SIGKILL a grupos selecionados; não há oportunidade normal para salvar documentos ou trabalhos. A política precisa ser conservadora e validada em ambos os gerenciadores systemd.
+
+### 7.2 Política efetiva aprovada
+
+**Ancestrais no gerenciador system:** as unidades -.slice, user.slice, user-<UID>.slice e user@<UID>.service devem permanecer com ManagedOOMSwap=auto e ManagedOOMMemoryPressure=auto. O setup do usuário não modifica essas unidades.
+
+**Baseline no gerenciador user:** slices fora do monitor agregado devem ficar auto/auto, neutralizando os defaults per-slice do CachyOS.
+
+**app.slice:** único monitor de pressão de memória dentro da árvore do usuário:
+- ManagedOOMSwap=auto
+- ManagedOOMMemoryPressure=kill
+- ManagedOOMMemoryPressureLimit=60%
+- ManagedOOMMemoryPressureDurationSec=10s
+
+**Scopes app-*.scope:** ManagedOOMSwap=auto e ManagedOOMMemoryPressure=auto, para não criar monitores individuais concorrentes. Os scopes permanecem descendentes e podem continuar sendo candidatos do monitor app.slice, conforme a preferência OOM da unidade.
+
+**Demais slices do user manager:** ManagedOOMSwap=auto e ManagedOOMMemoryPressure=auto. A topologia real deve confirmar que app.slice é o único monitor de pressão de memória dentro do cgroup root do usuário e que não há monitores de swap nessa árvore.
+
+O limite/duração global exibido por oomctl pode continuar sendo 60%/30s; a duração local de app.slice é 10s. Não alterar o default global de systemd-oomd.conf como parte da fase 06.
+
+### 7.3 Preferência de vítima
+
+- Unidades interativas catalogadas recebem ManagedOOMPreference=avoid.
+- Aplicativos comuns do grupo graphical usam none.
+- Noctalia e Quickshell usam none, pois ficam fora da árvore app.slice monitorada.
+- avoid reduz a preferência de seleção como vítima, mas não é imunidade absoluta. É aplicado às unidades concretas; não deve ser presumido como herança recursiva.
+- ManagedOOMPreference=omit e ManagedOOMPreference=avoid têm semânticas distintas. Não usar omit nos aplicativos interativos se a intenção é permitir encerramento apenas como último recurso.
+- A existência de avoid na unidade principal não prova que um scope filho ou auxiliar também esteja em avoid. Cada unidade deve ser inspecionada.
+
+A árvore app.slice continua sujeita ao monitor OOMD mesmo com app-interactive.slice como filha. Portanto, o grupo interativo é prioritário/sacrificável sob pressão extrema, não absolutamente protegido. Isso é deliberado.
+
+### 7.4 Limites de segurança do OOMD
+
+- Não usar ManagedOOMSwap=kill para a árvore do usuário; o projeto opta por PSI/pressão de memória.
+- Não alterar os ancestrais do gerenciador system a partir de um script de usuário.
+- Não modificar /etc/systemd/oomd.conf, arquivos vendor ou políticas de outros UIDs.
+- Não interpretar caminhos residuais de outros UIDs no oomctl como sessão ativa sem confirmar passwd, unidades, user manager e existência de cgroup.
+- O relatório de 19/12/2026 identificou referências antigas ao UID 60578 no oomctl, sem usuário local, unidade correspondente nem cgroup existente. Não removê-las nem alterar seus ramos automaticamente.
+- A fase 06 deve sempre validar properties com systemctl e a lista real de monitores em oomctl; não basta conferir a presença dos drop-ins.
+
+## 8. Classificação de aplicações
+
+### 8.1 Categorias aprovadas
+
+| Grupo TOML | Slice | ManagedOOMPreference | Papel |
+|---|---|---|---|
+| session_graphical | session-graphical.slice | none | Componentes gráficos essenciais da sessão |
+| interactive | app-interactive.slice | avoid | Aplicações prioritárias de uso diário, mas sacrificáveis em falta extrema de RAM |
+| graphical | app-graphical.slice | none | Aplicações comuns; grupo padrão |
+
+### 8.2 Mapeamento vigente do catálogo
+
+O arquivo data/app-policy.toml é a única fonte da verdade para os mapeamentos de aplicação. Atualmente tem version=1, default_group=graphical e dez aplicações:
+
+| Aplicativo | Grupo | Unidade(s) registradas |
+|---|---|---|
+| Dolphin | interactive | app-Hyprland-dolphin@.service |
+| Firefox | graphical | usa a regra genérica para app-*.service; scopes não mapeados |
+| Ghostty | interactive | app-Hyprland-ghostty@.service |
+| Kando | interactive | app-Hyprland-kando@.service e app-menu.kando.Kando-.scope |
+| Kitty | interactive | app-Hyprland-kitty@.service |
+| Noctalia | session_graphical | app-Hyprland-noctalia@.service |
+| Qimgv | graphical | app-qimgv@.service |
+| Quickshell | session_graphical | app-Hyprland-qs@.service |
+| Rofi | interactive | app-Hyprland-rofi@.service |
+| Vivaldi | graphical | usa regra genérica para app-*.service; scope não mapeado |
+
+As unidades com identificadores dinâmicos usam padrões/templates systemd observados, não nomes inventados. O catálogo valida IDs, grupos, nomes, padrões de service/scope, duplicidade e conflitos de precedência.
+
+### 8.3 Como o gerador aplica regras
+
+O componente src/08_app_policy.py cria drop-ins no gerenciador systemd do usuário:
+
+- regra padrão app-.service.d/10-cachyos-app-defaults.conf para serviços app-*.service não classificados em outro grupo;
+- overrides específicos 90-cachyos-app-policy.conf para serviços de grupos não padrão e exceções;
+- regras de .scope somente quando um padrão explícito consta em scope_units. Não presumir que app-.scope.d seja uma regra genérica válida: o projeto não depende dessa hipótese.
+- o nome dos drop-ins e as regras de precedência foram testados em systemd 262.
+
+Cada grupo pode conter aplicações com vários templates, serviços e scopes. Um mesmo aplicativo pode iniciar por mecanismos diferentes e criar unidades distintas. O catálogo deve registrar todas as unidades relevantes comprovadas.
+
+O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback da transação se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
+
+### 8.4 Limites e pendências de scopes
+
+Drop-ins systemd classificam unidades systemd, não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Não se pode assumir que uma política da janela principal cubra workers, processos auxiliares e scopes transitórios.
+
+O estado auditado em 018 confirmou os serviços principais:
+- Dolphin, Ghostty, Kando, Kitty e Rofi na app-interactive.slice;
+- Noctalia e Quickshell em session-graphical.slice;
+- Firefox, Vivaldi, Qimgv e aplicações comuns em app-graphical.slice.
+
+Há, contudo, lacunas que permanecem relevantes:
+- Dolphin: app-Hyprland-dolphin@.service está catalogado como interactive, mas os relatórios 001/002 também observaram app-org.kde.dolphin-<PID>.scope em app.slice com ManagedOOMPreference=none. Esse scope não está no catálogo atual e precisa ser analisado na revisão de scopes/KIO.
+- Ghostty: app-Hyprland-ghostty@.service está catalogado como interactive; Ghostty iniciado por Rofi também foi observado em app-ghostty-surface-transient-<PID>.scope, sem política explícita de scope.
+- Kitty: unidade principal é interactive/avoid; scopes filhos kitty-<PID>-<n>.scope já foram observados sem avoid. A preferência não é herdada recursivamente.
+- Vivaldi: o serviço app-Hyprland-vivaldi-stable@...service é coberto pelo padrão graphical; app-com.vivaldi.Vivaldi-<PID>.scope foi observado em app.slice e ainda não está explicitamente catalogado.
+- Firefox: scopes/unidades fora do padrão app-*.service precisam de inspeção se forem encontrados.
+- Rofi: as duas combinações de atalho SUPER+S e SUPER+SHIFT+S foram confirmadas usando runapp e criando app-Hyprland-rofi@...service.
+
+Não afirmar cobertura completa de um aplicativo apenas porque uma unidade principal está na slice pretendida. A fase 09/revisão futura de scopes deve fechar esses casos sem modificar aplicações que não tenham evidência.
+
+### 8.5 Launchers
+
+Os launchers devem continuar usando seus mecanismos nativos. O systemd classifica serviços/scopes já criados por esses mecanismos.
+
+- Rofi: os atalhos SUPER+S e SUPER+SHIFT+S foram adaptados para passar o executor runapp; preservar comportamento de alternância abrir/fechar.
+- Kando: serviço auxiliar e scope Electron precisam permanecer no grupo interactive. O drop-in legado de session-graphical deve ser removido somente pelo caminho transacional conhecido do catálogo, depois de gerar a nova política.
+- Dolphin/KIO: confirmar a unidade real do worker de transferência para que IOWeight e slice sejam efetivos no trabalho, não apenas na janela.
+- Ghostty: serviço criado pelo Hyprland e scope transitório criado pelo Rofi são caminhos distintos.
+- Kitty: processos filhos podem criar scopes independentes ou permanecer no cgroup principal; verificar ambos.
+- Noctalia e Quickshell ficam na árvore de sessão por serem componentes do shell, não no grupo de aplicativos comuns.
+
+Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro gerenciador de aplicativos. A classificação central deve permanecer no TOML + drop-ins systemd.
+
+## 9. zram e parâmetros de memória do kernel
+
+### 9.1 zram
+
+A configuração persistente aprovada pela fase 04 é:
+
+~~~ini
+[zram0]
+zram-size = min(ram / 2, 8192)
+compression-algorithm = lzo-rle
+swap-priority = 100
+options = discard=pages
+~~~
+
+O arquivo gerenciado está em /etc/systemd/zram-generator.conf.d/99-cachyos-desktop-zram.conf. O tamanho é limitado a 8 GiB e também não ultrapassa metade da RAM, conforme a expressão do zram-generator. No host observado, com cerca de 58,7 GiB de RAM, o dispositivo resultante é aproximadamente 8 GiB.
+
+zram é swap comprimido em RAM física; não representa 8 GiB de RAM física adicional. Não presumir que 8 GiB de zram ampliam fisicamente a memória em 8 GiB.
+
+A fase 04 escreve configuração persistente para o próximo boot; não deve executar swapoff, reset, resize ou reinício do zram ativo. Não editar arquivos em /usr/lib. Instalação de override não significa que o dispositivo ativo já foi recriado; a ativação depende do reboot.
+
+### 9.2 Sysctl e Udev
+
+A fase 05 mantém a seguinte configuração persistente:
+
+| Parâmetro | Valor |
+|---|---:|
+| vm.swappiness | 1 |
+| vm.page-cluster | 0 |
+| vm.watermark_boost_factor | 0 |
+| vm.watermark_scale_factor | 125 |
+| vm.dirty_background_bytes | 67.108.864 (64 MiB) |
+| vm.dirty_bytes | 268.435.456 (256 MiB) |
+| vm.dirty_writeback_centisecs | 1500 (15 s) |
+| vm.vfs_cache_pressure | 50, preservado |
+
+Arquivos gerenciados:
+- /etc/sysctl.d/zz-cachyos-hypr-memory.conf
+- /etc/udev/rules.d/zz-cachyos-hypr-zram-swappiness.rules
+
+A regra Udev reaplica vm.swappiness=1 quando zram0 é inicializado, depois da regra do CachyOS que configura 150. Não substituir nem editar a regra de fornecedor /usr/lib/udev/rules.d/30-zram.rules.
+
+A fase 05 instala configuração persistente para o próximo boot; a instalação não deve fingir que todos os parâmetros de runtime foram imediatamente alterados. O rollback só restaura valores runtime quando ainda correspondem aos valores gerenciados pelo script.
+
+### 9.3 Política de swap
+
+O zram configurado é a única camada de swap deliberadamente mantida no caminho normal. Não criar um swapfile automaticamente como overflow. A criação de um swapfile Btrfs está isolada na fase 03 e exige decisão separada. Não adotar o gerenciador dinâmico BigLinux.
+
+## 10. Arquitetura do instalador Python
+
+### 10.1 Princípios
+
+A migração para Python é gradual. Python é a linguagem preferida para lógica complexa, estado, validação, transações, logging, manifesto, recuperação e integração com systemd. Bash pode permanecer temporariamente para scripts pequenos/legados até sua migração, mas não deve receber novas camadas de lógica transacional complexa quando Python for mais apropriado.
+
+O novo sistema usa:
+- um núcleo compartilhado em src/setup_core/;
+- um runner explícito em src/setup.py;
+- componentes autônomos que usam contrato CLI comum;
+- registro explícito de etapas e dependências;
+- fingerprints de código/dados;
+- transações com manifestos e rollback;
+- privilégios mínimos e helpers fixos para operações administrativas.
+
+Não usar descoberta dinâmica de scripts como arquitetura do novo runner Python. O registry deve enumerar explicitamente as etapas, sua ordem, dependências e condição automática/manual.
+
+### 10.2 Contrato CLI universal
+
+Todo instalador migrado deve aceitar um único modo por execução:
+
+| Modo | Comportamento |
+|---|---|
+| sem opção / --dry-run | padrão; preflight e plano, nenhuma configuração alterada |
+| --status | estado gerenciado e estado efetivo, sem alterações |
+| --install | instalação interativa, saída visível; pode usar Polkit por helper explícito |
+| --auto-install | não interativo, silencioso no terminal, sem prompt/TTY/stdin e sem pkexec |
+| --rollback | reverter somente a transação/arquivos gerenciados pelo componente |
+
+As opções são mutuamente exclusivas. O modo default é dry-run. A instalação só ocorre com --install ou --auto-install explícito, e este último só pode prosseguir quando todos os requisitos de privilégio e aprovação já estiverem satisfeitos sem interação.
+
+Regras de auto-install:
+- nunca chamar pkexec;
+- nunca ler stdin;
+- nunca solicitar confirmação;
+- nunca depender de terminal;
+- subprocessos recebem stdin DEVNULL;
+- logs podem ser escritos em arquivo, sem saída no terminal;
+- se uma mudança exigir privilégio indisponível, falhar durante o preflight, antes de qualquer efeito colateral.
+
+Modos somente leitura também usam stdin fechado. Comandos externos devem ser chamados com vetor de argumentos e shell=False.
+
+O contrato deve ser aplicado a cada componente Python. Scripts Bash legados que ainda tenham instalação como padrão são exceções transitórias e devem ser migrados ou claramente impedidos de entrar no runner.
+
+### 10.3 Runner Python atual
+
+Arquivo: src/setup.py.
+
+O runner atual:
+- usa registry explícito, sem percorrer a pasta para descobrir scripts;
+- registra somente 06_oomd_tuning.py;
+- a fase 06 está explicitamente marcada como manual, com justificativa;
+- não há etapas registradas para instalação automática;
+- --install e --auto-install, neste estado, não instalam a fase 06 nem alteram configuração;
+- --status e --dry-run conseguem invocar/verificar a etapa manual;
+- usa lock, diretório de estado por etapa e fingerprint/hash;
+- incorpora ao fingerprint o runner, código da etapa, módulos compartilhados e dados declarados no projeto;
+- não oferece rollback global. O parser não aceita --rollback global.
+
+O runner só deve marcar uma etapa como concluída depois de saída de sucesso e verificação adequada. A política automática/manual deve estar explícita no registry, não inferida de nomes, prefixos ou comentários.
+
+O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
+
+### 10.4 Runner Bash legado: risco e situação
+
+Arquivo: src/setup.sh.
+
+Este é o runner Bash antigo (versão 3), mantido como legado. Seu comportamento é diferente do Python:
+- descobre dinamicamente arquivos .sh e .py diretamente no próprio diretório;
+- ordena a lista e executa scripts não marcados manualmente;
+- identifica # setup-runner: manual nas primeiras 25 linhas;
+- mantém estado por machine-id e hash por script;
+- faz migração de alguns marcadores históricos para stamps por etapa.
+
+**Risco confirmado no código atual:** 01_session_slice.sh, 04_zram_memory_tuning.sh, 05_memory_sysctl.sh e 06_oomd_tuning.sh (Bash) não exibem o marcador manual no cabeçalho. O 06 Bash tem instalação como modo padrão; 01/04/05 também são scripts antigos de configuração e alguns dependem de autorização Polkit. O runner Bash pode, portanto, descobrir e executar automaticamente esses componentes quando detectar hash novo/alterado, salvo se houver stamp prévio. A configuração atual dos stamps locais não foi verificada nesta leitura do repositório.
+
+Além disso:
+- 02_session_memory_low.sh e 07_app_memory_slices.sh estão marcados manual;
+- 08_app_policy.py está marcado manual;
+- 06_oomd_tuning.py está no registry Python como manual, mas não deve ser presumido seguro no runner Bash apenas por isso;
+- src/setup.sh não é o mesmo que src/setup.py.
+
+**Diretriz:** não usar nem reconectar o runner Bash como caminho de instalação automática até sua política de execução ser reconciliada com o registry Python e com os scripts existentes. Antes de remover ou trocar o autostart antigo, verificar o call-site real na configuração local do Hyprland/UWSM. A simples existência dos dois arquivos não significa que ambos estejam em uso.
+
+A leitura atual também confirmou que src/06_oomd_tuning.py não traz o marcador textual manual nas primeiras 25 linhas; sua condição manual existe no registry Python, não como regra universal do runner Bash. No Bash antigo, o script Python pode ser invocado sem argumentos e cair em dry-run, mas isso não transforma o runner Bash em caminho aprovado. Já 01_session_slice.sh, 04_zram_memory_tuning.sh, 05_memory_sysctl.sh e 06_oomd_tuning.sh não têm o marcador manual, e alguns têm instalação como comportamento padrão. O comportamento efetivo ainda depende dos stamps locais por hash, que não foram inspecionados nesta revisão.
+
+### 10.5 Biblioteca compartilhada src/setup_core/
+
+| Módulo | Responsabilidade |
+|---|---|
+| app.py | ciclo comum run_installer, dispatch de modos, supressão de saída em auto-install e tratamento de erros |
+| cli.py | enum Mode, modos mutuamente exclusivos e dry-run padrão |
+| errors.py | exceções do instalador, preflight, conflitos, locks, comandos e transações |
+| filesystem.py | snapshots, metadados, proteção contra symlink, restauração atômica |
+| locking.py | lock exclusivo por componente via fcntl |
+| logging_config.py | logs por componente e setup.log em diretório privado |
+| manifest.py | serialização/validação de manifesto e estados PREPARED/COMMITTED/rollback_failed |
+| privilege.py | política de elevação; auto-install não usa pkexec |
+| process.py | subprocessos por argv, shell=False, captura, timeout e stdin seguro |
+| systemd.py | SystemdClient/OomdClient, systemctl/oomctl com --no-pager e parsing de propriedades |
+| transaction.py | FileTransaction, snapshots antes/depois, manifesto, aplicação atômica, validação, rollback e recovery |
+
+O núcleo foi desenhado para trabalhar com arquivos regulares e raízes permitidas. FileTransaction exige que as raízes autorizadas existam antes de iniciar. A restauração preserva conteúdo e metadados capturados (modo, UID e GID) e recusa sobrescrever alterações externas.
+
+**Limitação atual importante:** a transação Python existente executa gravações no contexto do processo principal. Ela não coordena automaticamente uma transação mista entre arquivos do user manager pertencentes ao usuário e arquivos system-manager em /etc pertencentes a root. Não executar todo o instalador como root para contornar isso. A migração da fase 02 precisa introduzir um helper privilegiado estreito e uma coordenação explícita.
+
+### 10.6 Contrato de transação
+
+Toda etapa que altera arquivos persistentes deve:
+1. Fazer preflight completo antes da primeira alteração.
+2. Validar todos os caminhos, objetos, diretórios, permissões e arquivos existentes.
+3. Recusar symlinks, tipos inesperados, conflitos e arquivos não pertencentes ao componente.
+4. Classificar cada destino como CREATE, KEEP, UPDATE ou REMOVE com ownership explícito.
+5. Registrar estado PREPARED e snapshots necessários antes de aplicar.
+6. Gravar em arquivo temporário no mesmo filesystem, fazer flush/fsync e rename atômico.
+7. Aplicar/recarregar systemd apenas quando necessário.
+8. Verificar propriedades efetivas e cgroups reais, não apenas a presença do arquivo.
+9. Marcar COMMITTED somente depois de todas as verificações.
+10. Em falha, restaurar em ordem inversa e verificar o estado anterior.
+11. Se rollback não for seguro ou completo, preservar manifesto e snapshots em rollback_failed; nunca apagar evidência para esconder falha.
+12. Em uma tentativa futura, recuperar transação PREPARED de maneira determinística e segura.
+
+O rollback só pode remover ou restaurar aquilo que o manifesto prova pertencer ao componente e que ainda corresponda ao estado esperado. Se um arquivo foi modificado externamente depois da instalação, preservar o arquivo e interromper o rollback, mantendo manifesto para intervenção.
+
+Os manifestos devem ser versionados. Mudanças futuras de formato exigem migração deliberada, preservando CREATE/KEEP e conteúdo preexistente. Não aceitar hashes inesperados por conveniência.
+
+### 10.7 Privilegios e helper administrativo
+
+- Não executar a aplicação inteira como root.
+- O fluxo interativo --install pode usar Polkit, por meio de helper específico e fixo.
+- O helper deve receber somente parâmetros estritamente validados; não aceitar shell arbitrário ou caminhos escolhidos livremente.
+- O fluxo --auto-install não chama pkexec.
+- Não criar regras Polkit permissivas para conceder root sem autenticação.
+- Os logs privados do usuário não devem passar a pertencer a root.
+- Arquivos em /etc devem terminar com proprietário e modo explícitos, normalmente root:root e 0644 para drop-ins de texto quando aplicável.
+- O código deve validar novamente estado de arquivos e caminhos no helper privilegiado para evitar TOCTOU.
+- Verificar symlinks em todos os componentes ancestrais de caminho, não apenas no arquivo final.
+
+## 11. Inventário de componentes e estado de migração
+
+A existência de um script não significa que o runner Python o execute. Também é necessário distinguir estado da configuração aplicada no computador de estado da migração do código.
+
+| Componente | Implementação atual | Estado funcional documentado | Situação de migração |
+|---|---|---|---|
+| 01 — session responsiveness | src/01_session_slice.sh | instalado: MemorySwapMax=0, CPUWeight=500 | Bash legado; ainda não migrado |
+| 02 — MemoryLow da sessão | src/02_session_memory_low.sh | instalado/testado: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Bash legado; próxima migração Python |
+| 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
+| 04 — zram | src/04_zram_memory_tuning.sh | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages, validada após reboot | Bash legado; ainda não migrado |
+| 05 — sysctl | src/05_memory_sysctl.sh | configuração persistente instalada/validada; runtime é aplicado conforme boot/Udev | Bash legado; ainda não migrado |
+| 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
+| 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
+| 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
+| 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | Python especializado, CLI próprio; permanece fora do runner |
+| runner Python | src/setup.py | status/dry-run validado; sem instalação automática | implementação nova do orquestrador |
+| runner Bash | src/setup.sh | legado; descoberta dinâmica e machine-id/hash | não é a arquitetura futura |
+| fase 09 | não existe script dedicado confirmado | revisão/migração de scopes | pendente |
+| fase 10 | não existe script dedicado confirmado | integração/validação dos launchers | pendente |
+
+### 11.1 Fase 01 — session.slice
+
+O script cria o drop-in de usuário:
+
+~~~ini
+[Slice]
+MemorySwapMax=0
+CPUWeight=500
+~~~
+
+O estado documentado está instalado e verificado. O script é antigo, não usa o contrato Python universal e não possui a mesma transação/rollback do núcleo compartilhado. Não reexecutar sem necessidade. O arquivo atual também consulta session.slice com systemctl --user sem --no-pager, divergindo da convenção obrigatória; corrigir isso em uma revisão futura de código, sem alterar a política já aplicada.
+
+### 11.2 Fase 02 — MemoryLow da sessão
+
+Alvos legados:
+- /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
+- /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
+- /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
+- ~/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf
+- ~/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf
+
+Valores:
+- user.slice, user-UID.slice e user@UID.service: MemoryLow=4G;
+- session.slice e session-graphical.slice: MemoryLow=1G.
+
+O script Bash já instalado preserva os drop-ins 20-* anteriores (incluindo o teste antigo de 768 MiB) e escreve os 30-* aprovados. A configuração host está instalada; o próximo trabalho é migrar sua implementação, não reinstalar valores.
+
+### 11.3 Fase 06 — OOMD Python
+
+O componente Python usa run_installer e setup_core. Faz dry-run por padrão, oferece status/install/auto-install/rollback individual e recusa auto-install por ser uma etapa explicitamente manual. Não necessita de root. A política gerenciada são os três drop-ins definidos na seção 7. A instalação do host foi confirmada anteriormente e os relatórios de 19/12 confirmaram status e dry-run com exit 0.
+
+Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
+
+### 11.4 Fase 07 — app subtree
+
+O script é manual e não classifica nem move aplicações. Ele prepara:
+- app.slice MemoryLow=2G;
+- app-graphical.slice MemoryLow=1G;
+- app-interactive.slice MemoryLow=1G, CPUWeight=300, IOWeight=300.
+
+Verifica a fase 06 e os controladores cgroup antes de instalar. A auditoria confirmou valores efetivos de CPUWeight e IOWeight. Comentários e mensagens existentes no script ainda classificam Kando em app-graphical.slice; isso é obsoleto e não representa a decisão atual. Kando pertence a app-interactive.slice.
+
+### 11.5 Fase 08 — catálogo especializado
+
+O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/transação própria e sincronização dos drop-ins. Não forçar sua migração para o contrato universal do runner sem plano que preserve todo seu CLI e toda a capacidade CRUD/sync/rollback.
+
+O componente está instalado/auditado segundo LOG/017 e LOG/018. Reutilizar o catálogo como fonte de verdade e não duplicar suas políticas em novos scripts.
+
+## 12. Próxima etapa de desenvolvimento: migração transacional da fase 02
+
+O registro 023 é a referência específica para o próximo trabalho de código.
+
+### 12.1 Objetivo
+
+Migrar src/02_session_memory_low.sh para Python, preservando exatamente a configuração aprovada e existente no host, com transação coordenada entre:
+- três arquivos system-manager em /etc;
+- dois arquivos do user manager em ~/.config/systemd/user.
+
+A migração do código não é autorização para reinstalar ou alterar esses arquivos. Para a máquina atual, após implementação, executar somente --status e --dry-run. Não executar --install nessa etapa, pois a política já está instalada e verificada.
+
+### 12.2 Arquitetura exigida
+
+- Processo principal normal do usuário: faz preflight, lock, logs, manifest, snapshots, mudanças locais, coordenação e validação geral.
+- Helper privilegiado fixo/estreito via Polkit: aceita somente os três caminhos system-manager derivados de UID validado e operações previstas. Não recebe comando shell arbitrário nem path arbitrário.
+- Não executar todo o instalador como root.
+- Não gravar logs/manifestos privados em ~/.local/state/hypr-setup como root.
+- Proteger cada caminho de symlink em todos os diretórios ancestrais; rejeitar objetos inesperados.
+- Validar snapshots imediatamente antes do commit, para bloquear TOCTOU e alterações externas.
+- Criar diretórios com modos explícitos, arquivos temporários no mesmo filesystem, fsync, rename atômico, proprietário e modo corretos.
+- Fazer daemon-reload do gerenciador apropriado apenas quando os arquivos realmente mudarem.
+- Verificar todas as cinco propriedades e os valores memory.low efetivos.
+
+### 12.3 Sequência transacional
+
+1. Preflight dos cinco destinos, de conteúdo, metadados, symlinks, diretórios e propriedades efetivas.
+2. Classificar os arquivos como CREATE/KEEP; conflitos desconhecidos abortam sem alterações.
+3. Criar journal PREPARED e snapshots antes de qualquer efeito colateral.
+4. Aplicar lote local do user manager.
+5. Aplicar lote system manager pelo helper privilegiado.
+6. Recarregar os gerenciadores que precisarem.
+7. Validar os cinco valores e os cgroups memory.low reais.
+8. Marcar COMMITTED somente depois da validação integral.
+9. Em qualquer falha após side effect, reverter os dois lotes em ordem inversa, recarregar os gerenciadores necessários e verificar o estado anterior.
+10. Se recuperação falhar, preservar snapshots/journal em rollback_failed e não tentar esconder a falha.
+
+### 12.4 Modos da fase 02
+
+- --dry-run default: sem escrita, sem pkexec e sem recarregar systemd.
+- --status: verificar arquivos, propriedades e memory.low real; retornar código diferente de zero em divergência.
+- --install: modo interativo com helper Polkit estrito, para uso futuro em uma instalação limpa.
+- --auto-install: se houver qualquer CREATE/UPDATE que exige privilégio, abortar antes de qualquer escrita; nunca chamar Polkit. Se tudo já estiver exatamente correto, pode apenas validar.
+- --rollback: restauração da transação própria, usando o mesmo helper privilegiado para o lote de sistema.
+
+### 12.5 Testes obrigatórios para a migração 02
+
+- CREATE, KEEP e preservação de metadados;
+- conflitos e edição externa entre preflight e commit;
+- symlink no arquivo final e em qualquer ancestral;
+- falha na escrita local;
+- falha do helper/root batch;
+- falha no daemon-reload;
+- falha de validação;
+- rollback parcial e rollback_failed;
+- recuperação de journal PREPARED;
+- auto-install nunca executa pkexec;
+- dry-run/status sem mutações;
+- simulação do lote privilegiado com diretório temporário;
+- status divergente retorna exit code não zero.
+
+A migração deve preservar valores 4 GiB/1 GiB e nomes de arquivos. Não alterar OOMD, zram, sysctl, CPUWeight, IOWeight, catálogo, fase 03 nem valores de nenhuma outra fase.
+
+## 13. Ferramentas e diagnóstico
+
+Ferramentas em tools/ não são etapas do runner.
+
+| Arquivo | Função |
+|---|---|
+| 14_session_process_memory_v3.py | Gera grupos.csv, unidades.csv, programas.csv e processos.csv para session.slice. Usa métricas cgroup e PSS/USS/RSS por processo; não atribui memory.current hierárquico a processos individuais. |
+| 15_io_weight_diagnostics.sh | Diagnóstico somente leitura de dispositivos, schedulers, controladores cgroup v2, IOCost/BFQ, io.weight e propriedades de I/O do systemd. Não muda scheduler nem IOCost. |
+| 16_confirm-rofi-unit.sh | Aguarda processo Rofi novo e identifica seu cgroup/unidade systemd. |
+| rofi_test.sh | Diagnóstico simples de processos e cgroups Rofi; ferramenta auxiliar. |
+| migration/001_coletar_estado_cachyos_fase06.py | Coleta host/systemd/cgroup/OOMD, drop-ins e manifesto da fase 06; executa status/dry-run do Python 06; escreve relatório em log/migration/. |
+| migration/002_validar_base_python_e_oomd.py | Compila fontes em memória, executa testes, ajuda CLI, status/dry-run da fase 06, examina UIDs externos citados pelo oomctl; escreve relatório em log/migration/. |
+| migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |
+
+Coletores:
+- Executar como usuário normal da sessão, não com sudo.
+- Devem poder ser executados a partir de qualquer diretório.
+- Usar Path(__file__) para localizar projeto/relatório.
+- Usar argv sem shell=True, stdin fechado, timeout e códigos de saída.
+- Não instalar, modificar, reparar, apagar, reiniciar serviço nem executar daemon-reload.
+- Não registrar o ambiente completo, tokens, credenciais ou conteúdo de arquivos de autenticação.
+- Preservar relatórios antigos; se o nome já existir, acrescentar timestamp.
+- Relatórios devem ser revisados antes de publicar/compartilhar, pois podem conter nomes de unidades, caminhos locais, UIDs, processos e estados do sistema.
+
+## 14. Testes e validação
+
+### 14.1 Comandos de desenvolvimento
+
+Executar a partir da raiz setup/ do checkout:
+
+~~~bash
+cd setup
+PYTHONPATH=src python -m unittest discover -s tests -v
+python -m compileall -q src
+~~~
+
+O PYTHONPATH=src é necessário para que os testes encontrem src/setup_core/. O compileall pode gerar __pycache__, que deve permanecer ignorado pelo Git.
+
+### 14.2 Validação no host
+
+Para validar o runner Python sem instalar:
+
+~~~bash
+python src/setup.py --status
+python src/setup.py --dry-run
+~~~
+
+Para fase 06 individual:
+
+~~~bash
+python src/06_oomd_tuning.py --status
+python src/06_oomd_tuning.py --dry-run
+~~~
+
+Para validar o catálogo:
+
+~~~bash
+python src/08_app_policy.py validate
+python src/08_app_policy.py list
+python src/08_app_policy.py units
+python src/08_app_policy.py sync --dry-run
+~~~
+
+Os modos --status e --dry-run da fase 06 podem atualizar somente logs/lock/metadados privados do componente. Isso deve ser documentado e não confundido com alteração das políticas do sistema.
+
+### 14.3 Evidências já existentes
+
+Os relatórios 001 e 002 foram gerados em 19/12/2026 no CachyOS:
+- CachyOS, kernel 7.3.9-1-cachyos, systemd 262.2, Python 3.14.10.
+- cgroup v2; controladores cpu/io/memory estavam disponíveis/delegados.
+- ancestrais do system manager em OOMD auto/auto.
+- user manager: app.slice era o único monitor de pressão do usuário, 60%/10s; nenhum monitor de swap na árvore do UID 1000.
+- MemoryLow efetivo observado: user.slice/user-1000.slice/user@1000.service=4 GiB; session.slice/session-graphical.slice=1 GiB; app.slice=2 GiB; app-graphical.slice/app-interactive.slice=1 GiB.
+- session.slice CPUWeight=500; app-interactive.slice CPUWeight=300 e IOWeight=300.
+- fase 06 status e dry-run: exit 0.
+- 21 arquivos Python compilaram em memória no estado de código testado; 32 testes passaram.
+- runner Python status/dry-run: exit 0; registry tinha somente a fase 06 como manual; nenhum install/auto-install foi chamado.
+- UID 60578 citado em caminhos antigos do oomctl não tinha entrada passwd, unidade/cgroup ou sessão correspondente; tratado como referência stale não pertencente ao usuário atual.
+
+Esses relatórios foram produzidos antes da última reestruturação para src/. Após a correção dos paths, os coletores foram atualizados, mas os relatórios presentes continuam sendo evidência da execução histórica anterior. Não afirmar que os caminhos neles impressos são os atuais nem que os coletores já foram reexecutados após a mudança para src/.
+
+Não alegar que os testes foram executados na sessão atual de desenvolvimento se apenas foram lidos em um relatório anterior. Reexecutar após mudanças relevantes.
+
+## 15. Regras de segurança e qualidade para qualquer alteração
+
+### 15.1 Pré-condições e mudanças
+
+- Fazer preflight completo antes de escrever.
+- Nunca sobrescrever silenciosamente arquivo desconhecido ou diferente.
+- Distinguir CREATE, KEEP, UPDATE e REMOVE e registrar ownership.
+- Preservar configurações e metadados preexistentes que não pertencem ao projeto.
+- Não remover arquivos só porque não aparecem no catálogo atual sem comparar o manifesto anterior e o conteúdo exato.
+- Fazer backups quando uma operação exige substituir conteúdo gerenciado; manter backup privado e recuperar de forma verificável.
+- Usar escrita atômica no mesmo filesystem e fsync nos componentes Python.
+- Verificar resultado efetivo no systemd/cgroup; arquivo presente não prova configuração efetiva.
+- Não fazer rollback destrutivo se o arquivo foi alterado externamente.
+- Não executar uma instalação apenas para confirmar um dry-run.
+
+### 15.2 Privilégios
+
+- Executar normalmente como usuário comum.
+- Usar Polkit apenas em modo --install manual, via helper de propósito único e argumentos validados.
+- Nunca usar sudo como atalho dentro do script.
+- Nunca depender de senha em stdin/TTY de autostart.
+- Nunca usar pkexec em --auto-install.
+- Não criar regra Polkit permissiva para eliminar autenticação.
+- Não executar o processo inteiro como root.
+
+### 15.3 Processos e sistema
+
+- Processos externos por vetor argv, shell=False.
+- stdin DEVNULL em status, dry-run e auto-install.
+- Timeouts para subprocessos.
+- systemctl e oomctl sempre com --no-pager.
+- Não despejar variáveis de ambiente completas. A fase Python 06 já removeu a consulta show-environment; preservar essa proteção.
+- Não editar /usr/lib ou arquivos vendor.
+- Não alterar outros UIDs ou ramos system-manager sem evidência e autorização específicas.
+
+### 15.4 Memória e armazenamento
+
+- Não usar MemoryMax como substituto de MemoryLow sem projeto específico.
+- Não presumir que MemoryLow seja reserva rígida.
+- Não mudar zram ativo em sessão; configurar para próximo boot e validar depois de reiniciar.
+- Não reduzir capacidade de swap sem analisar alternativas e risco.
+- Não instalar swapfile ou swap dinâmico por padrão.
+- Não habilitar IOCost ou mudar scheduler automaticamente.
+- Preservar IOWeight=300 da slice interativa até revisão formal da política.
+
+### 15.5 Diferenças entre ambientes
+
+O script deve reconhecer configurações externas, variações de hardware, versões e estado real. Se o sistema apresentar propriedades inesperadas, reportar e abortar com mensagem clara em vez de forçar estado desejado sobre configuração desconhecida. Preferir migração gradual, testes de paridade e validação, em vez de reescrita ampla.
+
+## 16. Plano de continuidade
+
+### 16.1 Imediato
+
+1. Implementar a migração Python da fase 02 conforme seção 12, sem reinstalar os arquivos que já estão corretos no CachyOS.
+2. Criar/coordenar o helper privilegiado estreito e a transação mista usuário/system conforme LOG/023.
+3. Adicionar a suíte de testes indicada na seção 12.5.
+4. Executar testes locais, compile e revisão de diffs.
+5. No CachyOS real, executar apenas status e dry-run depois da migração. Não instalar nem alterar os valores atuais durante essa etapa.
+6. Atualizar SPEC e criar novo registro stats somente se a especificação/estado aprovado mudar ou houver nova evidência relevante.
+
+### 16.2 Saneamento dos runners
+
+Antes de tornar qualquer autostart ou instalação automática dependente do Bash legado:
+1. inspecionar o caminho real chamado pela configuração local do Hyprland/UWSM;
+2. decidir se src/setup.sh será retirado, convertido em wrapper mínimo ou preservado apenas para recuperação temporária;
+3. impedir descoberta automática de scripts sensíveis sem consentimento;
+4. assegurar que somente o runner Python com registry explícito seja a fonte da verdade;
+5. garantir que nenhum script legado com default install rode inadvertidamente após mudança de hash ou reinstalação.
+
+Não remover scripts/entrypoints sem verificar referências externas reais e fornecer plano de migração.
+
+### 16.3 Migrações seguintes
+
+- Migrar fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
+  - 01: session responsiveness;
+  - 04: zram;
+  - 05: sysctl/Udev;
+  - 07: app subtree.
+- Não alterar valores da configuração ao migrar implementação.
+- Fase 08 permanece ferramenta especializada Python; não forçar sua integração universal sem preservar seu CLI.
+- Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
+- Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
+- Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
+
+### 16.4 Desempenho
+
+Depois de fechar a classificação de unidades:
+- observar PSI de memória/CPU;
+- observar memory.events low/refault/reclaim e swap;
+- confirmar quais processos efetivos pertencem a cada slice;
+- medir comportamento de transferências Dolphin/KIO e IOWeight;
+- verificar se as proteções aumentam a responsividade sem proteger workloads pesados por engano;
+- não tratar números isolados de memory.current como heap de processo: file/page cache e anon são categorias distintas.
+
+## 17. Como uma nova instância de IA deve continuar
+
+Antes de responder ou alterar código:
+
+1. Ler esta SPEC.md integralmente.
+2. Ler docs/README.md e docs/README-python-setup.md.
+3. Ler os registros 017 e 018 para o estado funcional, 019 para o contrato do instalador, 020–023 para implementação/validação/pendências e os registros históricos adicionais quando a tarefa exigir.
+4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
+5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
+6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
+7. Não solicitar novamente informações já presentes nesta especificação ou nos arquivos.
+8. Se houver divergência entre código, SPEC e host, expor a divergência antes de realizar alterações.
+9. Usar Python para novas lógicas complexas. Preservar strings, nomes, comentários e formatação não relacionados para reduzir ruído no diff.
+10. Atualizar SPEC no mesmo commit sempre que a especificação aprovada mudar.
+
+### Convenção de comandos
+
+Fornecer chamadas sem paginador, por exemplo:
+
+~~~bash
+systemctl --no-pager status systemd-oomd
+systemctl --no-pager show user.slice -p MemoryLow
+systemctl --user --no-pager show app.slice -p ManagedOOMMemoryPressure
+oomctl --no-pager dump
+~~~
+
+### Convenção de entregas de código
+
+- Não entregar cópias completas do repositório para alterações pequenas.
+- Se for solicitado pacote para aplicação local, respeitar a convenção de um único ZIP contendo somente arquivos modificados/novos e caminhos relativos preservados.
+- Preferir commits pequenos e semanticamente coesos.
+- Não incluir bytecode, caches, relatórios sensíveis ou artefatos temporários em commits.
+- Manter .gitignore abrangendo __pycache__/ e *.py[cod].
+
+---
+
+## 18. Histórico de revisões desta SPEC
+
+| Versão | Data | Alteração |
+|---|---|---|
+| 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |
+
+**Fim da especificação mestre do projeto setup.**
