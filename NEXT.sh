@@ -23,7 +23,7 @@ LOG_DIR="$PROJECT_DIR/log/migration"
 mkdir -p -- "$LOG_DIR"
 
 STAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
-REPORT="$LOG_DIR/005_validacao_runner_manual_${STAMP}.txt"
+REPORT="$LOG_DIR/006_validacao_runner_manual_${STAMP}.txt"
 if [[ -e "$REPORT" || -L "$REPORT" ]]; then
     printf 'ERRO: relatório já existe; não será sobrescrito: %s\n' "$REPORT" >&2
     exit 1
@@ -32,7 +32,7 @@ fi
 {
     printf '%s\n' 'VALIDAÇÃO DO RUNNER MANUAL'
     printf 'Data UTC: %s\n' "$STAMP"
-    printf 'Escopo: testes unitários e compilação Python.'
+    printf 'Escopo: coletor sanitizado do autostart, testes unitários e compilação Python.'
     printf '\n'
     printf '%s\n' 'Nenhuma opção --install será executada.'
     printf '%s\n' 'Nenhum drop-in, serviço ou política do sistema será alterado.'
@@ -42,6 +42,12 @@ fi
 cd -- "$PROJECT_DIR"
 export PYTHONPATH="$PROJECT_DIR/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
+
+set +e
+python3 tools/info/002_hyprland_setup_autostart.py 2>&1 | tee -a "$REPORT"
+INFO_STATUS=${PIPESTATUS[0]}
+set -e
+printf '\nAutostart collector exit status: %s\n' "$INFO_STATUS" | tee -a "$REPORT"
 
 set +e
 python3 -m unittest discover -s tests -v 2>&1 | tee -a "$REPORT"
@@ -55,7 +61,7 @@ COMPILE_STATUS=${PIPESTATUS[0]}
 set -e
 printf 'Compileall exit status: %s\n' "$COMPILE_STATUS" | tee -a "$REPORT"
 
-if (( TEST_STATUS != 0 || COMPILE_STATUS != 0 )); then
+if (( INFO_STATUS != 0 || TEST_STATUS != 0 || COMPILE_STATUS != 0 )); then
     printf '\nRESULT=FAIL\n' | tee -a "$REPORT"
     printf 'Validação falhou. Consulte: %s\n' "$REPORT" >&2
     exit 1
