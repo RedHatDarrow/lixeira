@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import runpy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from setup_core.errors import PreflightError
 
@@ -13,6 +15,81 @@ PROJECT = Path(__file__).resolve().parents[1]
 SRC = PROJECT / "src"
 PHASE02 = runpy.run_path(str(SRC / "02_session_memory_low.py"))
 HELPER = PHASE02["ROOT_HELPER_MODULE"]
+
+
+class Phase02CoordinatorTests(unittest.TestCase):
+    def test_retry_skips_a_manager_rollback_that_already_succeeded(self) -> None:
+        class FakeComponent:
+            def __init__(self) -> None:
+                self.manifest = {"state": "committed"}
+                self.rollback_calls = 0
+
+            def status(self):
+                return self.manifest
+
+            def rollback(self, *, activate=None) -> None:
+                self.rollback_calls += 1
+                self.manifest = None
+
+        class FakeUser:
+            @staticmethod
+            def daemon_reload() -> None:
+                return None
+
+        component = FakeComponent()
+        helper_calls: list[str] = []
+        coordinator_writes: list[dict] = []
+        removed: list[bool] = []
+
+        def helper(action, _mode, _logger) -> None:
+            helper_calls.append(action)
+            if len(helper_calls) == 1:
+                raise RuntimeError("simulated system-manager rollback failure")
+
+        data = {
+            "state": "committed",
+            "system_started": True,
+            "system_rollback_completed": False,
+            "user_started": True,
+            "user_rollback_completed": False,
+            "user_reload_required": False,
+        }
+
+        with patch.dict(
+            PHASE02,
+            {
+                "run_privileged_helper": helper,
+                "_write_coordinator": lambda value: coordinator_writes.append(dict(value)),
+                "_remove_coordinator": lambda: removed.append(True),
+            },
+        ):
+            with self.assertRaises(PHASE02["TransactionError"]):
+                PHASE02["_rollback_coordinator"](
+                    data,
+                    component,
+                    FakeUser(),
+                    PHASE02["Mode"].ROLLBACK,
+                    logging.getLogger("phase02-coordinator-test"),
+                )
+
+            self.assertTrue(data["user_rollback_completed"])
+            self.assertFalse(data["system_rollback_completed"])
+            self.assertIsNone(component.manifest)
+            self.assertEqual(component.rollback_calls, 1)
+
+            PHASE02["_rollback_coordinator"](
+                data,
+                component,
+                FakeUser(),
+                PHASE02["Mode"].ROLLBACK,
+                logging.getLogger("phase02-coordinator-test"),
+            )
+
+        self.assertEqual(helper_calls, ["rollback", "rollback"])
+        self.assertEqual(component.rollback_calls, 1)
+        self.assertTrue(data["system_rollback_completed"])
+        self.assertEqual(removed, [True])
+        self.assertGreaterEqual(len(coordinator_writes), 3)
 
 
 class Phase02HelperTests(unittest.TestCase):
