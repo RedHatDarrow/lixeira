@@ -282,8 +282,30 @@ def _helper_source_bytes() -> bytes:
         raise PreflightError("Could not read the privileged helper source.") from exc
 
 
-def _verify_root_helper(source_bytes: bytes | None = None) -> None:
+def _verify_root_helper_parent() -> None:
     ensure_no_symlink_parents(ROOT_HELPER)
+    for directory in reversed(ROOT_HELPER.parents):
+        if directory == Path("/"):
+            continue
+        try:
+            info = directory.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise PreflightError("Could not verify the privileged helper directory.") from exc
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != 0
+            or info.st_gid != 0
+            or stat.S_IMODE(info.st_mode) & 0o022
+        ):
+            raise PreflightError(
+                f"The privileged helper directory is not root-owned and protected: {directory}"
+            )
+
+
+def _verify_root_helper(source_bytes: bytes | None = None) -> None:
+    _verify_root_helper_parent()
     try:
         info = ROOT_HELPER.lstat()
         if (
@@ -308,7 +330,7 @@ def ensure_root_helper_installed(mode: Mode, logger: logging.Logger) -> None:
     if mode is not Mode.INSTALL:
         raise PreflightError("Installing the privileged helper is allowed only during an interactive install.")
     source_bytes = _helper_source_bytes()
-    ensure_no_symlink_parents(ROOT_HELPER)
+    _verify_root_helper_parent()
     broker = PrivilegeBroker(logger, mode)
     if ROOT_HELPER.exists() or ROOT_HELPER.is_symlink():
         _verify_root_helper(source_bytes)
