@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.7  
+**Versão:** 1.8  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -995,5 +995,6 @@ oomctl --no-pager dump
 | 1.5 | 20/12/2026 | Registra a migração da fase 02 para Python, a fronteira privilegiada estreita, os journals separados por domínio de privilégio, o stub Bash, os testes isolados iniciais e a validação host somente por status/dry-run. |
 | 1.6 | 20/12/2026 | Detalha as verificações de ownership/permissões dos ancestrais e dos journals root-owned, amplia a cobertura prevista para destino removido após commit e registra que a remoção do autostart externo cabe ao usuário. |
 | 1.7 | 20/12/2026 | Documenta a consistência obrigatória entre o manifesto local e o coordenador, o rollback parcial retomável e as verificações prévias da árvore de configuração do usuário. |
+| 1.8 | 20/12/2026 | Especifica a recusa de rollback quando existe manifesto local sem journal coordenador, evitando presumir ownership de arquivos legados. |
 
 **Fim da especificação mestre do projeto setup.**
