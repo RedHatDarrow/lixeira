@@ -428,7 +428,7 @@ O rollback é limitado à propriedade demonstrada pelos journals: arquivos exact
 - --status retorna erro se algum arquivo ou valor efetivo divergir.
 - --install é interativo e só instala o helper via Polkit quando for necessário criar arquivos system-manager.
 - --auto-install nunca chama Polkit e recusa CREATE antes de qualquer escrita; se todos os destinos já estiverem exact, limita-se a validar.
-- --rollback reverte somente a transação coordenada própria.
+- --rollback reverte somente a transação coordenada própria. Se um manifesto local existir sem o coordenador, aborta por não conseguir provar a ownership do estado; sem ambos os journals, preserva os drop-ins legados.
 
 **Não executar --install neste host.** A política já está instalada e validada; a migração deve ser comprovada sem reinstalação.
 
