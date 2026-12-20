@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.6  
+**Versão:** 1.7  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -726,7 +726,7 @@ O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrário
 A coordenação do usuário fica em `~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json`. A transação FileTransaction dos arquivos locais mantém o próprio manifesto `02_session_memory_low_user.json`; o helper mantém o journal root-owned em `/var/lib/hypr-setup/phase02/<UID>.json`.
 
 Sequência:
-1. Preflight dos cinco destinos, metadados, diretórios, symlinks, propriedades systemd e valores cgroup disponíveis.
+1. Preflight dos cinco destinos, metadados, diretórios e symlinks; confirmar a disponibilidade dos managers e caminhos ControlGroup. Os valores MemoryLow/cgroup são verificados após a aplicação e também no modo status.
 2. Classificar destinos como CREATE/KEEP; conflitos desconhecidos abortam.
 3. Se um drop-in system-manager precisar ser criado, instalar/verificar o helper antes de iniciar a transação dos arquivos.
 4. Gravar o coordenador PREPARED.
@@ -994,5 +994,6 @@ oomctl --no-pager dump
 | 1.4 | 20/12/2026 | Corrige a distinção entre inicialização automática e execução sequencial: setup.py passa a instalar todas as fases permitidas após chamada manual, com confirmação individual. Inclui Bash legado explicitamente em allowlist e mantém operações perigosas/duplicadas fora do fluxo. |
 | 1.5 | 20/12/2026 | Registra a migração da fase 02 para Python, a fronteira privilegiada estreita, os journals separados por domínio de privilégio, o stub Bash, os testes isolados iniciais e a validação host somente por status/dry-run. |
 | 1.6 | 20/12/2026 | Detalha as verificações de ownership/permissões dos ancestrais e dos journals root-owned, amplia a cobertura prevista para destino removido após commit e registra que a remoção do autostart externo cabe ao usuário. |
+| 1.7 | 20/12/2026 | Documenta a consistência obrigatória entre o manifesto local e o coordenador, o rollback parcial retomável e as verificações prévias da árvore de configuração do usuário. |
 
 **Fim da especificação mestre do projeto setup.**
