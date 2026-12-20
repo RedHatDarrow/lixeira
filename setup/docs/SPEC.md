@@ -747,7 +747,8 @@ Ferramentas em tools/ não são etapas do runner.
 | rofi_test.sh | Diagnóstico simples de processos e cgroups Rofi; ferramenta auxiliar. |
 | migration/001_coletar_estado_cachyos_fase06.py | Coleta host/systemd/cgroup/OOMD, drop-ins e manifesto da fase 06; executa status/dry-run do Python 06; escreve relatório em log/migration/. |
 | migration/002_validar_base_python_e_oomd.py | Compila fontes em memória, executa testes, ajuda CLI, status/dry-run da fase 06, examina UIDs externos citados pelo oomctl; escreve relatório em log/migration/. |
-| migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |\n| info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/migration/. |
+| migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |
+| info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/migration/. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -957,6 +958,7 @@ oomctl --no-pager dump
 
 | Versão | Data | Alteração |
 |---|---|---|
-| 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |\n| 1.1 | 20/12/2026 | Alinha a estrutura documental ao único status consolidado, remove referências a registros e pastas históricas ausentes, formaliza a regra de privacidade para tools/info/ e documenta o coletor sanitizado da fase 02. |
+| 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |
+| 1.1 | 20/12/2026 | Alinha a estrutura documental ao único status consolidado, remove referências a registros e pastas históricas ausentes, formaliza a regra de privacidade para tools/info/ e documenta o coletor sanitizado da fase 02. |
 
 **Fim da especificação mestre do projeto setup.**
