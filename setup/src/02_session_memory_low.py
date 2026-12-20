@@ -253,27 +253,63 @@ def _remove_coordinator() -> None:
         fsync_directory(TRANSACTION_DIR)
 
 
-def _verify_root_helper(source_bytes: bytes) -> None:
+def _helper_source_bytes() -> bytes:
+    ensure_no_symlink_parents(HELPER_SOURCE)
+    try:
+        info = HELPER_SOURCE.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise PreflightError("The privileged helper source is not a regular file.")
+        return HELPER_SOURCE.read_bytes()
+    except OSError as exc:
+        raise PreflightError("Could not read the privileged helper source.") from exc
+
+
+def _verify_root_helper(source_bytes: bytes | None = None) -> None:
     ensure_no_symlink_parents(ROOT_HELPER)
     try:
         info = ROOT_HELPER.lstat()
-    except FileNotFoundError as exc:
-        raise PreflightError("The privileged phase-02 helper was not installed.") from exc
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_uid != 0
-        or info.st_gid != 0
-        or stat.S_IMODE(info.st_mode) != 0o755
-    ):
-        raise PreflightError("The installed phase-02 helper is not a root-owned executable with mode 0755.")
-    try:
-        if ROOT_HELPER.read_bytes() != source_bytes:
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != 0
+            or info.st_gid != 0
+            or stat.S_IMODE(info.st_mode) != 0o755
+        ):
             raise PreflightError(
-                "The installed privileged helper differs from the version in the repository; "
-                "it will not be overwritten automatically."
+                "The installed phase-02 helper is not a root-owned executable with mode 0755."
+            )
+        if source_bytes is not None and ROOT_HELPER.read_bytes() != source_bytes:
+            raise PreflightError(
+                "The installed privileged helper differs from the repository version. "
+                "It will not be replaced while a system transaction may depend on it."
             )
     except OSError as exc:
         raise PreflightError("Could not verify the installed privileged helper.") from exc
+
+
+def ensure_root_helper_installed(mode: Mode, logger: logging.Logger) -> None:
+    if mode is not Mode.INSTALL:
+        raise PreflightError("Installing the privileged helper is allowed only during an interactive install.")
+    source_bytes = _helper_source_bytes()
+    ensure_no_symlink_parents(ROOT_HELPER)
+    broker = PrivilegeBroker(logger, mode)
+    if ROOT_HELPER.exists() or ROOT_HELPER.is_symlink():
+        _verify_root_helper(source_bytes)
+        return
+
+    broker.run_pkexec([
+        "/usr/bin/install",
+        "-D",
+        "-o",
+        "root",
+        "-g",
+        "root",
+        "-m",
+        "0755",
+        "--",
+        str(HELPER_SOURCE),
+        str(ROOT_HELPER),
+    ])
+    _verify_root_helper(source_bytes)
 
 
 def run_privileged_helper(
@@ -285,34 +321,13 @@ def run_privileged_helper(
         raise ValueError("Unsupported privileged helper action.")
     if mode not in {Mode.INSTALL, Mode.ROLLBACK}:
         raise PreflightError("Read-only and unattended modes cannot invoke the privileged helper.")
-    try:
-        source_info = HELPER_SOURCE.lstat()
-        if not stat.S_ISREG(source_info.st_mode):
-            raise PreflightError("The privileged helper source is not a regular file.")
-        source_bytes = HELPER_SOURCE.read_bytes()
-    except OSError as exc:
-        raise PreflightError("Could not read the privileged helper source.") from exc
-
-    ensure_no_symlink_parents(ROOT_HELPER)
-    broker = PrivilegeBroker(logger, mode)
-    if ROOT_HELPER.exists() or ROOT_HELPER.is_symlink():
-        _verify_root_helper(source_bytes)
+    if action == "apply":
+        _verify_root_helper(_helper_source_bytes())
     else:
-        broker.run_pkexec([
-            "/usr/bin/install",
-            "-D",
-            "-o",
-            "root",
-            "-g",
-            "root",
-            "-m",
-            "0755",
-            "--",
-            str(HELPER_SOURCE),
-            str(ROOT_HELPER),
-        ])
-        _verify_root_helper(source_bytes)
-
+        # Rollback must remain possible with the root-owned helper version that
+        # created the journal, even if the repository helper was later updated.
+        _verify_root_helper()
+    broker = PrivilegeBroker(logger, mode)
     broker.run_pkexec([str(ROOT_HELPER), action])
 
 
@@ -415,6 +430,11 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             raise PreflightError(f"Unsupported phase-02 mode: {mode.value}")
 
         _require_interactive()
+        if coordinator is None and component.status() is not None:
+            raise TransactionError(
+                "A phase-02 user-manager transaction exists without its coordinator journal. "
+                "Refusing to guess ownership; inspect the manifests before continuing."
+            )
         if coordinator is not None:
             if coordinator["state"] == "committed":
                 if any(action != "KEEP" for _path, action in (*user_plan, *system_plan)):
@@ -429,6 +449,8 @@ def run(mode: Mode, logger: logging.Logger) -> None:
 
         user_reload_required = any(action == "CREATE" for _path, action in user_plan)
         system_required = any(action == "CREATE" for _path, action in system_plan)
+        if system_required:
+            ensure_root_helper_installed(Mode.INSTALL, logger)
         coordinator = {
             "schema": 1,
             "component": COMPONENT,
@@ -437,7 +459,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             "files": {},
             "user_started": True,
             "user_reload_required": user_reload_required,
-            "system_started": system_required,
+            "system_started": False,
         }
         _write_coordinator(coordinator)
 
@@ -447,6 +469,8 @@ def run(mode: Mode, logger: logging.Logger) -> None:
                 activate=user.daemon_reload if user_reload_required else None,
             )
             if system_required:
+                coordinator["system_started"] = True
+                _write_coordinator(coordinator)
                 run_privileged_helper("apply", mode, logger)
             verify_effective(user, system, logger)
             coordinator["state"] = "committed"
