@@ -480,7 +480,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 5. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 6. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta; os registros antigos as destinavam a scopes especiais e integração/validação final dos launchers.
 7. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-8. Incluir etapas no registry do runner somente após migração completa, revisão de segurança e testes; toda execução de instalação deve continuar condicionada à chamada manual de setup.py --install. Não haverá registro automático nem despacho de --auto-install pelo runner.
+8. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual. Não haverá despacho de --auto-install pelo runner.
 9. Não introduzir rollback global sem journal coordenado de todas as etapas.
 10. Atualizar docs/SPEC.md quando uma decisão normativa mudar e atualizar este único arquivo 001_* quando o estado ou a evidência mudar de forma material. Manter um único documento de status em docs/stats/; o histórico das versões anteriores é preservado pelos commits do Git, não por novos registros incrementais.
 
