@@ -20,7 +20,7 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
 16. Não havendo necessidade de executar comandos, o script 'NEXT.sh' deve, OBRIGATORIAMENTE, SER APAGADO antes do comite!
 17. Faça um comite sempre que algo mudar no repositório.
 
-$> tree -d
+$> tree
 ├── README.md
 ├── NEXT.sh
 ├── PROJETO
