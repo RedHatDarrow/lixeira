@@ -69,7 +69,7 @@ class RunnerCliTests(unittest.TestCase):
     def test_registry_contains_only_approved_installation_phases(self) -> None:
         expected = [
             "01_session_slice.sh",
-            "02_session_memory_low.sh",
+            "02_session_memory_low.py",
             "04_zram_memory_tuning.sh",
             "05_memory_sysctl.sh",
             "06_oomd_tuning.py",
@@ -84,7 +84,10 @@ class RunnerCliTests(unittest.TestCase):
     def test_registry_uses_fixed_install_arguments_for_each_phase(self) -> None:
         steps = {step.filename: step for step in RUNNER.STEP_REGISTRY}
         self.assertEqual(steps["01_session_slice.sh"].install_args, ())
-        self.assertEqual(steps["02_session_memory_low.sh"].install_args, ("--install",))
+        self.assertEqual(steps["02_session_memory_low.py"].install_args, ("--install",))
+        self.assertEqual(steps["02_session_memory_low.py"].dry_run_args, ("--dry-run",))
+        self.assertEqual(steps["02_session_memory_low.py"].status_args, ("--status",))
+        self.assertEqual(steps["02_session_memory_low.py"].support_files, ("02_session_memory_low_helper.py",))
         self.assertEqual(steps["04_zram_memory_tuning.sh"].install_args, ())
         self.assertEqual(steps["05_memory_sysctl.sh"].install_args, ("install",))
         self.assertEqual(steps["06_oomd_tuning.py"].install_args, ("--install",))
@@ -94,6 +97,35 @@ class RunnerCliTests(unittest.TestCase):
     def test_fingerprint_includes_project_data_outside_src(self) -> None:
         fingerprint = RUNNER.step_fingerprint(RUNNER.STEP_REGISTRY[-1])
         self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
+
+    def test_phase02_helper_is_included_in_its_fingerprint(self) -> None:
+        step = next(step for step in RUNNER.STEP_REGISTRY if step.filename == "02_session_memory_low.py")
+        read_bytes = Path.read_bytes
+        paths: list[Path] = []
+
+        def capture(path: Path) -> bytes:
+            paths.append(path)
+            return read_bytes(path)
+
+        from unittest.mock import patch
+
+        with patch.object(Path, "read_bytes", autospec=True, side_effect=capture):
+            fingerprint = RUNNER.step_fingerprint(step)
+        self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
+        self.assertIn(SRC / "02_session_memory_low_helper.py", paths)
+
+    def test_legacy_phase02_shell_installer_is_non_executing_stub(self) -> None:
+        result = subprocess.run(
+            ["bash", str(SRC / "02_session_memory_low.sh"), "--install"],
+            cwd=SRC,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("legacy installer is retired", result.stdout)
 
     def test_confirmation_requires_an_explicit_yes(self) -> None:
         step = RUNNER.STEP_REGISTRY[0]
