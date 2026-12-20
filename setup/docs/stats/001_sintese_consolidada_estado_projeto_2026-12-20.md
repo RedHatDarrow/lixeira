@@ -352,7 +352,7 @@ src/setup.py é o runner Python e o único orquestrador aprovado. Usa registro e
 
 O runner não aceita --auto-install e recusa --install quando stdin não é um TTY. Sem argumentos, executa dry-run; --status também é somente leitura. No estado atual, somente 06_oomd_tuning.py está registrada. --install encaminha --install para essa etapa e continua sujeito às suas validações/transações. Não há rollback global superficial; o rollback é por componente até existir um journal coordenado.
 
-src/setup.sh, o runner Bash antigo, foi convertido em stub inofensivo: não descobre, executa ou marca scripts como concluídos. Apenas informa o comando manual de setup.py. Uma chamada de autostart antiga apontando para setup.sh não configura o sistema.
+src/setup.sh, o runner Bash antigo versionado, foi convertido em stub inofensivo: não descobre, executa ou marca scripts como concluídos. Apenas informa o comando manual de setup.py. Esse stub só protege quando a chamada resolve para esse arquivo. A chamada histórica bash ~/.config/hypr/setup/setup.sh pode apontar para uma cópia antiga em outro caminho, que ainda não foi inspecionada nem desativada. Foi adicionado tools/info/002_hyprland_setup_autostart.py para coletar essas referências em diretórios conhecidos do usuário; o resultado ainda aguarda execução e revisão.
 
 08_app_policy.py permanece ferramenta manual especializada, com comandos de catálogo e sync. Não quebrar essa CLI ao adaptar futuramente o contrato universal.
 
@@ -393,7 +393,7 @@ Os coletores 001–003 são diagnósticos; alguns modos status/dry-run atualizam
 
 ## 12. Estado exato da fase 02 — próxima implementação
 
-**Próximo passo inequívoco: portar 02_session_memory_low.sh para Python com uma transação coordenada entre o system manager e o user manager.**
+**Próxima implementação após concluir o saneamento do runner/autostart:** portar 02_session_memory_low.sh para Python com uma transação coordenada entre o system manager e o user manager. Antes disso, executar e revisar a validação manual pendente descrita em NEXT.sh, incluindo o relatório sanitizado das referências de inicialização.
 
 A política já está instalada. A tarefa é substituir com segurança o mecanismo instalador legado, não reaplicar os arquivos.
 
@@ -504,6 +504,8 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 14. Preferir Python e biblioteca padrão para nova lógica de instalação e estado.
 15. Manter logs, manifestos e locks sob ~/.local/state/hypr-setup, com ownership do usuário.
 16. Atualizar SPEC.md quando a especificação mudar e atualizar este único documento de status quando houver mudança material no estado/evidência. Não criar uma sequência de registros incrementais por padrão.
+17. O runner central não tem flag de execução automática; instalações devem partir de uma chamada explícita de src/setup.py --install em terminal interativo.
+18. Antes de declarar removida toda inicialização automática, revisar o relatório de tools/info/002_hyprland_setup_autostart.py; o stub versionado src/setup.sh não substitui cópias antigas na instalação local.
 
 ---
 
@@ -515,5 +517,5 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 
 **Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
 
-**Próximo passo:** implementar o helper privilegiado fixo e a transação coordenada de cinco arquivos da fase02; migrar a fase02 para Python; testar em ambiente temporário; no CachyOS usar apenas status e dry-run até haver justificativa independente para uma instalação.
+**Próximo passo:** executar `bash NEXT.sh`, revisar os resultados dos testes e o relatório sanitizado de autostart, identificar e desativar somente as chamadas de inicialização antigas comprovadas e confirmar o comando manual. Depois, retomar o helper privilegiado e a transação coordenada de cinco arquivos da fase02, sem reinstalar os valores atuais.
 
