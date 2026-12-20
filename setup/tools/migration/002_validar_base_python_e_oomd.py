@@ -143,7 +143,7 @@ def collect_external_oomd_users(lines: list[str]) -> None:
         except Exception as exc:
             lines.append(f"passwd: erro de consulta: {exc}")
 
-        unit_code, unit_output = capture(
+        _unit_code, unit_output = capture(
             lines,
             f"Unidades system carregadas relacionadas ao UID {uid}",
             ["systemctl", "--no-pager", "list-units", "--all", "--type=slice", "--no-legend", "--plain"],
@@ -177,12 +177,13 @@ def collect_external_oomd_users(lines: list[str]) -> None:
             lines.append(f"cgroup directory: não foi possível verificar: {exc}")
 
         monitored_paths = sorted({
-            value for value in re.findall(r"^\\s*Path:\\s*(/user\\.slice/user-\\d+\\.slice[^\\s]*)", dump, re.MULTILINE)
+            value for value in re.findall(r"^\s*Path:\s*(/user\.slice/user-\d+\.slice[^\s]*)", dump, re.MULTILINE)
             if value.startswith(f"/user.slice/user-{uid}.slice")
         })
         lines.append(f"Cgroups desse UID citados pelo oomctl: {len(monitored_paths)}")
         for cgroup_path in monitored_paths:
-            candidate = CGROUP_ROOT / cgroup_path.lstrip("/")
+            decoded_path = re.sub(r"\\x([0-9A-Fa-f]{2})", lambda match: chr(int(match.group(1), 16)), cgroup_path)
+            candidate = CGROUP_ROOT / decoded_path.lstrip("/")
             try:
                 resolved_candidate = candidate.resolve(strict=True)
                 resolved_candidate.relative_to(CGROUP_ROOT.resolve())
