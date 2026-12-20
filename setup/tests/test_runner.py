@@ -81,6 +81,16 @@ class RunnerCliTests(unittest.TestCase):
         self.assertFalse(any("dangerous" in step.filename for step in RUNNER.STEP_REGISTRY))
         self.assertNotIn("06_oomd_tuning.sh", [step.filename for step in RUNNER.STEP_REGISTRY])
 
+    def test_registry_uses_fixed_install_arguments_for_each_phase(self) -> None:
+        steps = {step.filename: step for step in RUNNER.STEP_REGISTRY}
+        self.assertEqual(steps["01_session_slice.sh"].install_args, ())
+        self.assertEqual(steps["02_session_memory_low.sh"].install_args, ("--install",))
+        self.assertEqual(steps["04_zram_memory_tuning.sh"].install_args, ())
+        self.assertEqual(steps["05_memory_sysctl.sh"].install_args, ("install",))
+        self.assertEqual(steps["06_oomd_tuning.py"].install_args, ("--install",))
+        self.assertEqual(steps["07_app_memory_slices.sh"].install_args, ("--install",))
+        self.assertEqual(steps["08_app_policy.py"].install_args, ("sync", "--install"))
+
     def test_fingerprint_includes_project_data_outside_src(self) -> None:
         fingerprint = RUNNER.step_fingerprint(RUNNER.STEP_REGISTRY[-1])
         self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
