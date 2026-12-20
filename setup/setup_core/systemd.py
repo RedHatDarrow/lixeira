@@ -62,8 +62,6 @@ class SystemdClient:
         result = self._systemctl("is-active", "--quiet", unit, check=False)
         return result.returncode == 0
 
-    def show_environment(self) -> None:
-        self._systemctl("show-environment")
 
 
 class OomdClient:

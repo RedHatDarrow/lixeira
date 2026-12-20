@@ -78,7 +78,9 @@ def check_static_prerequisites(user: SystemdClient, system: SystemdClient, oomd:
         raise PreflightError("Unified cgroup v2 is not mounted at /sys/fs/cgroup.")
     if user.version() < 257:
         raise PreflightError("systemd >= 257 is required for ManagedOOMMemoryPressureDurationSec.")
-    user.show_environment()
+    user_root = user.show("-.slice", "ControlGroup").get("ControlGroup", "")
+    if not user_root.startswith("/"):
+        raise PreflightError("Could not connect to the systemd user manager or resolve its root ControlGroup.")
     if not system.is_active("systemd-oomd"):
         raise PreflightError("systemd-oomd is not active in the system manager.")
     oomd.dump()
