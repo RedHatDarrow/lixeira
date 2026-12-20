@@ -143,17 +143,27 @@ def collect_external_oomd_users(lines: list[str]) -> None:
         except Exception as exc:
             lines.append(f"passwd: erro de consulta: {exc}")
 
-        if code == 0:
-            system_units, unit_output = capture(
+        unit_code, unit_output = capture(
+            lines,
+            f"Unidades system carregadas relacionadas ao UID {uid}",
+            ["systemctl", "--no-pager", "list-units", "--all", "--type=slice", "--no-legend", "--plain"],
+        )
+        matching_units = [
+            item.split()[0]
+            for item in unit_output.splitlines()
+            if item.split() and re.search(rf"^user-{uid}\.slice$", item.split()[0])
+        ]
+        lines.extend(["Unidades correspondentes:", *(matching_units or ["nenhuma user-UID.slice carregada"])])
+        for unit in matching_units:
+            capture(
                 lines,
-                f"Unidades system carregadas relacionadas ao UID {uid}",
-                ["systemctl", "--no-pager", "list-units", "--all", "--plain", "--no-legend"],
+                f"Propriedades de {unit}",
+                [
+                    "systemctl", "--no-pager", "show",
+                    "-p", "ActiveState", "-p", "SubState", "-p", "ControlGroup",
+                    "-p", "ManagedOOMSwap", "-p", "ManagedOOMMemoryPressure", "--", unit,
+                ],
             )
-            matching = [
-                item for item in unit_output.splitlines()
-                if re.search(rf"\buser-{uid}\.slice\b|\buser@{uid}\.service\b", item)
-            ]
-            lines.extend(["Correspondências:", *(matching or ["nenhuma unidade carregada correspondente"])])
 
         user_dir = CGROUP_ROOT / "user.slice" / f"user-{uid}.slice"
         try:
@@ -161,24 +171,35 @@ def collect_external_oomd_users(lines: list[str]) -> None:
             resolved = user_dir.resolve(strict=True)
             resolved.relative_to(resolved_root)
             lines.append(f"cgroup directory: presente ({resolved})")
-            for candidate in sorted(resolved.rglob("*")):
-                if not candidate.is_dir():
-                    continue
-                try:
-                    candidate.resolve(strict=True).relative_to(resolved_root)
-                except (OSError, ValueError):
-                    continue
-                for filename in ("memory.current", "memory.low", "memory.swap.current", "cgroup.events"):
-                    file_path = candidate / filename
-                    try:
-                        value = file_path.read_text(encoding="utf-8").strip()
-                    except OSError:
-                        continue
-                    lines.append(f"{file_path.relative_to(resolved_root)} / {filename}: {value}")
         except FileNotFoundError:
             lines.append(f"cgroup directory: ausente ({user_dir})")
         except (OSError, ValueError) as exc:
             lines.append(f"cgroup directory: não foi possível verificar: {exc}")
+
+        monitored_paths = sorted({
+            value for value in re.findall(r"^\\s*Path:\\s*(/user\\.slice/user-\\d+\\.slice[^\\s]*)", dump, re.MULTILINE)
+            if value.startswith(f"/user.slice/user-{uid}.slice")
+        })
+        lines.append(f"Cgroups desse UID citados pelo oomctl: {len(monitored_paths)}")
+        for cgroup_path in monitored_paths:
+            candidate = CGROUP_ROOT / cgroup_path.lstrip("/")
+            try:
+                resolved_candidate = candidate.resolve(strict=True)
+                resolved_candidate.relative_to(CGROUP_ROOT.resolve())
+            except FileNotFoundError:
+                lines.append(f"AUSENTE: {cgroup_path}")
+                continue
+            except (OSError, ValueError) as exc:
+                lines.append(f"CAMINHO NÃO VALIDADO: {cgroup_path}: {exc}")
+                continue
+            lines.append(f"PRESENTE: {cgroup_path}")
+            for filename in ("memory.current", "memory.low", "memory.swap.current", "cgroup.events"):
+                file_path = resolved_candidate / filename
+                try:
+                    value = file_path.read_text(encoding="utf-8").strip()
+                except OSError:
+                    continue
+                lines.append(f"  {filename}: {value}")
 
         capture(
             lines,
