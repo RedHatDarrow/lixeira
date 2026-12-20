@@ -414,6 +414,14 @@ def run(mode: Mode, logger: logging.Logger) -> None:
                     "that may have been created by the legacy installer."
                 )
                 return
+            user_manifest = component.status()
+            if coordinator["state"] == "committed" and (
+                user_manifest is None or user_manifest["state"] != "committed"
+            ):
+                raise TransactionError(
+                    "A committed phase-02 coordinator has no matching committed user manifest; "
+                    "refusing an incomplete rollback."
+                )
             _require_interactive()
             _rollback_coordinator(coordinator, component, user, mode, logger)
             return
@@ -460,6 +468,10 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             )
         if coordinator is not None:
             if coordinator["state"] == "committed":
+                if user_manifest is None or user_manifest["state"] != "committed":
+                    raise TransactionError(
+                        "A committed phase-02 coordinator has no matching committed user manifest."
+                    )
                 if any(action != "KEEP" for _path, action in (*user_plan, *system_plan)):
                     raise TransactionError(
                         "A committed phase-02 transaction no longer matches the filesystem; "
