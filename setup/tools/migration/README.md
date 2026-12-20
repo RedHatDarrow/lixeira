@@ -28,3 +28,8 @@ Esta pasta contém scripts de coleta usados durante a migração e validação d
 ### 002 — testes Python / caminhos OOMD externos
 
 `002_validar_base_python_e_oomd.py` compila os arquivos Python em memória, executa `unittest`, valida os CLIs de ajuda, repete `--status` e `--dry-run` da fase 06 e identifica a origem/estado dos UIDs externos listados pelo `oomctl dump`. A inspeção de cgroups limita-se aos caminhos citados pelo próprio OOMD.
+
+
+### 003 — runner Python no host real
+
+`003_validar_runner_setup.py` executa `setup.py --status` e `setup.py --dry-run` como usuário normal. Não chama `--install` nem `--auto-install`; pode atualizar somente logs, lock e metadados privados do runner.
