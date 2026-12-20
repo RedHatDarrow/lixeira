@@ -1,12 +1,12 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.0  
+**Versão:** 1.1  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
 
-> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. Ele consolida as decisões vigentes; não substitui os relatórios históricos, que permanecem preservados em docs/stats/.
+> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. Ele consolida as decisões vigentes; o único documento de status em `docs/stats/` registra o estado e a evolução consolidada. A evolução anterior dos arquivos é recuperável pelo histórico de commits do Git.
 
 ---
 
@@ -104,29 +104,7 @@ setup/
 │   ├── README-python-setup.md
 │   ├── SPEC.md
 │   └── stats/
-│       ├── 001_Especificacao_port_Omarchy_4.6_CachyOS_Hyprland.md
-│       ├── 002_proximos_passos_projeto_omarchy_cachyos.md
-│       ├── 003_ultimos_prompts.txt
-│       ├── 004_proximos_passos.txt
-│       ├── 005_systemd_drop_in.txt
-│       ├── 006_oomd_tunning.txt
-│       ├── 007_catalogo_central_dropins.txt
-│       ├── 009_revisao_06_oomd.txt
-│       ├── 010_oomd_scope_dropins.md
-│       ├── 011_oomd_status.txt
-│       ├── 012_estado_atual_projeto_2026-12-09.md
-│       ├── 013_fase_07_app_interactive_slice.md
-│       ├── 013_teste_memorylow_4g.md
-│       ├── 014_nomenclatura_e_prioridade_slices_app.md
-│       ├── 015_kando_e_classificacao_slices_apps.md
-│       ├── 016_estado_fase_08_integracao_rofi.md
-│       ├── 017_08_aplicado.md
-│       ├── 018_auditoria_funcional_pos_fase_08.md
-│       ├── 019_especificacao_python_contrato_instalador.md
-│       ├── 020_implementacao_base_python.md
-│       ├── 021_validacao_host_real_fase06.md
-│       ├── 022_validacao_base_python_e_runner.md
-│       └── 023_revisao_privilegios_transacoes_fase02.md
+│       └── 001_sintese_consolidada_estado_projeto_2026-12-20.md
 ├── log/
 │   └── migration/
 │       ├── 001_estado_cachyos_fase06.txt
@@ -165,6 +143,8 @@ setup/
 │   ├── test_process.py
 │   └── test_runner.py
 └── tools/
+    ├── info/
+    │   └── 001_estado_fase02.py
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
     ├── 16_confirm-rofi-unit.sh
@@ -176,7 +156,7 @@ setup/
         └── README.md
 ~~~
 
-O diretório docs/ contém especificações, decisões e histórico. O diretório log/ contém exclusivamente relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+O diretório docs/ contém especificações e o único status consolidado em docs/stats/; versões anteriores desses documentos permanecem recuperáveis pelo histórico Git. O diretório log/ contém relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
 
 ### 3.4 Resolução de caminhos
 
@@ -184,7 +164,7 @@ O diretório docs/ contém especificações, decisões e histórico. O diretóri
 - A raiz setup/ contém src/, data/, docs/, log/, tests/ e tools/ como diretórios irmãos.
 - A biblioteca do runner está em src/setup_core/.
 - O catálogo está em data/app-policy.toml, fora de src/.
-- As ferramentas de migração escrevem em log/migration/ com destinos relativos ao próprio script.
+- As ferramentas de migração e os coletores em tools/info/ escrevem em log/migration/ com destinos relativos ao próprio script.
 - Não introduzir caminhos absolutos da máquina de desenvolvimento em código versionado.
 - Não supor que o nome da raiz local e o nome da raiz no repo sempre serão intercambiáveis. Atualmente ambos são setup, mas o contrato deve continuar robusto a essa distinção.
 
@@ -192,23 +172,19 @@ O diretório docs/ contém especificações, decisões e histórico. O diretóri
 
 ### 4.1 Ordem de autoridade
 
-1. **Este arquivo SPEC.md** define a especificação normativa atual: objetivos, arquitetura aprovada, comportamento esperado, salvaguardas e estado de continuidade.
+1. **Este arquivo SPEC.md** define a especificação normativa atual: objetivos, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
 2. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
-3. Os registros **017 e 018** são a referência histórica para políticas funcionais aplicadas e auditadas.
-4. O registro **019** define e prevalece sobre linguagem, arquitetura do instalador, CLI, logging, transações e estratégia de migração. Não substitui decisões funcionais aprovadas em 017/018.
-5. Os registros **020 a 023** registram implementação da base Python, verificações e requisitos seguintes. O 023 é a referência específica mais recente para a migração transacional da fase 02.
-6. Os arquivos de código descrevem o comportamento que está efetivamente implementado. Se o código divergir da SPEC, não assumir que o código está correto: registrar a divergência, investigar e propor correção.
-7. docs/stats/ preserva decisões e evidências históricas. Registros antigos podem estar superados por registros posteriores.
-8. log/migration/ contém saídas de execução situadas no tempo. Não é especificação e não deve ser reescrito para aparentar um estado diferente.
+3. **docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md** é o único documento de status e continuidade. Ele resume o estado implementado, as decisões funcionais, a evidência conhecida, as limitações e o roadmap.
+4. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou do status consolidado, não assumir que o código está correto: registrar a divergência, investigar e propor correção.
+5. **log/migration/** contém relatórios de execuções específicas no host. São evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
+6. **README.md da raiz** contém o fluxo de leitura do repositório e a regra para coletores privados de informações do sistema.
 
-### 4.2 Interpretação dos registros históricos
+### 4.2 Histórico e status consolidado
 
-- Há dois documentos diferentes com prefixo 013: um sobre a preparação da fase 07 e outro sobre o teste de MemoryLow de 4 GiB. Ambos devem ser considerados.
-- O registro 012 descreve o estado funcional de dezembro antes da migração Python. Ele continua útil para as políticas, mas não define a arquitetura atual do instalador.
-- Os registros 016 e anteriores podem descrever fase 08 em preparação; 017 documenta a aplicação e 018 a auditoria posterior.
-- O catálogo atual e 015/016/017/018 definem Kando como interactive; comentários antigos que o classificam como graphical são obsoletos.
-- Os registros 001–018 são predominantemente históricos e funcionais. O 019 e os posteriores estabelecem a arquitetura de migração Python.
-- Os relatórios 001–003 foram coletados em 19/12/2026, antes da última reorganização de diretórios. Caminhos como setup/setup.py ou setup/06_oomd_tuning.py neles são evidência histórica da execução anterior, não caminhos atuais do checkout. Os coletores foram posteriormente adaptados para src/.
+- A pasta docs/stats/ contém intencionalmente apenas o arquivo 001 de síntese consolidada. Ele reúne o conteúdo relevante dos registros incrementais consultados durante a organização do projeto.
+- Os arquivos incrementais originais e a antiga subpasta old/ não fazem parte da árvore atual. Não instruir uma nova instância a procurá-los nem afirmar que continuam arquivados nessa pasta.
+- A evolução dos documentos e dos arquivos anteriores pode ser investigada pelo histórico de commits do Git, quando necessário. Essa investigação é complementar; a continuidade normal deve partir desta SPEC, do único status consolidado, do código e dos relatórios atuais.
+- Os relatórios 001–003 em log/migration/ foram coletados em 19/12/2026, antes da última reorganização de diretórios. Caminhos antigos impressos neles são evidência histórica da execução anterior, não caminhos atuais do checkout. Os coletores foram posteriormente adaptados para src/.
 
 ### 4.3 Regra de atualização desta especificação
 
@@ -220,7 +196,7 @@ A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - estrutura de diretórios e responsabilidades dos componentes;
 - critérios de segurança, teste ou ordem de migração.
 
-A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Se a implementação mudar sem alterar o contrato, atualizar os documentos de estado/evidência apropriados, sem modificar a SPEC desnecessariamente. Não apagar nem reescrever os registros históricos de docs/stats/ ou log/.
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Se a implementação mudar sem alterar o contrato, atualizar o único documento docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md quando houver mudança material de estado ou evidência, sem modificar a SPEC desnecessariamente. Manter apenas um documento de status consolidado em stats/; o histórico das versões anteriores fica registrado nos commits do Git. Não apagar nem reescrever relatórios de execução em log/.
 
 Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
 
@@ -771,7 +747,7 @@ Ferramentas em tools/ não são etapas do runner.
 | rofi_test.sh | Diagnóstico simples de processos e cgroups Rofi; ferramenta auxiliar. |
 | migration/001_coletar_estado_cachyos_fase06.py | Coleta host/systemd/cgroup/OOMD, drop-ins e manifesto da fase 06; executa status/dry-run do Python 06; escreve relatório em log/migration/. |
 | migration/002_validar_base_python_e_oomd.py | Compila fontes em memória, executa testes, ajuda CLI, status/dry-run da fase 06, examina UIDs externos citados pelo oomctl; escreve relatório em log/migration/. |
-| migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |
+| migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |\n| info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/migration/. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -781,7 +757,11 @@ Coletores:
 - Não instalar, modificar, reparar, apagar, reiniciar serviço nem executar daemon-reload.
 - Não registrar o ambiente completo, tokens, credenciais ou conteúdo de arquivos de autenticação.
 - Preservar relatórios antigos; se o nome já existir, acrescentar timestamp.
-- Relatórios devem ser revisados antes de publicar/compartilhar, pois podem conter nomes de unidades, caminhos locais, UIDs, processos e estados do sistema.
+- Relatórios de coletores legados devem ser tratados com cautela e revisados antes de compartilhar, pois podem conter detalhes de host.
+- Coletores em tools/info/ obedecem à regra 14 do README da raiz: somente leitura quanto ao sistema, escopo mínimo e allowlist explícita de dados não privados. Não podem registrar nome de usuário, UID/GID, hostname, caminhos reais do usuário, lista de processos, argumentos, variáveis de ambiente, identificadores de máquina, conteúdo arbitrário de arquivos ou credenciais.
+- O relatório de info/001_estado_fase02.py é intencionalmente sanitizado: registra apenas estados dos cinco arquivos gerenciados, categorias genéricas de ownership/permissões e valores numéricos MemoryLow esperados/efetivos. Não imprime conteúdo, nomes de usuário, IDs ou caminhos concretos.
+- Se não for possível determinar com segurança se um dado é privado, não o coletar; perguntar ao usuário antes de ampliar o escopo.
+- O relatório do coletor de informações deve ser gravado em log/migration/; se o nome já existir, acrescentar timestamp sem substituir a evidência anterior.
 
 ## 14. Testes e validação
 
@@ -838,7 +818,7 @@ Os relatórios 001 e 002 foram gerados em 19/12/2026 no CachyOS:
 - runner Python status/dry-run: exit 0; registry tinha somente a fase 06 como manual; nenhum install/auto-install foi chamado.
 - UID 60578 citado em caminhos antigos do oomctl não tinha entrada passwd, unidade/cgroup ou sessão correspondente; tratado como referência stale não pertencente ao usuário atual.
 
-Esses relatórios foram produzidos antes da última reestruturação para src/. Após a correção dos paths, os coletores foram atualizados, mas os relatórios presentes continuam sendo evidência da execução histórica anterior. Não afirmar que os caminhos neles impressos são os atuais nem que os coletores já foram reexecutados após a mudança para src/.
+Esses relatórios foram produzidos antes da última reestruturação para src/. Após a correção dos paths, os coletores foram atualizados, mas os relatórios presentes continuam sendo evidência da execução histórica anterior. Não afirmar que os caminhos neles impressos são os atuais nem que os coletores já foram reexecutados após a mudança para src/. O coletor info/001_estado_fase02.py foi criado para uma nova coleta sanitizada; até que seja executado no CachyOS, nenhum resultado atual da fase 02 deve ser presumido.
 
 Não alegar que os testes foram executados na sessão atual de desenvolvimento se apenas foram lidos em um relatório anterior. Reexecutar após mudanças relevantes.
 
@@ -895,12 +875,13 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.1 Imediato
 
-1. Implementar a migração Python da fase 02 conforme seção 12, sem reinstalar os arquivos que já estão corretos no CachyOS.
-2. Criar/coordenar o helper privilegiado estreito e a transação mista usuário/system conforme LOG/023.
-3. Adicionar a suíte de testes indicada na seção 12.5.
-4. Executar testes locais, compile e revisão de diffs.
-5. No CachyOS real, executar apenas status e dry-run depois da migração. Não instalar nem alterar os valores atuais durante essa etapa.
-6. Atualizar SPEC e criar novo registro stats somente se a especificação/estado aprovado mudar ou houver nova evidência relevante.
+1. Executar tools/info/001_estado_fase02.py no CachyOS e revisar o relatório sanitizado gerado em log/migration/ antes de implementar.
+2. Implementar a migração Python da fase 02 conforme seção 12, sem reinstalar os arquivos que já estão corretos no CachyOS.
+3. Criar/coordenar o helper privilegiado estreito e a transação mista usuário/system conforme seção 12.
+4. Adicionar a suíte de testes indicada na seção 12.5.
+5. Executar testes locais, compile e revisão de diffs.
+6. No CachyOS real, executar apenas status e dry-run depois da migração. Não instalar nem alterar os valores atuais durante essa etapa.
+7. Atualizar a SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
 
 ### 16.2 Saneamento dos runners
 
@@ -942,7 +923,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler os registros 017 e 018 para o estado funcional, 019 para o contrato do instalador, 020–023 para implementação/validação/pendências e os registros históricos adicionais quando a tarefa exigir.
+3. Ler integralmente o único documento de status em docs/stats/ (atualmente 001_sintese_consolidada_estado_projeto_2026-12-20.md) e os relatórios pertinentes em log/. Não procurar registros incrementais removidos da árvore atual.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -976,6 +957,6 @@ oomctl --no-pager dump
 
 | Versão | Data | Alteração |
 |---|---|---|
-| 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |
+| 1.0 | 20/12/2026 | Primeira especificação mestre: consolida objetivo funcional, valores e políticas aprovados, catálogo, arquitetura Python, inventário real do código, riscos dos runners legados, status das fases, requisitos da migração 02 e plano de continuidade. |\n| 1.1 | 20/12/2026 | Alinha a estrutura documental ao único status consolidado, remove referências a registros e pastas históricas ausentes, formaliza a regra de privacidade para tools/info/ e documenta o coletor sanitizado da fase 02. |
 
 **Fim da especificação mestre do projeto setup.**

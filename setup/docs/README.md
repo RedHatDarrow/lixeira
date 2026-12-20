@@ -4,7 +4,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
 
 - [SPEC.md](SPEC.md): especificação mestre normativa e documento de continuidade do projeto. Deve ser lido integralmente antes de qualquer nova implementação.
 - [README-python-setup.md](README-python-setup.md): estrutura atual do código Python, comandos do runner e validação.
-- [stats/](stats/): registros cronológicos de decisões, implementação, auditoria e estado do projeto.
+- [stats/001_sintese_consolidada_estado_projeto_2026-12-20.md](stats/001_sintese_consolidada_estado_projeto_2026-12-20.md): único documento de status e continuidade, consolidando decisões, implementação, auditoria, evidências e próximos passos. As versões anteriores são recuperáveis pelo histórico de commits do Git; não há subpasta `old/`.
 
 Os relatórios operacionais produzidos pelos coletores em [../tools/migration/](../tools/migration/) devem ser gravados em [../log/migration/](../log/migration/), não nesta pasta. Esses relatórios são evidências geradas pelos scripts; não devem ser consumidos pelo runner nem editados para simular uma execução diferente.
 

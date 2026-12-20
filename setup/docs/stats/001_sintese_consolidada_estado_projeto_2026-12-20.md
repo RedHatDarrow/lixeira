@@ -6,13 +6,13 @@
 **Projeto:** setup/  
 **Branch de referência:** main
 
-Este documento substitui, para fins de continuidade, os 23 registros incrementais que ficavam diretamente em docs/stats/. Os arquivos originais foram preservados sem alteração em docs/stats/old/. A pasta docs/stats/ deve conter somente este documento. Os registros arquivados continuam disponíveis para auditoria, mas esta síntese passa a ser o ponto principal de retomada.
+Este documento consolida, para fins de continuidade, o conteúdo relevante dos 23 registros incrementais consultados durante a organização do projeto. A pasta docs/stats/ contém intencionalmente somente este arquivo. Os registros individuais originais e a antiga subpasta old/ não fazem parte da árvore atual; quando for necessária auditoria literal da evolução, consulte o histórico de commits do Git. Esta síntese é a referência única de retomada do estado do projeto.
 
 ---
 
 ## 1. Como interpretar o histórico
 
-Os registros anteriores são incrementais: incluem propostas iniciais, prompts, diagnósticos, saídas de comandos, revisões de scripts, dry-runs, instalações e auditorias. Não representam 23 especificações simultaneamente válidas.
+O histórico consultado era incremental e incluía propostas, prompts, diagnósticos, saídas de comandos, revisões, dry-runs, instalações e auditorias. Esta síntese elimina a necessidade de manter esses fragmentos como documentos independentes na árvore atual.
 
 Esta síntese aplica as seguintes regras:
 
@@ -20,11 +20,11 @@ Esta síntese aplica as seguintes regras:
 2. Um dry-run ou teste simulado não prova instalação no host.
 3. Uma etapa só é considerada aplicada quando há evidência de execução real e, preferencialmente, auditoria posterior.
 4. Decisões posteriores substituem decisões anteriores sobre o mesmo assunto.
-5. Os registros 017 e 018 são as principais referências para o estado funcional instalado e auditado.
-6. O registro 019 define a arquitetura Python e o contrato do instalador. Os registros 020–023 documentam sua implementação e validação.
+5. O estado funcional instalado e auditado está consolidado nas seções 4 a 9; decisões preliminares superadas não devem ser tratadas como política vigente.
+6. A arquitetura Python, o contrato do instalador, as validações e os requisitos transacionais estão consolidados nas seções 10 a 13.
 7. O código atual do checkout deve ser inspecionado antes de qualquer modificação: esta síntese representa o estado conhecido em 20/12/2026, não uma promessa de que nenhum commit posterior alterou o projeto.
 
-Há dois arquivos históricos numerados 013, ambos preservados. Não existe registro 008 nem 024 entre os originais. Todos os 23 originais foram movidos para old/ sem reescrita.
+A numeração dos arquivos de origem, inclusive prefixos duplicados, pertence ao histórico de organização e não representa a estrutura atual. Os arquivos originais foram removidos da árvore de trabalho; não existe subpasta old/ necessária para a continuidade.
 
 ---
 
@@ -480,7 +480,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 7. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
 8. Só incluir etapas no registro automático do runner após migração completa, testes, auto-install sem Polkit e rollback verificado.
 9. Não introduzir rollback global sem journal coordenado de todas as etapas.
-10. Atualizar docs/SPEC.md se uma decisão normativa mudar e criar registro incremental novo sem apagar os arquivos arquivados.
+10. Atualizar docs/SPEC.md quando uma decisão normativa mudar e atualizar este único arquivo 001_* quando o estado ou a evidência mudar de forma material. Manter um único documento de status em docs/stats/; o histórico das versões anteriores é preservado pelos commits do Git, não por novos registros incrementais.
 
 ---
 
@@ -501,7 +501,7 @@ Depois dos testes, executar no CachyOS somente --status e --dry-run e comparar c
 13. Não modificar desnecessariamente a árvore Lua concluída.
 14. Preferir Python e biblioteca padrão para nova lógica de instalação e estado.
 15. Manter logs, manifestos e locks sob ~/.local/state/hypr-setup, com ownership do usuário.
-16. Atualizar SPEC.md e registrar decisões novas quando a especificação mudar.
+16. Atualizar SPEC.md quando a especificação mudar e atualizar este único documento de status quando houver mudança material no estado/evidência. Não criar uma sequência de registros incrementais por padrão.
 
 ---
 
