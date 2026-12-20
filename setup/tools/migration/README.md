@@ -47,4 +47,4 @@ Os caminhos acima são relativos a esta pasta. A raiz do projeto setup é
 
 ### 003 — runner Python no host real
 
-`003_validar_runner_setup.py` executa `../../src/setup.py --status` e `--dry-run` como usuário normal. Não chama `--install` nem `--auto-install`; pode atualizar somente logs, lock e metadados privados do runner.
+`003_validar_runner_setup.py` executa `../../src/setup.py --status` e `--dry-run` como usuário normal. Não chama a instalação interativa (sem argumentos ou com `--install`) nem `--auto-install`; pode atualizar somente logs, lock e metadados privados do runner. O modo status/dry-run percorre apenas fases que oferecem esse modo com segurança.
