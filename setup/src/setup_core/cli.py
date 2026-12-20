@@ -15,14 +15,20 @@ class Mode(StrEnum):
     ROLLBACK = "rollback"
 
 
-def add_mode_arguments(parser: argparse.ArgumentParser, *, allow_rollback: bool = True) -> None:
+def add_mode_arguments(
+    parser: argparse.ArgumentParser,
+    *,
+    allow_rollback: bool = True,
+    allow_auto_install: bool = True,
+) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dry-run", dest="mode", action="store_const", const=Mode.DRY_RUN.value)
     group.add_argument("--status", dest="mode", action="store_const", const=Mode.STATUS.value)
     group.add_argument("--install", dest="mode", action="store_const", const=Mode.INSTALL.value)
-    group.add_argument(
-        "--auto-install", dest="mode", action="store_const", const=Mode.AUTO_INSTALL.value
-    )
+    if allow_auto_install:
+        group.add_argument(
+            "--auto-install", dest="mode", action="store_const", const=Mode.AUTO_INSTALL.value
+        )
     if allow_rollback:
         group.add_argument("--rollback", dest="mode", action="store_const", const=Mode.ROLLBACK.value)
     parser.set_defaults(mode=Mode.DRY_RUN.value)
