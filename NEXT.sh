@@ -3,7 +3,7 @@
 # Run from the repository root with: bash NEXT.sh
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 if [[ -d "$ROOT_DIR/PROJETO" ]]; then
     PROJECT_DIR="$ROOT_DIR/PROJETO"
@@ -22,7 +22,7 @@ LOG_DIR="$PROJECT_DIR/log/migration"
 mkdir -p -- "$LOG_DIR"
 
 STAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
-REPORT="$LOG_DIR/007_validacao_fase02_python_\${STAMP}.txt"
+REPORT="$LOG_DIR/007_validacao_fase02_python_${STAMP}.txt"
 if [[ -e "$REPORT" || -L "$REPORT" ]]; then
     printf 'ERRO: relatório já existe; não será sobrescrito: %s\n' "$REPORT" >&2
     exit 1
@@ -58,30 +58,30 @@ for line in sys.stdin:
 } | tee "$REPORT"
 
 cd -- "$PROJECT_DIR"
-export PYTHONPATH="$PROJECT_DIR/src\${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$PROJECT_DIR/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 
 set +e
 python3 -m unittest discover -s tests -v 2>&1 | sanitize_output | tee -a "$REPORT"
-TEST_STATUS=\${PIPESTATUS[0]}
+TEST_STATUS=${PIPESTATUS[0]}
 set -e
 printf '\nUnittest exit status: %s\n' "$TEST_STATUS" | tee -a "$REPORT"
 
 set +e
 python3 -m compileall -q src 2>&1 | sanitize_output | tee -a "$REPORT"
-COMPILE_STATUS=\${PIPESTATUS[0]}
+COMPILE_STATUS=${PIPESTATUS[0]}
 set -e
 printf 'Compileall exit status: %s\n' "$COMPILE_STATUS" | tee -a "$REPORT"
 
 set +e
 python3 src/02_session_memory_low.py --status 2>&1 | sanitize_output | tee -a "$REPORT"
-STATUS_STATUS=\${PIPESTATUS[0]}
+STATUS_STATUS=${PIPESTATUS[0]}
 set -e
 printf 'Phase-02 status exit status: %s\n' "$STATUS_STATUS" | tee -a "$REPORT"
 
 set +e
 python3 src/02_session_memory_low.py --dry-run 2>&1 | sanitize_output | tee -a "$REPORT"
-DRY_RUN_STATUS=\${PIPESTATUS[0]}
+DRY_RUN_STATUS=${PIPESTATUS[0]}
 set -e
 printf 'Phase-02 dry-run exit status: %s\n' "$DRY_RUN_STATUS" | tee -a "$REPORT"
 
