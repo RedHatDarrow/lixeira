@@ -292,14 +292,18 @@ class SystemDropinTransaction:
             raise HelperError("Privileged transaction manifest has unexpected ownership, mode or link count.")
         try:
             data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise HelperError("Privileged transaction manifest is unreadable or invalid.") from exc
+        state = data.get("state") if isinstance(data, dict) else None
         if (
             not isinstance(data, dict)
+            or type(data.get("schema")) is not int
             or data.get("schema") != 1
             or data.get("component") != COMPONENT
+            or type(data.get("uid")) is not int
             or data.get("uid") != self.uid
-            or data.get("state") not in {"prepared", "committed", "rollback_failed"}
+            or not isinstance(state, str)
+            or state not in {"prepared", "committed", "rollback_failed"}
             or not isinstance(data.get("files"), list)
             or not isinstance(data.get("directories"), list)
         ):
@@ -316,7 +320,7 @@ class SystemDropinTransaction:
             if entry.get("sha256") != hashlib.sha256(allowed_content[relative]).hexdigest():
                 raise HelperError("Privileged transaction manifest target hash is invalid.")
             stage = entry.get("stage")
-            if stage not in {"planned", "staged", "created"}:
+            if not isinstance(stage, str) or stage not in {"planned", "staged", "created"}:
                 raise HelperError("Privileged transaction manifest has an invalid file stage.")
             dev, ino = entry.get("dev"), entry.get("ino")
             if any(value is not None and (type(value) is not int or value < 0) for value in (dev, ino)):
@@ -333,6 +337,9 @@ class SystemDropinTransaction:
                 raise HelperError("Staged file entry has incomplete recovery metadata.")
             if stage == "created" and (dev is None or ino is None or temp_name is not None):
                 raise HelperError("Created file entry has inconsistent recovery metadata.")
+        if state == "committed" and any(entry.get("stage") != "created" for entry in data["files"]):
+            raise HelperError("Committed system transaction contains an incomplete file entry.")
+
         allowed_directories = {
             parent.relative_to(self.system_root).as_posix()
             for relative, _content in self.targets
