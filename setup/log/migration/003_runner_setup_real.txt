@@ -1,0 +1,294 @@
+# 003 — Validação do runner Python no CachyOS
+Data local: 2026-12-19T21:28:03.100125-03:00
+Projeto: /home/pessoal/github/lixeira/setup
+Script: /home/pessoal/github/lixeira/setup/tools/migration/003_validar_runner_setup.py
+UID real/efetivo: 1000/1000
+Python: /usr/bin/python3
+Versão: 3.14.10 (main, Dec  8 2026, 12:11:07) [GCC 16.2.1 20261122]
+Kernel: 7.3.9-1-cachyos
+
+ESCOPO: executar setup.py --status e setup.py --dry-run.
+Não são executados modos --install ou --auto-install.
+A fase 06 permanece registrada como manual.
+O runner pode atualizar logs, lock e metadados privados em ~/.local/state/hypr-setup/.
+Nenhuma configuração de sistema ou drop-in deve ser alterado.
+
+==============================================================================
+Runner — status
+==============================================================================
+
+### setup.py --status
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/setup.py --status
+Exit status: 0
+Starting setup runner (mode=status)
+Registered steps: 1
+[MANUAL] 06_oomd_tuning.py — Política de encerramento por pressão de memória; instalação explicitamente manual.
+Running 06_oomd_tuning.py: --status
+[06_oomd_tuning.py] Starting 06_oomd_tuning (mode=status)
+[06_oomd_tuning.py] Managed drop-in state:
+[06_oomd_tuning.py] EXACT    /home/rhd/.config/systemd/user/slice.d/20-desktop-oomd-baseline.conf
+[06_oomd_tuning.py] EXACT    /home/rhd/.config/systemd/user/app.slice.d/30-desktop-oomd-monitor.conf
+[06_oomd_tuning.py] EXACT    /home/rhd/.config/systemd/user/app-.scope.d/10-desktop-oomd-defaults.conf
+[06_oomd_tuning.py] Transaction manifest: absent
+[06_oomd_tuning.py] [systemctl] systemd 262 (262.2-1-arch)
+[06_oomd_tuning.py] [systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[06_oomd_tuning.py] [oomctl] Dry Run: no
+[06_oomd_tuning.py] [oomctl] Swap Used Limit: 90.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] System Context:
+[06_oomd_tuning.py] [oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[06_oomd_tuning.py] [oomctl] 	Swap: Used: 820K, Total: 7.9G
+[06_oomd_tuning.py] [oomctl] Swap Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] Memory Pressure Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 80.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 246.9M
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 0B
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 10s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 9.6G
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 2G
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 0
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 0
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=kill
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressureLimit=2576980377
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressureDurationUSec=10s
+[06_oomd_tuning.py] [systemctl] -.slice                                                              loaded active   active Root Slice
+[06_oomd_tuning.py] [systemctl] app-dbus\x2d:1.2\x2dorg.freedesktop.impl.portal.desktop.strata.slice loaded active   active Slice /app/dbus-:1.2-org.freedesktop.impl.portal.desktop.strata
+[06_oomd_tuning.py] [systemctl] app-dbus\x2d:1.33\x2dorg.a11y.atspi.Registry.slice                   loaded active   active Slice /app/dbus-:1.33-org.a11y.atspi.Registry
+[06_oomd_tuning.py] [systemctl] app-graphical.slice                                                  loaded active   active User Graphical Application Slice
+[06_oomd_tuning.py] [systemctl] app-interactive.slice                                                loaded active   active Slice /app/interactive
+[06_oomd_tuning.py] [systemctl] app.slice                                                            loaded active   active User Application Slice
+[06_oomd_tuning.py] [systemctl] background.slice                                                     loaded active   active User Background Tasks Slice
+[06_oomd_tuning.py] [systemctl] machine.slice                                                        loaded inactive dead   Virtual Machine and Container Slice
+[06_oomd_tuning.py] [systemctl] session-graphical.slice                                              loaded active   active User Graphical Session Application Slice
+[06_oomd_tuning.py] [systemctl] session.slice                                                        loaded active   active User Core Session Slice
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] app-com.vivaldi.Vivaldi-9812.scope                    loaded active running app-com.vivaldi.Vivaldi-9812.scope
+[06_oomd_tuning.py] [systemctl] app-desktop\x2dplus-281129.scope                      loaded active running app-desktop\x2dplus-281129.scope
+[06_oomd_tuning.py] [systemctl] app-ghostty-surface-transient-329161.scope            loaded active running app-ghostty-surface-transient-329161.scope
+[06_oomd_tuning.py] [systemctl] app-menu.kando.Kando-3827.scope                       loaded active running app-menu.kando.Kando-3827.scope
+[06_oomd_tuning.py] [systemctl] app-org.kde.dolphin-25454.scope                       loaded active running app-org.kde.dolphin-25454.scope
+[06_oomd_tuning.py] [systemctl] init.scope                                            loaded active running System and Service Manager
+[06_oomd_tuning.py] [systemctl] kitty-328100-0.scope                                  loaded active running kitty child process: 328149 launched by: 328100
+[06_oomd_tuning.py] [systemctl] kitty-3828-0.scope                                    loaded active running kitty child process: 5623 launched by: 3828
+[06_oomd_tuning.py] [systemctl] tmux-spawn-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope loaded active running tmux child pane 6923 launched by process 6516
+[06_oomd_tuning.py] [systemctl] tmux-spawn-b89ea66c-aa1a-446d-9aca-f491bcf73147.scope loaded active running tmux child pane 328162 launched by process 6516
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.vivaldi.Vivaldi-9812.scope
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-desktop\x2dplus-281129.scope
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-ghostty-surface-transient-329161.scope
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-interactive.slice/app-menu.kando.Kando-3827.scope
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.kde.dolphin-25454.scope
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [oomctl] Dry Run: no
+[06_oomd_tuning.py] [oomctl] Swap Used Limit: 90.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] System Context:
+[06_oomd_tuning.py] [oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[06_oomd_tuning.py] [oomctl] 	Swap: Used: 820K, Total: 7.9G
+[06_oomd_tuning.py] [oomctl] Swap Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] Memory Pressure Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 80.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 246.9M
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 0B
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 10s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 9.6G
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 2G
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 0
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 0
+[06_oomd_tuning.py] Verified OOMD topology: app.slice is the only user memory-pressure monitor; no user swap monitors.
+[06_oomd_tuning.py] Verified 5 loaded app-*.scope units are auto/auto.
+[06_oomd_tuning.py] SUCCESS: the effective OOMD policy is verified.
+[06_oomd_tuning.py] Completed 06_oomd_tuning (mode=status)
+Completion stamp: absent
+
+==============================================================================
+Runner — dry-run
+==============================================================================
+
+### setup.py --dry-run
+$ /usr/bin/python3 /home/pessoal/github/lixeira/setup/setup.py --dry-run
+Exit status: 0
+Starting setup runner (mode=dry-run)
+Registered steps: 1
+[MANUAL] 06_oomd_tuning.py — Política de encerramento por pressão de memória; instalação explicitamente manual.
+Running 06_oomd_tuning.py: --dry-run
+[06_oomd_tuning.py] Starting 06_oomd_tuning (mode=dry-run)
+[06_oomd_tuning.py] [systemctl] systemd 262 (262.2-1-arch)
+[06_oomd_tuning.py] [systemctl] +PAM +AUDIT -SELINUX +APPARMOR -IMA +IPE +SMACK +SECCOMP +GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF +XKBCOMMON +UTMP +LIBARCHIVE
+[06_oomd_tuning.py] [systemctl] ControlGroup=/user.slice/user-1000.slice/user@1000.service
+[06_oomd_tuning.py] [oomctl] Dry Run: no
+[06_oomd_tuning.py] [oomctl] Swap Used Limit: 90.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] Default Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] System Context:
+[06_oomd_tuning.py] [oomctl] 	Memory: Used: 8.6G, Total: 58.7G
+[06_oomd_tuning.py] [oomctl] 	Swap: Used: 820K, Total: 7.9G
+[06_oomd_tuning.py] [oomctl] Swap Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.10\x2dorg.a11y.atspi.Registry.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.portal.IBus.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.freedesktop.secrets.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.ScreenSaver.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Settings.GlobalShortcutsProvider.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Notifications.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-dbus\x2d:1.2\x2dorg.gnome.Shell.Screencast.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/app.slice/app-gnome\x2dsession\x2dmanager.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-60578.slice/user@60578.service/session.slice
+[06_oomd_tuning.py] [oomctl] 		Swap Usage: 0B
+[06_oomd_tuning.py] [oomctl] Memory Pressure Monitored CGroups:
+[06_oomd_tuning.py] [oomctl] 	Path: /system.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 80.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 30s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 748us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 246.9M
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 0B
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 1401
+[06_oomd_tuning.py] [oomctl] 	Path: /user.slice/user-1000.slice/user@1000.service/app.slice
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Limit: 60.00%
+[06_oomd_tuning.py] [oomctl] 		Memory Pressure Duration: 10s
+[06_oomd_tuning.py] [oomctl] 		Pressure: Avg10: 0.00, Avg60: 0.00, Avg300: 0.00, Total: 12us
+[06_oomd_tuning.py] [oomctl] 		Current Memory Usage: 9.6G
+[06_oomd_tuning.py] [oomctl] 		Memory Min: 0B
+[06_oomd_tuning.py] [oomctl] 		Memory Low: 2G
+[06_oomd_tuning.py] [oomctl] 		Pgscan: 0
+[06_oomd_tuning.py] [oomctl] 		Last Pgscan: 0
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMSwap=auto
+[06_oomd_tuning.py] [systemctl] ManagedOOMMemoryPressure=auto
+[06_oomd_tuning.py] [KEEP] /home/rhd/.config/systemd/user/app-.scope.d/10-desktop-oomd-defaults.conf
+[06_oomd_tuning.py] [KEEP] /home/rhd/.config/systemd/user/app.slice.d/30-desktop-oomd-monitor.conf
+[06_oomd_tuning.py] [KEEP] /home/rhd/.config/systemd/user/slice.d/20-desktop-oomd-baseline.conf
+[06_oomd_tuning.py] DRY-RUN: no systemd drop-in, unit property, or systemd manager state was changed.
+[06_oomd_tuning.py] Policy: app.slice pressure kill at 60%% for 10s; swap=auto; user slices and app scopes auto/auto.
+[06_oomd_tuning.py] Completed 06_oomd_tuning (mode=dry-run)
+
+==============================================================================
+Resumo
+==============================================================================
+setup.py --status: exit 0
+setup.py --dry-run: exit 0
+Nenhum modo de instalação foi chamado.
+
+FIM DO RELATÓRIO
+Revise dados locais antes de publicar este arquivo.
