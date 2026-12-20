@@ -102,7 +102,6 @@ def validate_registry() -> None:
     names = {step.filename for step in STEP_REGISTRY}
     if len(names) != len(STEP_REGISTRY):
         raise InstallerError("Duplicate setup-step entry in the registry.")
-    by_name = {step.filename: step for step in STEP_REGISTRY}
     earlier_steps: set[str] = set()
     for step in STEP_REGISTRY:
         if Path(step.filename).name != step.filename or Path(step.filename).suffix not in {".py", ".sh"}:
