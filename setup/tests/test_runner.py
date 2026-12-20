@@ -81,6 +81,10 @@ class RunnerCliTests(unittest.TestCase):
         self.assertFalse(any("dangerous" in step.filename for step in RUNNER.STEP_REGISTRY))
         self.assertNotIn("06_oomd_tuning.sh", [step.filename for step in RUNNER.STEP_REGISTRY])
 
+    def test_fingerprint_includes_project_data_outside_src(self) -> None:
+        fingerprint = RUNNER.step_fingerprint(RUNNER.STEP_REGISTRY[-1])
+        self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
+
     def test_confirmation_requires_an_explicit_yes(self) -> None:
         step = RUNNER.STEP_REGISTRY[0]
         output = io.StringIO()
