@@ -66,6 +66,18 @@ class Phase02HelperTests(unittest.TestCase):
         self.assertFalse(self.state_root.joinpath(f"{self.uid}.json").exists())
         self.assertEqual(self.reloads, 2)
 
+    def test_committed_apply_refuses_to_recreate_a_removed_target(self) -> None:
+        self.assertTrue(self.transaction.apply())
+        target_relative, _content = self.transaction.targets[0]
+        target = self.system_root / target_relative
+        target.unlink()
+
+        with self.assertRaises(HELPER["HelperError"]):
+            self.transaction.apply()
+
+        self.assertFalse(target.exists())
+        self.assertEqual(self.reloads, 1)
+
     def test_exact_preexisting_files_are_kept_and_not_claimed(self) -> None:
         for relative, content in self.transaction.targets:
             target = self.system_root / relative
