@@ -434,7 +434,7 @@ O rollback é limitado à propriedade demonstrada pelos journals: arquivos exact
 
 ### 12.4 Testes presentes e lacunas
 
-Foi adicionado tests/test_phase02.py com cenários de preflight CREATE sem escrita, criação/rollback em diretório temporário, KEEP de arquivos preexistentes, conflito, diretório-pai symlink, preservação de edição externa com journal rollback_failed e recusa de auto-install em presença de CREATE. tests/test_runner.py agora verifica a fase Python, fingerprint do helper e stub Bash.
+Foi adicionado tests/test_phase02.py com cenários de preflight CREATE sem escrita, criação/rollback em diretório temporário, KEEP de arquivos preexistentes, conflito, diretório-pai symlink, preservação de edição externa com journal rollback_failed, recusa de recriação de um alvo removido depois de commit e recusa de auto-install em presença de CREATE. O helper também valida ownership, tipo, permissões e link count de diretórios/journals root-owned. tests/test_runner.py verifica a fase Python, fingerprint do helper e stub Bash.
 
 Ainda faltam testes explícitos de falhas em cada ponto da coordenação mista, falha do daemon-reload, falhas da verificação efetiva, crash/recovery entre os journals e divergência de status. Os testes adicionados ainda não foram executados nesta etapa.
 
