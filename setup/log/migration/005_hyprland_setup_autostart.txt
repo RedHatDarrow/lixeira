@@ -1,0 +1,25 @@
+DIAGNÓSTICO SANITIZADO — AUTOSTART DO SETUP HYPRLAND
+Coletado em UTC: 2026-12-20T22:53:13+00:00
+Modo: somente leitura das configurações; apenas este relatório é criado.
+
+ESCOPO
+- Busca limitada a diretórios allowlist do usuário e arquivos de perfil conhecidos.
+- Não percorre todo o diretório pessoal nem lê conteúdo de processos/ambiente.
+- Caminhos pessoais são relativos a HOME; valores semelhantes a credenciais são removidos.
+- Arquivos symlink, não regulares ou maiores que 512 KiB são ignorados.
+
+DIRETÓRIOS
+- hypr: ignored_symlink_path
+- uwsm: scanned_candidates=0
+- systemd-user: scanned_candidates=20
+- systemd-user-local: not_present
+- autostart: scanned_candidates=2
+- fish-conf: ignored_symlink_path
+
+REFERÊNCIAS ENCONTRADAS
+Nenhuma referência correspondente encontrada no escopo pesquisado.
+
+LIMITES
+Este resultado não prova ausência de mecanismos fora dos diretórios pesquisados,
+de chamadas indiretas com nomes não correspondentes ou de configuração system-wide.
+Nenhum autostart foi removido, editado ou desativado por esta coleta.
