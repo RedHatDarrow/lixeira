@@ -59,46 +59,65 @@ recognized as pre-existing instead of rewritten.
 
 ## Runner
 
-`src/setup.py` is the single orchestration entrypoint and is started manually
-by the user. It uses an explicit registry of approved Python steps; it never
-scans the directory, never invokes legacy Bash phases, and has no automatic
-step flag.
+`src/setup.py` is the single orchestration entrypoint. It is not called by
+the project itself at login or session startup; the user launches it manually.
+
+**A manual call with no arguments starts the installation sequence.** The
+runner presents every registered phase in order and asks for confirmation
+before starting each one. Only an explicit affirmative answer runs a phase;
+Enter or `n` skips it, and `q` stops the sequence. The runner requires both
+stdin and stdout to be interactive terminals, so a call from an ordinary
+non-interactive autostart cannot proceed.
 
 Commands, from the `setup/` directory:
 
-- `python src/setup.py`: dry-run of registered steps; no installation.
-- `python src/setup.py --status`: read-only status of registered steps.
-- `python src/setup.py --dry-run`: explicit dry-run.
-- `python src/setup.py --install`: run the registered steps only after the
-  user explicitly launches the command from an interactive terminal.
-- `python src/setup.py --auto-install`: not supported by the runner.
+- `python src/setup.py`: interactive installation, with a separate prompt per phase.
+- `python src/setup.py --install`: same interactive installation.
+- `python src/setup.py --status`: read-only status for phases with a status mode.
+- `python src/setup.py --dry-run`: dry-run for phases that implement a safe dry-run.
+- `python src/setup.py --auto-install`: not supported by the central runner.
 - `python src/setup.py --rollback`: not supported as a global operation.
 
-The runner forwards only `--dry-run`, `--status` or `--install` to each
-registered component. It never dispatches `--auto-install`. Dependencies
-must appear before the dependent step in the registry; a failed dependency
-blocks later steps that depend on it.
+The explicit installation registry currently contains:
 
-`src/setup.sh` is a deprecated compatibility stub. It does not discover,
-execute, stamp or modify any setup step. It only prints the manual command
-for starting `src/setup.py`. This prevents an old Hyprland autostart entry
-that still points to `setup.sh` from installing anything.
+1. `01_session_slice.sh` — session responsiveness.
+2. `02_session_memory_low.sh --install` — session MemoryLow hierarchy.
+3. `04_zram_memory_tuning.sh` — persistent zram settings.
+4. `05_memory_sysctl.sh install` — sysctl and udev settings.
+5. `06_oomd_tuning.py --install` — OOMD policy.
+6. `07_app_memory_slices.sh --install` — application slices and weights.
+7. `08_app_policy.py sync --install` — synchronize the application catalogue.
 
-The current registry contains `06_oomd_tuning.py`. To run it through the
-central entrypoint, review its dry-run first, then invoke
-`python src/setup.py --install` manually from a terminal.
+The registry is an allowlist, not filesystem discovery. It excludes the
+dangerous Btrfs swapfile operation, diagnostic tools, helper scripts, the
+retired Bash runner, and the duplicate legacy `06_oomd_tuning.sh` because
+phase 06 is run through its migrated Python implementation.
+
+Some legacy phases do not implement a read-only `--status` or `--dry-run`
+mode. The runner marks those modes as unavailable and does not launch those
+scripts during inspection. During installation, it passes fixed arguments
+for each registered phase and inherits the interactive terminal, allowing
+the individual script or Polkit to request further authorization.
+
+A failed phase stops the sequence; dependent phases are not run after a
+prerequisite failure. Declining a phase does not silently count as success:
+the runner lets the phase's own preflight validate whether its configuration
+is already present before a dependent phase can complete.
+
+`src/setup.sh` is a deprecated compatibility stub. It does not discover or
+execute setup phases. It only prints the manual command for starting
+`src/setup.py`. This stub affects only that versioned file; it does not
+replace a separate older copy at `~/.config/hypr/setup/setup.sh`.
 
 The runner does not implement global `--rollback` until it has a journal that
-coordinates every registered step. Use `--rollback` on an individual
+coordinates all registered phases. Use `--rollback` on an individual
 component in the meantime.
 
-The `src/setup.sh` stub only makes that specific versioned entrypoint
-non-executing. It does not replace or disable a separate older copy at
-`~/.config/hypr/setup/setup.sh`, which may still exist in the local
-installation. The real Hyprland/UWSM startup references have not yet been
-verified. Run `bash NEXT.sh` from the repository root and review the
-sanitized report from `tools/info/002_hyprland_setup_autostart.py` before
-concluding that every external automatic invocation has been removed.
+The actual Hyprland/UWSM startup reference still needs to be checked on the
+host. Run `bash NEXT.sh` from the repository root and review the sanitized
+report from `tools/info/002_hyprland_setup_autostart.py`. Remove any proven
+startup invocation of the setup runner so that setup installation only starts
+when the user launches it manually.
 ## Tests
 
 Run from the `setup/` directory:
