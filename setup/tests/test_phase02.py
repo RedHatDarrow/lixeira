@@ -1,19 +1,32 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import os
-import runpy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from setup_core.errors import PreflightError
-
 PROJECT = Path(__file__).resolve().parents[1]
 SRC = PROJECT / "src"
-PHASE02 = runpy.run_path(str(SRC / "02_session_memory_low.py"))
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from setup_core.errors import PreflightError
+
+PHASE02_SPEC = importlib.util.spec_from_file_location(
+    "phase02_under_test",
+    SRC / "02_session_memory_low.py",
+)
+if PHASE02_SPEC is None or PHASE02_SPEC.loader is None:
+    raise RuntimeError("Could not load phase-02 implementation for tests.")
+PHASE02_MODULE = importlib.util.module_from_spec(PHASE02_SPEC)
+sys.modules[PHASE02_SPEC.name] = PHASE02_MODULE
+PHASE02_SPEC.loader.exec_module(PHASE02_MODULE)
+PHASE02 = vars(PHASE02_MODULE)
 HELPER = PHASE02["ROOT_HELPER_MODULE"]
 
 
