@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import os
+import datetime
 import pwd
 import shutil
 import stat
@@ -225,7 +226,6 @@ def log_current_values(
     )
     for client, manager, unit in checks:
         try:
-            properties = client.show(unit, "MemoryLow", "ControlGroup")
             configured, effective, _path = _read_effective(client, manager, unit)
             logger.info(
                 "%s %-28s MemoryLow=%s bytes; cgroup memory.low=%s bytes",
@@ -293,6 +293,7 @@ def run_privileged_helper(
     except OSError as exc:
         raise PreflightError("Could not read the privileged helper source.") from exc
 
+    ensure_no_symlink_parents(ROOT_HELPER)
     broker = PrivilegeBroker(logger, mode)
     if ROOT_HELPER.exists() or ROOT_HELPER.is_symlink():
         _verify_root_helper(source_bytes)
@@ -323,9 +324,7 @@ def _rollback_coordinator(
     logger: logging.Logger,
 ) -> None:
     data["state"] = "rollback_failed"
-    data["rollback_started_at"] = __import__("datetime").datetime.now(
-        __import__("datetime").timezone.utc
-    ).isoformat()
+    data["rollback_started_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     data.pop("recovery_errors", None)
     _write_coordinator(data)
     failures: list[str] = []
@@ -434,9 +433,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             "schema": 1,
             "component": COMPONENT,
             "state": "prepared",
-            "created_at": __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ).isoformat(),
+            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "files": {},
             "user_started": True,
             "user_reload_required": user_reload_required,
@@ -453,9 +450,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
                 run_privileged_helper("apply", mode, logger)
             verify_effective(user, system, logger)
             coordinator["state"] = "committed"
-            coordinator["committed_at"] = __import__("datetime").datetime.now(
-                __import__("datetime").timezone.utc
-            ).isoformat()
+            coordinator["committed_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             _write_coordinator(coordinator)
             logger.info("SUCCESS: phase-02 MemoryLow hierarchy installed and verified.")
         except Exception as exc:
