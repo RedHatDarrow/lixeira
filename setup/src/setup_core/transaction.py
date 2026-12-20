@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -125,21 +126,42 @@ class FileTransaction:
         return sorted(missing, key=lambda item: (len(item.parts), str(item)))
 
     @staticmethod
-    def _remove_empty_directories(directories: Iterable[Path]) -> list[str]:
+    def _remove_empty_directories(
+        directories: Iterable[Path],
+        identities: dict[str, dict[str, int]] | None = None,
+    ) -> list[str]:
         failures: list[str] = []
+        expected_identities = identities or {}
         for directory in reversed(list(directories)):
+            expected = expected_identities.get(str(directory))
+            # Older manifests contain paths only. Without an inode snapshot,
+            # leaving an empty directory is safer than deleting a replacement.
+            if not isinstance(expected, dict):
+                continue
             try:
                 ensure_no_symlink_parents(directory)
             except ConflictError as exc:
                 failures.append(str(exc))
                 continue
-            if directory.is_symlink():
-                failures.append(f"refusing to remove symlinked directory: {directory}")
+            try:
+                info = directory.lstat()
+            except FileNotFoundError:
                 continue
-            if not directory.exists():
+            except OSError as exc:
+                failures.append(f"could not inspect managed directory {directory}: {exc}")
                 continue
-            if not directory.is_dir():
-                failures.append(f"expected a directory during cleanup: {directory}")
+            if not stat.S_ISDIR(info.st_mode):
+                failures.append(f"managed directory changed type; preserving it: {directory}")
+                continue
+            actual = {
+                "dev": info.st_dev,
+                "ino": info.st_ino,
+                "uid": info.st_uid,
+                "gid": info.st_gid,
+                "mode": stat.S_IMODE(info.st_mode),
+            }
+            if actual != expected:
+                failures.append(f"managed directory identity or metadata changed; preserving it: {directory}")
                 continue
             try:
                 directory.rmdir()
@@ -225,6 +247,7 @@ class FileTransaction:
         old: dict[str, Any] | None,
         activate: ReloadCallback | None,
         created_directories: list[Path],
+        created_directory_identities: dict[str, dict[str, int]],
     ) -> None:
         failures: list[str] = []
         for item in reversed(plan):
@@ -240,7 +263,7 @@ class FileTransaction:
                 restore_snapshot(item.path, item.operation_before)
             except Exception as exc:  # recovery must continue for other targets
                 failures.append(f"{item.path}: {exc}")
-        failures.extend(self._remove_empty_directories(created_directories))
+        failures.extend(self._remove_empty_directories(created_directories, created_directory_identities))
         if activate is not None:
             try:
                 activate()
@@ -259,11 +282,17 @@ class FileTransaction:
                 "state": "rollback_failed",
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "operation_created_directories": [str(path) for path in created_directories],
+                "operation_created_directory_identities": dict(created_directory_identities),
                 "rollback_directories": [str(path) for path in created_directories],
+                "rollback_directory_identities": dict(created_directory_identities),
                 "managed_directories": [
                     *[str(path) for path in (old or {}).get("managed_directories", [])],
                     *[str(path) for path in created_directories],
                 ],
+                "managed_directory_identities": {
+                    **(old or {}).get("managed_directory_identities", {}),
+                    **created_directory_identities,
+                },
                 "files": {
                     str(item.path): {
                         "operation_before": item.operation_before.to_json(),
@@ -307,6 +336,7 @@ class FileTransaction:
 
         old_directories = self._manifest_directories(old)
         created_directories: list[Path] = []
+        created_directory_identities: dict[str, dict[str, int]] = {}
         prepared = {
             "schema": 1,
             "component": self.component,
@@ -315,6 +345,7 @@ class FileTransaction:
             "files": self._entries(plan),
             "managed_directories": old_directories,
             "operation_created_directories": [],
+            "operation_created_directory_identities": {},
             "previous_manifest": old,
         }
         write_manifest(self.manifest_path, prepared)
@@ -329,8 +360,17 @@ class FileTransaction:
                     continue
                 directory.mkdir(mode=0o755)
                 created_directories.append(directory)
+                info = directory.lstat()
+                created_directory_identities[str(directory)] = {
+                    "dev": info.st_dev,
+                    "ino": info.st_ino,
+                    "uid": info.st_uid,
+                    "gid": info.st_gid,
+                    "mode": stat.S_IMODE(info.st_mode),
+                }
                 first_effect = True
                 prepared["operation_created_directories"] = [str(path) for path in created_directories]
+                prepared["operation_created_directory_identities"] = dict(created_directory_identities)
                 write_manifest(self.manifest_path, prepared)
 
             for item in plan:
@@ -351,7 +391,9 @@ class FileTransaction:
             self.logger.exception("Transaction failed; restoring the state captured before this attempt.")
             try:
                 if first_effect or activate is not None:
-                    self._restore_operation_before(plan, old, activate, created_directories)
+                    self._restore_operation_before(
+                        plan, old, activate, created_directories, created_directory_identities
+                    )
                 else:
                     if old is None:
                         self.manifest_path.unlink(missing_ok=True)
@@ -374,6 +416,10 @@ class FileTransaction:
             "state": "committed",
             "committed_at": datetime.now(timezone.utc).isoformat(),
             "managed_directories": sorted(set(old_directories + [str(path) for path in created_directories])),
+            "managed_directory_identities": {
+                **(old or {}).get("managed_directory_identities", {}),
+                **created_directory_identities,
+            },
             "files": committed_files,
         }
         try:
@@ -382,7 +428,9 @@ class FileTransaction:
             # Configuration is active but not journaled as committed. Try to
             # restore the exact pre-operation state instead of claiming success.
             self.logger.exception("Could not commit manifest; rolling back applied changes.")
-            self._restore_operation_before(plan, old, activate, created_directories)
+            self._restore_operation_before(
+                plan, old, activate, created_directories, created_directory_identities
+            )
             raise TransactionError(f"Files were applied but the commit record failed; restored prior state: {exc}") from exc
         self.logger.info("Transaction committed and verified.")
 
@@ -413,11 +461,17 @@ class FileTransaction:
 
         if data["state"] == "committed":
             directories_to_remove = list(data.get("managed_directories", []))
+            directory_identities = data.get("managed_directory_identities", {})
         elif data["state"] == "prepared":
             directories_to_remove = list(data.get("operation_created_directories", []))
+            directory_identities = data.get("operation_created_directory_identities", {})
         else:
             directories_to_remove = list(
                 data.get("rollback_directories", data.get("operation_created_directories", []))
+            )
+            directory_identities = data.get(
+                "rollback_directory_identities",
+                data.get("operation_created_directory_identities", {}),
             )
         safe_directories = [self._validate_target(Path(value)) for value in directories_to_remove]
         for directory in safe_directories:
@@ -426,6 +480,7 @@ class FileTransaction:
         rolling["state"] = "rollback_failed"
         rolling["rollback_started_at"] = datetime.now(timezone.utc).isoformat()
         rolling["rollback_directories"] = [str(path) for path in safe_directories]
+        rolling["rollback_directory_identities"] = dict(directory_identities)
         rolling["files"] = {
             str(path): {
                 "managed_before": target.to_json(),
@@ -450,7 +505,7 @@ class FileTransaction:
                 restore_snapshot(path, before)
             except Exception as exc:
                 failures.append(f"{path}: {exc}")
-        failures.extend(self._remove_empty_directories(safe_directories))
+        failures.extend(self._remove_empty_directories(safe_directories, directory_identities))
         if activate is not None:
             try:
                 activate()
@@ -463,6 +518,8 @@ class FileTransaction:
             except Exception as exc:
                 failures.append(f"verification failed for {path}: {exc}")
         for directory in safe_directories:
+            if str(directory) not in directory_identities:
+                continue
             if directory.exists() or directory.is_symlink():
                 failures.append(f"managed directory remains after rollback: {directory}")
         if validate is not None and not failures:
