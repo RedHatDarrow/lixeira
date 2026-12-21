@@ -431,30 +431,37 @@ class Phase02RunFailureTests(unittest.TestCase):
             ("committed coordinator without user manifest", {"state": "committed"}, None),
             ("user manifest without coordinator", None, {"state": "committed"}),
         )
-        for label, coordinator, user_manifest in cases:
-            with self.subTest(label=label):
-                events: list[str] = []
-                component = FakeComponent(user_manifest)
-                with patch.dict(PHASE02, {
-                    "SystemdClient": lambda *_args, **_kwargs: FakeManager(),
-                    "check_static_prerequisites": lambda *_args: None,
-                    "user_transaction": lambda _logger: component,
-                    "FileLock": lambda _path: FakeLock(),
-                    "_coordinator_data": lambda: coordinator,
-                    "run_privileged_helper": lambda action, *_args: events.append(action),
-                    "_require_interactive": lambda: events.append("interactive"),
-                }):
-                    with patch.object(
-                        PHASE02["ROOT_HELPER_MODULE"],
-                        "SystemDropinTransaction",
-                        FakeSystemDropinTransaction,
-                    ):
-                        with self.assertRaises(PHASE02["TransactionError"]):
-                            PHASE02["run"](
-                                PHASE02["Mode"].ROLLBACK,
-                                logging.getLogger("phase02-journal-divergence-test"),
-                            )
-                self.assertEqual(events, [])
+        modes = (PHASE02["Mode"].ROLLBACK, PHASE02["Mode"].STATUS)
+        for mode in modes:
+            for label, coordinator, user_manifest in cases:
+                with self.subTest(mode=mode.value, label=label):
+                    events: list[str] = []
+                    component = FakeComponent(user_manifest)
+                    with patch.dict(PHASE02, {
+                        "SystemdClient": lambda *_args, **_kwargs: FakeManager(),
+                        "check_static_prerequisites": lambda *_args: None,
+                        "user_transaction": lambda _logger: component,
+                        "FileLock": lambda _path: FakeLock(),
+                        "_coordinator_data": lambda: coordinator,
+                        "inspect_plan": lambda *_args: (
+                            [(Path("/temporary/user.conf"), "KEEP")],
+                            [(Path("/temporary/system.conf"), "KEEP")],
+                        ),
+                        "run_privileged_helper": lambda action, *_args: events.append(action),
+                        "_require_interactive": lambda: events.append("interactive"),
+                        "verify_effective": lambda *_args: events.append("effective-verification"),
+                    }):
+                        with patch.object(
+                            PHASE02["ROOT_HELPER_MODULE"],
+                            "SystemDropinTransaction",
+                            FakeSystemDropinTransaction,
+                        ):
+                            with self.assertRaises(PHASE02["TransactionError"]):
+                                PHASE02["run"](
+                                    mode,
+                                    logging.getLogger("phase02-journal-divergence-test"),
+                                )
+                    self.assertEqual(events, [])
 
 
 class Phase02EffectiveRollbackTests(unittest.TestCase):
