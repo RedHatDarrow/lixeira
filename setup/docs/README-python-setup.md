@@ -218,7 +218,7 @@ Python phase now has a strict compatibility reader: it checks the exact
 field set, current payload hashes, approved target values and both target
 files; status/dry-run may validate and install is a no-op. Automatic rollback
 of this legacy journal is refused because it contains no inode identity.
-The retest of these new host code paths remains pending. The persistent
+The first CI attempt for the transition tests ran 153 tests but recorded 10 test setup errors: the new test fixture omitted `logging` and encoded literal backslash-n sequences instead of line separators. Both test-only defects were corrected and are recorded in `docs/stats/029_correcao_testes_compatibilidade_journal_2026-12-21.md`. The CI rerun is pending. The retest of these new host code paths remains pending. The persistent
 configuration and journal have not been modified.
 
 The first host report (`005_fase05_validacao_somente_leitura_*`) compiled 46
@@ -240,7 +240,7 @@ The first host diagnosis is recorded in `log/info/006_fase05_diagnostico_somente
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `acb8bfc` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **143 tests, OK** (workflow run `50926540226`, job `157207963002`). This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `c654012` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **153 tests, OK** (workflow run `50928730271`, job `157215383310`), including ten phase-05 legacy-journal compatibility tests. This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 
