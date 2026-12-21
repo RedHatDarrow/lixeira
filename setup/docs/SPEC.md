@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.22  
+**Versão:** 1.23  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -115,6 +115,7 @@ setup/
 │       ├── 009_fechamento_fase01_e_auditoria_fase04_2026-12-21.md
 │       ├── 010_migracao_fase04_python_zram_2026-12-21.md
 │       ├── 011_validacao_ci_fase04_zram_2026-12-21.md
+│       ├── 012_validacao_host_fase04_zram_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -172,7 +173,8 @@ setup/
 │   ├── test_process.py
 │   ├── test_runner.py
 │   ├── test_info_collector.py
-│   └── test_info_collector_005.py
+│   ├── test_info_collector_005.py
+│   └── test_info_collector_006.py
 └── tools/
     ├── info/
     │   ├── 001_estado_fase02.py
@@ -180,6 +182,7 @@ setup/
     │   ├── 003_validar_fase01_session_slice.py
     │   ├── 004_inspectar_fase01_runtime_user_control.py
     │   ├── 005_validar_fase01_user_control_paths.py
+    │   ├── 006_validar_fase04_readonly.py
     │   └── README.md
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
@@ -192,7 +195,7 @@ setup/
         └── README.md
 ~~~
 
-O diretório docs/ contém especificações e o histórico incremental obrigatório de andamento em docs/stats/. Cada passo relevante acrescenta um novo arquivo numerado; os registros anteriores são preservados e lidos em sequência. O diretório log/ contém relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+O diretório docs/ contém especificações e o histórico incremental obrigatório de andamento em docs/stats/. Cada passo relevante acrescenta um novo arquivo numerado; os registros anteriores são preservados e lidos em sequência. O diretório log/ contém relatórios gerados por ferramentas/scripts. O coletor 006 cria `log/info/004_fase04_validacao_somente_leitura_<timestamp>.txt` após executar compilação em memória, testes, `--status` e `--dry-run` da fase 04; ele omite stdout/stderr e dados pessoais. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
 
 ### 3.4 Resolução de caminhos
 
@@ -787,10 +790,13 @@ fase 05 aponta para a nova fase 04.
 A migração foi implementada. O GitHub Actions executou
 `python3 -m compileall -q setup/src setup/tests setup/tools` e a suíte
 completa com `PYTHONPATH=setup/src`: 100 testes passaram, incluindo os 10
-testes da fase 04. A validação no host ainda deve limitar-se a compilação em
-memória, suíte automatizada, `--status` e `--dry-run`, usando coletor
-sanitizado e `NEXT.sh`; não executar `--install`, `--rollback`, reboot ou
-qualquer ação que altere o zram ativo durante a validação da migração.
+testes da fase 04. O coletor `tools/info/006_validar_fase04_readonly.py`,
+chamado exclusivamente por `NEXT.sh`, está preparado para a validação
+somente leitura no host: compila fontes em memória, executa a suíte, chama
+`--status` e `--dry-run` e grava um relatório sanitizado em `log/info/`.
+Esses modos podem criar logs/locks locais e temporários, mas não alteram a
+configuração persistente do sistema. Não executar `--install`, `--rollback`,
+reboot ou qualquer ação que altere o zram ativo durante a validação.
 
 ### 11.4 Fase 06 — OOMD Python
 
@@ -1140,5 +1146,6 @@ oomctl --no-pager dump
 | 1.20 | 21/12/2026 | Encerra a investigação user.control da fase 01 com base no relatório 003, preservando o escopo temporal da evidência; remove o NEXT.sh após a coleta e registra a auditoria de segurança da fase 04 como próximo passo da migração. |
 | 1.21 | 21/12/2026 | Migra a fase 04 zram para Python com helper root transacional, journal por identidade, CLI somente leitura e rollback; atualiza registry/dependência da fase 05, stub Bash e testes. A validação host somente leitura permanece pendente. |
 | 1.22 | 21/12/2026 | Registra a validação automatizada no GitHub Actions: compileall aprovado e 100 testes aprovados após corrigir PYTHONPATH da descoberta; atualiza a tabela do registry e a referência ao workflow permanente. A validação somente leitura no host permanece pendente. |
+| 1.23 | 21/12/2026 | Cria o coletor 006 e NEXT.sh para validar no CachyOS a compilação, suíte, --status e --dry-run da fase 04; relatório sanitizado 004 pendente. Nenhuma instalação ou alteração do zram ativo será executada. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -151,8 +151,7 @@ validation at commit `9a99bff` completed successfully: `compileall` passed and
 the full suite reported 100 tests, including all 10 phase-04 tests. The initial
 CI attempt exposed a discovery-path issue in two existing test modules
 (`setup_core` was not on `PYTHONPATH`); the workflow now sets
-`PYTHONPATH=setup/src`. Host validation with read-only modes remains pending.
-Do not run install/rollback or reboot as part of migration validation.
+`PYTHONPATH=setup/src`. Host validation with read-only modes remains pending. Run `git pull --ff-only` and then `./NEXT.sh` from the repository root as the regular user. Review and publish the generated `setup/log/info/004_fase04_validacao_somente_leitura_*.txt` report. Do not run install/rollback or reboot as part of migration validation.
 
 ## Automated validation
 
