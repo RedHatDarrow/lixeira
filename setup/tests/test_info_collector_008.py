@@ -113,6 +113,50 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
                     MODULE.write_report("must not be written\\n")
             self.assertFalse((target / "reports").exists())
 
+    def legacy_manifest_text(self, *, state="COMMITTED"):
+        values = {
+            "FORMAT": "2",
+            "STATE": state,
+            "SYSCTL_CREATED": "1",
+            "UDEV_CREATED": "1",
+            "SYSCTL_SHA256": "a" * 64,
+            "UDEV_SHA256": "b" * 64,
+        }
+        values.update({f"BEFORE_{key}": "50" for key in MODULE.LEGACY_TARGET_VALUES})
+        values.update({f"TARGET_{key}": str(value) for key, value in MODULE.LEGACY_TARGET_VALUES.items()})
+        return "\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n"
+
+    def test_legacy_format2_manifest_is_structurally_recognized(self):
+        result = MODULE.classify_root_journal_bytes(self.legacy_manifest_text().encode("utf-8"))
+        self.assertEqual(result, "LEGACY_FORMAT_2_VALID_COMMITTED")
+
+    def test_incomplete_legacy_format2_manifest_is_not_accepted(self):
+        text = self.legacy_manifest_text().replace("UDEV_CREATED=1\\n", "")
+        self.assertEqual(
+            MODULE.classify_root_journal_bytes(text.encode("utf-8")),
+            "LEGACY_FORMAT_2_INVALID",
+        )
+
+    def test_legacy_format2_manifest_reports_prepared_state_without_accepting_it_as_committed(self):
+        text = self.legacy_manifest_text(state="PREPARED")
+        self.assertEqual(
+            MODULE.classify_root_journal_bytes(text.encode("utf-8")),
+            "LEGACY_FORMAT_2_VALID_PREPARED",
+        )
+
+    def test_nonlegacy_malformed_journal_is_classified_as_invalid_json(self):
+        self.assertEqual(MODULE.classify_root_journal_bytes(b"not a journal"), "INVALID_JSON")
+
+    def test_exception_group_type_is_reduced_to_its_class_name(self):
+        output = (
+            "ERROR: test_group (test_sample.SampleTests.test_group)\\n"
+            "Traceback (most recent call last):\\n"
+            "ExceptionGroup: sanitized synthetic failure\\n"
+        )
+        issues = MODULE.parse_test_issues(output)
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0].exception_type, "ExceptionGroup")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,4 +9,4 @@ O coletor 006 gera `004_fase04_validacao_somente_leitura_<timestamp>.txt`, com e
 
 O coletor 007 gera `005_fase05_validacao_somente_leitura_<timestamp>.txt`, contendo somente estados, códigos de saída e contagens. stdout/stderr completos não são preservados.
 
-O coletor 008 gera `006_fase05_diagnostico_somente_leitura_<timestamp>.txt`, contendo apenas os identificadores estáticos de testes, classes de exceção e códigos de causa allowlisted. Mensagens e tracebacks brutos são descartados.
+O coletor 008 gera `006_fase05_diagnostico_somente_leitura_<timestamp>.txt`, contendo apenas os identificadores estáticos de testes, classes de exceção e códigos de causa allowlisted. Mensagens e tracebacks brutos são descartados. Também registra a versão major/minor do Python e uma categoria estrutural do journal root, sem conteúdo, valores, hashes ou metadados brutos.

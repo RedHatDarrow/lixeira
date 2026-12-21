@@ -2,6 +2,7 @@
 """Sanitized diagnostics for phase-05 host validation; no configuration writes."""
 from __future__ import annotations
 
+import json
 import os
 import pwd
 import re
@@ -18,6 +19,18 @@ TESTS = PROJECT_ROOT / "tests"
 PHASE05 = SRC / "05_memory_sysctl.py"
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
 REPORT_PREFIX = "006_fase05_diagnostico_somente_leitura"
+ROOT_STATE_DIR = Path("/var/lib/cachyos-hypr-setup")
+ROOT_MANIFEST = ROOT_STATE_DIR / "05-memory-sysctl.manifest"
+ROOT_MANIFEST_MAX_BYTES = 64 * 1024
+LEGACY_TARGET_VALUES = {
+    "vm.swappiness": 1,
+    "vm.page-cluster": 0,
+    "vm.watermark_boost_factor": 0,
+    "vm.watermark_scale_factor": 125,
+    "vm.dirty_background_bytes": 67108864,
+    "vm.dirty_bytes": 268435456,
+    "vm.dirty_writeback_centisecs": 1500,
+}
 TEST_TIMEOUT = 300
 PHASE_TIMEOUT = 240
 MAX_TEST_IDENTIFIERS = 12
@@ -85,7 +98,7 @@ SAFE_TEST_HEADER_RE = re.compile(
     r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)"
 )
 SAFE_EXCEPTION_RE = re.compile(
-    r"(?m)^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Failure))(?::|$)"
+    r"(?m)^([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
 )
 
 
@@ -102,6 +115,107 @@ def has_symlink_component(path: Path) -> bool:
         if stat.S_ISLNK(info.st_mode):
             return True
     return False
+
+
+def classify_legacy_manifest_text(text: str) -> str | None:
+    if not (text == "FORMAT=2" or text.startswith("FORMAT=2\\n") or text.startswith("FORMAT=2\\r\\n")):
+        return None
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line or "=" not in line:
+            return "LEGACY_FORMAT_2_INVALID"
+        key, value = line.split("=", 1)
+        if not key or not value or key in values:
+            return "LEGACY_FORMAT_2_INVALID"
+        values[key] = value
+
+    expected = {
+        "FORMAT", "STATE", "SYSCTL_CREATED", "UDEV_CREATED",
+        "SYSCTL_SHA256", "UDEV_SHA256",
+    }
+    expected.update(f"BEFORE_{key}" for key in LEGACY_TARGET_VALUES)
+    expected.update(f"TARGET_{key}" for key in LEGACY_TARGET_VALUES)
+    if set(values) != expected or values.get("FORMAT") != "2":
+        return "LEGACY_FORMAT_2_INVALID"
+    if values["STATE"] not in {"PREPARED", "COMMITTED"}:
+        return "LEGACY_FORMAT_2_INVALID"
+    if values["SYSCTL_CREATED"] not in {"0", "1"} or values["UDEV_CREATED"] not in {"0", "1"}:
+        return "LEGACY_FORMAT_2_INVALID"
+    if not re.fullmatch(r"[0-9a-f]{64}", values["SYSCTL_SHA256"]):
+        return "LEGACY_FORMAT_2_INVALID"
+    if not re.fullmatch(r"[0-9a-f]{64}", values["UDEV_SHA256"]):
+        return "LEGACY_FORMAT_2_INVALID"
+    for key, expected_value in LEGACY_TARGET_VALUES.items():
+        if not values[f"BEFORE_{key}"].isdecimal():
+            return "LEGACY_FORMAT_2_INVALID"
+        if values[f"TARGET_{key}"] != str(expected_value):
+            return "LEGACY_FORMAT_2_INVALID"
+    return f"LEGACY_FORMAT_2_VALID_{values['STATE']}"
+
+
+def classify_root_journal_bytes(data: bytes) -> str:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeError:
+        return "INVALID_UTF8"
+    legacy = classify_legacy_manifest_text(text)
+    if legacy is not None:
+        return legacy
+    try:
+        json.loads(text)
+    except json.JSONDecodeError:
+        return "INVALID_JSON"
+    return "VALID_JSON"
+
+
+def inspect_root_journal_format() -> str:
+    absolute = Path(os.path.abspath(ROOT_MANIFEST))
+    if has_symlink_component(absolute):
+        return "UNSAFE_PATH_COMPONENT"
+    try:
+        directory_info = ROOT_STATE_DIR.lstat()
+    except FileNotFoundError:
+        return "STATE_DIRECTORY_MISSING"
+    except OSError:
+        return "STATE_DIRECTORY_UNREADABLE"
+    if (
+        not stat.S_ISDIR(directory_info.st_mode)
+        or stat.S_ISLNK(directory_info.st_mode)
+        or directory_info.st_uid != 0
+        or directory_info.st_gid != 0
+        or stat.S_IMODE(directory_info.st_mode) & 0o022
+    ):
+        return "STATE_DIRECTORY_UNSAFE"
+
+    try:
+        path_info = ROOT_MANIFEST.lstat()
+    except FileNotFoundError:
+        return "JOURNAL_MISSING"
+    except OSError:
+        return "JOURNAL_METADATA_UNREADABLE"
+    if (
+        stat.S_ISLNK(path_info.st_mode)
+        or not stat.S_ISREG(path_info.st_mode)
+        or (path_info.st_uid, path_info.st_gid) != (0, 0)
+        or stat.S_IMODE(path_info.st_mode) != 0o644
+        or path_info.st_size > ROOT_MANIFEST_MAX_BYTES
+    ):
+        return "JOURNAL_METADATA_UNSAFE"
+    try:
+        fd = os.open(ROOT_MANIFEST, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as stream:
+            opened_info = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(opened_info.st_mode)
+                or (opened_info.st_dev, opened_info.st_ino) != (path_info.st_dev, path_info.st_ino)
+            ):
+                return "JOURNAL_CHANGED_DURING_READ"
+            data = stream.read(ROOT_MANIFEST_MAX_BYTES + 1)
+    except OSError:
+        return "JOURNAL_READ_FAILED"
+    if len(data) > ROOT_MANIFEST_MAX_BYTES:
+        return "JOURNAL_OVERSIZED"
+    return classify_root_journal_bytes(data)
 
 
 def run_command(argv: list[str], *, env: dict[str, str], timeout: int) -> CommandResult:
@@ -187,6 +301,7 @@ def render_report(
     status: CommandResult,
     dry_run: CommandResult,
     collected_at: str | None = None,
+    root_journal_format: str = "NOT_CHECKED",
 ) -> str:
     count = test_count(tests.output)
     issues = parse_test_issues(tests.output)
@@ -231,6 +346,10 @@ def render_report(
     if len(issues) > MAX_TEST_IDENTIFIERS:
         lines.append("unittest_issue_identifiers_truncated: YES")
     lines.extend([
+        "",
+        "JOURNAL ROOT — CLASSIFICAÇÃO ESTRUTURAL",
+        f"root_journal_format: {root_journal_format}",
+        "- Nenhum valor, hash, caminho interno, conteúdo ou metadado bruto do journal é registrado.",
         "",
         "FASE 05 — STATUS",
         f"phase05_status: {status_state}",
@@ -308,7 +427,13 @@ def collect() -> str:
         env=env,
         timeout=PHASE_TIMEOUT,
     )
-    return render_report(tests=tests, status=status, dry_run=dry_run)
+    root_journal_format = inspect_root_journal_format()
+    return render_report(
+        tests=tests,
+        status=status,
+        dry_run=dry_run,
+        root_journal_format=root_journal_format,
+    )
 
 
 def write_report(content: str) -> Path:
