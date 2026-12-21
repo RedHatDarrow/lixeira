@@ -97,8 +97,8 @@ drop-in is the source of truth; the component reloads the user manager and
 checks the effective cgroup values rather than creating a separate
 `set-property --runtime` override outside its transaction journal. The old
 Bash implementation did issue that runtime command; its possible residue is
-being investigated read-only before any cleanup or compatibility change. The old
-`src/01_session_slice.sh` is a non-executing compatibility stub.
+being investigated read-only before any cleanup or compatibility change.
+`src/01_session_slice.sh` remains a non-executing compatibility stub.
 
 A validação somente leitura da fase 01 no host está registrada em
 `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt`. O relatório
