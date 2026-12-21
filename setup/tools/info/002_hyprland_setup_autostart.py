@@ -2,7 +2,7 @@
 """Coleta sanitizada dos pontos conhecidos de inicialização do setup Hyprland.
 
 Somente lê arquivos de configuração do usuário em diretórios allowlist.
-O único efeito de escrita é criar um relatório sanitizado em log/migration/.
+O único efeito de escrita é criar um relatório sanitizado em log/info/.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 HOME = Path.home()
-REPORT_DIR = PROJECT_ROOT / "log" / "migration"
-REPORT_BASENAME = "005_hyprland_setup_autostart.txt"
+REPORT_DIR = PROJECT_ROOT / "log" / "info"
+REPORT_BASENAME = "002_hyprland_setup_autostart.txt"
 MAX_FILE_BYTES = 512 * 1024
 MAX_FILES = 5000
 MAX_MATCH_LENGTH = 320

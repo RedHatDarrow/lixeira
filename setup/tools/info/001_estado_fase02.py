@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coleta sanitizada do estado da fase 02; não altera o sistema.
 
-O único efeito de escrita é gerar um relatório em log/migration/.
+O único efeito de escrita é gerar um relatório sanitizado em log/info/.
 Nenhum conteúdo de arquivo, identificador de usuário, caminho real ou
 informação de processo/ambiente é incluído no relatório.
 """
@@ -16,8 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-REPORT_DIR = PROJECT_ROOT / "log" / "migration"
-REPORT_BASENAME = "004_estado_fase02.txt"
+REPORT_DIR = PROJECT_ROOT / "log" / "info"
+REPORT_BASENAME = "001_estado_fase02.txt"
 
 SYSTEM_NAME = "30-desktop-memory-low-4g-test.conf"
 USER_NAME = "30-desktop-memory-low-4g-test.conf"

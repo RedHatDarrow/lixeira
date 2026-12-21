@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.15  
+**Versão:** 1.16  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -108,6 +108,8 @@ setup/
 │       ├── 002_politica_status_incremental_2026-12-20.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
+│   ├── info/
+│   │   └── README.md
 │   └── migration/
 │       ├── 001_estado_cachyos_fase06.txt
 │       ├── 002_validacao_base_python_e_oomd.txt
@@ -160,7 +162,9 @@ setup/
 └── tools/
     ├── info/
     │   ├── 001_estado_fase02.py
-    │   └── 002_hyprland_setup_autostart.py
+    │   ├── 002_hyprland_setup_autostart.py
+    │   ├── 003_validar_fase01_session_slice.py
+    │   └── README.md
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
     ├── 16_confirm-rofi-unit.sh
@@ -180,7 +184,9 @@ O diretório docs/ contém especificações e o histórico incremental obrigató
 - A raiz setup/ contém src/, data/, docs/, log/, tests/ e tools/ como diretórios irmãos.
 - A biblioteca do runner está em src/setup_core/.
 - O catálogo está em data/app-policy.toml, fora de src/.
-- As ferramentas de migração e os coletores em tools/info/ escrevem em log/migration/ com destinos relativos ao próprio script.
+- As ferramentas em tools/migration/ escrevem relatórios operacionais em log/migration/.
+- Os coletores de informações do host em tools/info/ escrevem exclusivamente relatórios sanitizados em log/info/.
+- Os dois grupos preservam relatórios anteriores e resolvem os destinos relativamente ao próprio script.
 - Não introduzir caminhos absolutos da máquina de desenvolvimento em código versionado.
 - Não supor que o nome da raiz local e o nome da raiz no repo sempre serão intercambiáveis. Atualmente ambos são setup, mas o contrato deve continuar robusto a essa distinção.
 
@@ -195,7 +201,7 @@ Os documentos têm papéis complementares; nenhum deles elimina a obrigação de
 3. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
 4. **Todos os arquivos de docs/stats/** formam o registro cronológico de andamento e continuidade. Descrevem o que foi realizado em cada passo, como foi implementado, o que foi validado, o que permanece pendente e quais decisões ou evidências mudaram. O conjunto inteiro deve ser lido; o arquivo mais recente complementa e, quando declarar explicitamente, atualiza informações anteriores.
 5. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
-6. **log/migration/** contém relatórios de execuções específicas no host. São evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
+6. **log/migration/** contém relatórios operacionais de migração/validação; **log/info/** contém relatórios sanitizados do host produzidos por tools/info/. Ambos são evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
 
 Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; stats preserva a sequência detalhada do que foi feito e de seu estado de validação; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
 
@@ -826,7 +832,9 @@ Ferramentas em tools/ não são etapas do runner.
 | migration/001_coletar_estado_cachyos_fase06.py | Coleta host/systemd/cgroup/OOMD, drop-ins e manifesto da fase 06; executa status/dry-run do Python 06; escreve relatório em log/migration/. |
 | migration/002_validar_base_python_e_oomd.py | Compila fontes em memória, executa testes, ajuda CLI, status/dry-run da fase 06, examina UIDs externos citados pelo oomctl; escreve relatório em log/migration/. |
 | migration/003_validar_runner_setup.py | Executa somente src/setup.py --status e --dry-run como usuário normal; escreve relatório em log/migration/. |
-| info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/migration/. |
+| info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/info/. |
+| info/002_hyprland_setup_autostart.py | Examina apenas diretórios allowlist para referências conhecidas ao autostart legado; symlinks são ignorados e resultado vazio não prova ausência fora do escopo; escreve relatório em log/info/. |
+| info/003_validar_fase01_session_slice.py | Coleta estado sanitizado do drop-in session.slice, propriedades systemd/cgroup, testes, compilação em memória e status/dry-run das fases 01/02; grava em log/info/ e não instala nem altera política. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -840,7 +848,8 @@ Coletores:
 - Coletores em tools/info/ obedecem à regra 14 do README da raiz: somente leitura quanto ao sistema, escopo mínimo e allowlist explícita de dados não privados. Não podem registrar nome de usuário, UID/GID, hostname, caminhos reais do usuário, lista de processos, argumentos, variáveis de ambiente, identificadores de máquina, conteúdo arbitrário de arquivos ou credenciais.
 - O relatório de info/001_estado_fase02.py é intencionalmente sanitizado: registra apenas estados dos cinco arquivos gerenciados, categorias genéricas de ownership/permissões e valores numéricos MemoryLow esperados/efetivos. Não imprime conteúdo, nomes de usuário, IDs ou caminhos concretos.
 - Se não for possível determinar com segurança se um dado é privado, não o coletar; perguntar ao usuário antes de ampliar o escopo.
-- O relatório do coletor de informações deve ser gravado em log/migration/; se o nome já existir, acrescentar timestamp sem substituir a evidência anterior.
+- Relatórios de tools/info/ devem ser gravados exclusivamente em log/info/; se o nome já existir, acrescentar timestamp sem substituir a evidência anterior.
+- Relatórios de tools/migration/ devem ser gravados em log/migration/. Não misturar as duas categorias.
 
 ## 14. Testes e validação
 
@@ -960,7 +969,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
-4. [ ] Executar o novo `NEXT.sh` para validar a fase 01 somente com testes, compilação, `--status` e `--dry-run`; não executar `--install` ou `--rollback`.
+4. [ ] Executar `NEXT.sh`, que chama `tools/info/003_validar_fase01_session_slice.py`, para criar relatório sanitizado em `log/info/` com estado de runtime, testes, compilação em memória e `--status`/`--dry-run`; não executar `--install`, `--auto-install` ou `--rollback`.
 5. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
 5. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 6. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
@@ -1055,5 +1064,6 @@ oomctl --no-pager dump
 | 1.13 | 20/12/2026 | Migra a fase 01 para Python com transação compartilhada, status/dry-run/rollback, verificação do estado cgroup v2 e stub Bash; atualiza o registry e prepara validação local somente leitura. |
 | 1.14 | 20/12/2026 | Revoga a política de status consolidado único. Define docs/stats como diário técnico incremental, numerado e obrigatório; exige um registro completo a cada passo material, leitura integral em ordem numérica, preservação dos registros anteriores e inclusão do novo registro no mesmo commit. Corrige as instruções de retomada e inclui o registro 002 como atualização desta política. |
 | 1.15 | 21/12/2026 | Atualiza a representação da árvore documental para refletir a sequência incremental de docs/stats sem tratar os registros futuros como uma lista fechada; nenhuma política funcional ou de instalação foi alterada. |
+| 1.16 | 21/12/2026 | Separa os destinos: tools/migration/ grava em log/migration/ e tools/info/ grava em log/info/. Introduz coletor sanitizado para validação da fase 01 e faz NEXT.sh delegar a ele, registrando dados de runtime, testes e modos somente leitura em um relatório único. |
 
 **Fim da especificação mestre do projeto setup.**
