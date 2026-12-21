@@ -1,0 +1,82 @@
+RELATÓRIO SANITIZADO — VALIDAÇÃO FASE 01 / SESSION.SLICE
+collected_at_utc=2026-12-21T03:34:33+00:00
+privacy=sem nome/UID/GID/hostname/caminhos pessoais/ambiente/processos/argumentos/conteúdo arbitrário
+scope=systemd+cgroup+drop-in, syntax, tests, status/dry-run fases 01/02
+side_effects=relatório; status/dry-run podem atualizar logs/locks privados dos componentes
+never=install, auto-install, rollback, daemon-reload, restart, set-property
+
+=== SYSTEMD / SESSION.SLICE ===
+systemd_version=systemd 262 (262.2-1-arch)
+systemd_version_exit=0
+user_manager_state=running
+user_manager_exit=0
+user_root_query_exit=0
+user_root_control_group_valid=YES
+session_slice_query_exit=0
+session_slice.LoadState=loaded
+session_slice.ActiveState=active
+session_slice.SubState=active
+session_slice.NeedDaemonReload=no
+session_slice.MemorySwapMax=0
+session_slice.CPUWeight=500
+expected_dropin_listed=YES
+dropin_content=EXACT
+dropin_owner=EXPECTED
+dropin_mode=0644
+directory.home=SAFE
+directory.config=SAFE
+directory.systemd_config=SAFE
+directory.systemd_user=SAFE
+directory.session_dropin_dir=SAFE
+session_cgroup_mapping=VALID
+cgroup.memory.swap.max=0
+cgroup.cpu.weight=500
+check.systemd_queries=PASS
+check.user_manager=PASS
+check.unit_loaded=PASS
+check.dropin_exact=PASS
+check.dropin_owner=PASS
+check.dropin_mode=PASS
+check.dropin_loaded=PASS
+check.memory_swap_max_configured=PASS
+check.cpu_weight_configured=PASS
+check.cgroup_mapping=PASS
+check.memory_swap_max_effective=PASS
+check.cpu_weight_effective=PASS
+check.directories_safe=PASS
+runtime_precheck=PASS
+
+=== PYTHON SYNTAX CHECK (IN-MEMORY) ===
+syntax_files=32
+syntax_result=PASS
+
+=== AUTOMATED TEST SUITE ===
+unittest_exit=0
+unittest_count=79
+unittest_duration=0.448
+unittest_result=OK
+
+=== PHASE 01 READ-ONLY MODES ===
+phase01_status_exit=0
+phase01_status_detail=SUCCESS: session.slice responsiveness policy is exact and effective.
+phase01_dry_run_exit=0
+phase01_dry_run_detail=[KEEP] $HOME/.config/systemd/user/session.slice.d/10-desktop-responsiveness.conf
+phase01_dry_run_detail=DRY-RUN: no configuration, runtime property or systemd manager state was changed.
+
+=== PHASE 02 REGRESSION GUARD ===
+phase02_status_exit=0
+phase02_status_detail=[SYSTEM KEEP] /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_status_detail=[SYSTEM KEEP] /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_status_detail=[SYSTEM KEEP] /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
+phase02_status_detail=[USER   KEEP] $HOME/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_status_detail=[USER   KEEP] $HOME/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_status_detail=SUCCESS: all five phase-02 drop-ins and effective MemoryLow values are exact.
+phase02_dry_run_exit=0
+phase02_dry_run_detail=[SYSTEM KEEP] /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_dry_run_detail=[SYSTEM KEEP] /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_dry_run_detail=[SYSTEM KEEP] /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
+phase02_dry_run_detail=[USER   KEEP] $HOME/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_dry_run_detail=[USER   KEEP] $HOME/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf
+phase02_dry_run_detail=DRY-RUN: no files, manifests, helpers, or systemd manager state were changed.
+
+FINAL_RESULT=PASS
