@@ -1,0 +1,22 @@
+name: Validate setup project
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "setup/**"
+      - ".github/workflows/validate-setup.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Compile setup Python sources
+        run: python3 -m compileall -q setup/src setup/tests setup/tools
+      - name: Run complete test suite
+        run: python3 -m unittest discover -s setup/tests -v
