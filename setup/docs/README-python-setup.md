@@ -216,12 +216,18 @@ and transaction tests plus runner registry/fingerprint tests. No
 host. Host validation remains pending; existing persistent configuration
 remains untouched and must be treated as KEEP.
 
-Run `bash NEXT.sh` from the repository root as the regular user. The collector
-compiles Python sources in memory, runs the full test suite, then invokes only
-`05_memory_sysctl.py --status` and `--dry-run`. The sanitized report uses the
-prefix `005_fase05_validacao_somente_leitura` in `log/info/`. It does not invoke
-Polkit, install, rollback, runtime sysctl writes, Udev reload/trigger or
-active-zram controls. Raw command output is discarded.
+The first host report (`005_fase05_validacao_somente_leitura_*`) compiled 46
+Python sources but reported 128 tests with a nonzero exit, and both phase-05
+`--status`/`--dry-run` returned nonzero. It contained no root-cause detail by
+design. The follow-up collector `tools/info/008_diagnosticar_fase05.py` is
+launched through `bash NEXT.sh` as the regular user. It repeats only the test
+suite and those two read-only phase-05 modes, then writes a sanitized report
+with prefix `006_fase05_diagnostico_somente_leitura` under `log/info/`.
+The report includes only static test identifiers, exception class names and
+allowlisted reason codes; all raw output and tracebacks are discarded. It
+does not invoke Polkit, install, rollback, runtime sysctl writes, Udev
+reload/trigger, or active-zram controls. Test commands may create temporary
+files and the phase status modes may update private logs/locks.
 
 ## Automated validation
 
