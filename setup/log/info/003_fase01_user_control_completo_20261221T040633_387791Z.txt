@@ -1,0 +1,35 @@
+DIAGNÓSTICO SANITIZADO — SESSION.SLICE / USER.CONTROL COMPLETO
+Coletado em UTC: 2026-12-21T04:06:33+00:00
+Modo: somente leitura; apenas este relatório é criado.
+
+PRIVACIDADE E ESCOPO
+- Não registra nome, UID/GID, hostname, HOME, XDG paths ou caminhos completos.
+- Classifica qualquer DropInPath com o componente user.control, independente da raiz.
+- Lê somente arquivos user.control listados pelo systemd; valida tipo, tamanho e symlinks.
+- Não executa set-property, daemon-reload, restart, install, rollback, sudo ou pkexec.
+
+ESTADO EFETIVO REPORTADO PELO SYSTEMD
+query_exit_status: 0
+LoadState: loaded
+ActiveState: active
+NeedDaemonReload: no
+MemorySwapMax: 0
+CPUWeight: 500
+
+CLASSIFICAÇÃO DOS DROP-INS
+user_control_total_count: 0
+user_control_persistent_xdg_count: 0
+user_control_persistent_default_count: 0
+user_control_runtime_expected_count: 0
+user_control_other_origin_count: 0
+other_dropins_count: 6
+user_control_MemorySwapMax: ABSENT
+user_control_CPUWeight: ABSENT
+
+INTERPRETAÇÃO
+- ABSENT indica que nenhum DropInPath user.control foi reportado para session.slice.
+- EXPECTED indica que todas as declarações legíveis coincidem com a política aprovada.
+- DIFFERENT indica ao menos uma declaração divergente; nada foi alterado.
+- INCOMPLETE_UNSAFE_OR_UNREADABLE exige inspeção local; caminhos e conteúdo foram omitidos.
+- other_origin identifica user.control fora dos diretórios XDG esperados; não presume ownership.
+- Os demais DropInPaths não são user.control e não são lidos por este coletor.
