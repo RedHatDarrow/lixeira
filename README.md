@@ -24,6 +24,7 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
 
 $> tree
 ├── README.md
+├── NEXT.sh
 ├── PROJETO
     ├── data
     ├── docs
