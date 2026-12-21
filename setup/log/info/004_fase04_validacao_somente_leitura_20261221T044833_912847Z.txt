@@ -1,0 +1,42 @@
+VALIDAÇÃO SANITIZADA — FASE 04 / ZRAM
+Coletado em UTC: 2026-12-21T04:48:33+00:00
+Modo: compilação em memória, testes automatizados, --status e --dry-run.
+
+PRIVACIDADE E LIMITES
+- Não registra nome, UID/GID, hostname, HOME, caminhos pessoais ou variáveis de ambiente.
+- Não registra conteúdo de arquivos, linhas de comando de processos ou estatísticas detalhadas do dispositivo.
+- Os textos completos de stdout/stderr são descartados; somente estados, códigos e contagens sanitizadas permanecem.
+- Os modos --status e --dry-run podem criar logs/locks locais e diretórios temporários de teste; não alteram configuração persistente do sistema.
+
+VALIDAÇÃO DE CÓDIGO
+python_sources_compiled_in_memory: 41
+compile_failures: 0
+compile_result: PASS
+unittest_result: PASS
+unittest_count: 106
+unittest_exit_code: 0
+unittest_reason: NONE
+
+VALIDAÇÃO REAL DA FASE 04
+phase04_status: PASS
+phase04_status_exit_code: 0
+phase04_status_reason: NONE
+phase04_dry_run: PASS
+phase04_dry_run_exit_code: 0
+phase04_dry_run_reason: NONE
+
+GARANTIAS DE ESCOPO
+system_configuration_write_attempted: NO
+zram_runtime_control_attempted: NO
+pkexec_invoked: NO
+daemon_reload_or_restart_attempted: NO
+install_or_rollback_attempted: NO
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- PASS confirma compilação, suíte completa e ambos os modos somente leitura no estado observado.
+- PASS_CONFIG_ABSENT significa que o --status identificou ausência do drop-in aprovado; o dry-run ainda passou.
+- NOT_INSTALLED não autoriza instalação automática; é apenas o estado observado.
+- FAIL exige revisar a causa localmente antes de qualquer instalação ou migração seguinte.
+- Nenhuma ação de instalação, rollback, reinício ou alteração do zram ativo faz parte deste coletor.
