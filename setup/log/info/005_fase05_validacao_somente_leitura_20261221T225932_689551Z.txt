@@ -1,0 +1,43 @@
+VALIDAÇÃO SANITIZADA — FASE 05 / SYSCTL + UDEV
+Coletado em UTC: 2026-12-21T22:59:32+00:00
+Modo: compilação em memória, suíte completa, --status e --dry-run.
+
+PRIVACIDADE
+- Nome, UID/GID, hostname, HOME, caminhos pessoais, ambiente e credenciais não são registrados.
+- stdout/stderr completos são descartados; somente estados, códigos e contagens permanecem.
+- Testes e modos somente leitura podem criar logs/locks privados e arquivos temporários.
+
+VALIDAÇÃO DE CÓDIGO
+python_sources_compiled_in_memory: 46
+compile_failures: 0
+compile_result: PASS
+unittest_result: FAIL
+unittest_count: 128
+unittest_exit_code: 1
+unittest_reason: NONZERO_EXIT
+
+VALIDAÇÃO REAL DA FASE 05
+phase05_status: FAIL
+phase05_status_exit_code: 1
+phase05_status_reason: NONZERO_EXIT
+phase05_dry_run: FAIL
+phase05_dry_run_exit_code: 1
+phase05_dry_run_reason: NONZERO_EXIT
+
+GARANTIAS DE ESCOPO
+persistent_system_configuration_write_attempted: NO
+runtime_sysctl_write_attempted: NO
+udev_event_trigger_attempted: NO
+udev_reload_attempted: NO
+active_zram_control_attempted: NO
+pkexec_invoked: NO
+install_or_rollback_attempted: NO
+systemd_reload_restart_or_reboot_attempted: NO
+
+RESULTADO_GLOBAL: FAIL
+
+INTERPRETAÇÃO
+- PASS exige compilação, suíte completa e ambos os modos somente leitura aprovados.
+- --status exige os dois arquivos aprovados presentes e íntegros; ausência ou divergência é FAIL.
+- --dry-run valida o plano sem instalar arquivos nem chamar o helper privilegiado.
+- FAIL exige revisão; este coletor não corrige o estado do host.
