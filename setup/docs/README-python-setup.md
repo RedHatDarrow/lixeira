@@ -233,7 +233,7 @@ The first host run exposed a report-writer defect in collector 008: `write_repor
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `c365c21` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **134 tests, OK** (workflow run `50921551198`). This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `cafee3e` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **138 tests, OK** (workflow run `50924272791`, job `157200397917`). This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 
