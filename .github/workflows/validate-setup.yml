@@ -19,4 +19,6 @@ jobs:
       - name: Compile setup Python sources
         run: python3 -m compileall -q setup/src setup/tests setup/tools
       - name: Run complete test suite
+        env:
+          PYTHONPATH: setup/src
         run: python3 -m unittest discover -s setup/tests -v
