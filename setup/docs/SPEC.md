@@ -1,12 +1,12 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.13  
+**Versão:** 1.14  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
 
-> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. Ele consolida as decisões vigentes; o único documento de status em `docs/stats/` registra o estado e a evolução consolidada. A evolução anterior dos arquivos é recuperável pelo histórico de commits do Git.
+> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. A pasta `docs/stats/` é um histórico incremental e obrigatório: cada arquivo numerado registra um passo do desenvolvimento, o que foi feito e os detalhes exatos da implementação, validação e pendências. **Nunca reduza esse histórico a um único resumo, nunca o ignore e nunca trate o histórico Git como substituto dos registros em stats.**
 
 ---
 
@@ -104,7 +104,8 @@ setup/
 │   ├── README-python-setup.md
 │   ├── SPEC.md
 │   └── stats/
-│       └── 001_sintese_consolidada_estado_projeto_2026-12-20.md
+│       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md
+│       └── 002_politica_status_incremental_2026-12-20.md
 ├── log/
 │   └── migration/
 │       ├── 001_estado_cachyos_fase06.txt
@@ -170,7 +171,7 @@ setup/
         └── README.md
 ~~~
 
-O diretório docs/ contém especificações e o único status consolidado em docs/stats/; versões anteriores desses documentos permanecem recuperáveis pelo histórico Git. O diretório log/ contém relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+O diretório docs/ contém especificações e o histórico incremental obrigatório de andamento em docs/stats/. Cada passo relevante acrescenta um novo arquivo numerado; os registros anteriores são preservados e lidos em sequência. O diretório log/ contém relatórios gerados por ferramentas/scripts. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
 
 ### 3.4 Resolução de caminhos
 
@@ -184,23 +185,60 @@ O diretório docs/ contém especificações e o único status consolidado em doc
 
 ## 4. Documentação, autoridade e manutenção desta SPEC
 
-### 4.1 Ordem de autoridade
+### 4.1 Papéis e autoridade dos documentos
 
-1. **Este arquivo SPEC.md** define a especificação normativa atual: objetivos, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
-2. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
-3. **docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md** é o único documento de status e continuidade. Ele resume o estado implementado, as decisões funcionais, a evidência conhecida, as limitações e o roadmap.
-4. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou do status consolidado, não assumir que o código está correto: registrar a divergência, investigar e propor correção.
-5. **log/migration/** contém relatórios de execuções específicas no host. São evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
-6. **README.md da raiz** contém o fluxo de leitura do repositório e a regra para coletores privados de informações do sistema.
+Os documentos têm papéis complementares; nenhum deles elimina a obrigação de ler os demais.
 
-### 4.2 Histórico e status consolidado
+1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Em particular, exige a leitura de todos os arquivos de `docs/stats/`, em ordem numérica. Essa instrução de processo não pode ser ignorada nem substituída por um resumo.
+2. **Este arquivo SPEC.md** define o contrato normativo vigente do projeto: objetivos, escopo, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
+3. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
+4. **Todos os arquivos de docs/stats/** formam o registro cronológico de andamento e continuidade. Descrevem o que foi realizado em cada passo, como foi implementado, o que foi validado, o que permanece pendente e quais decisões ou evidências mudaram. O conjunto inteiro deve ser lido; o arquivo mais recente complementa e, quando declarar explicitamente, atualiza informações anteriores.
+5. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
+6. **log/migration/** contém relatórios de execuções específicas no host. São evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
 
-- A pasta docs/stats/ contém intencionalmente apenas o arquivo 001 de síntese consolidada. Ele reúne o conteúdo relevante dos registros incrementais consultados durante a organização do projeto.
-- Os arquivos incrementais originais e a antiga subpasta old/ não fazem parte da árvore atual. Não instruir uma nova instância a procurá-los nem afirmar que continuam arquivados nessa pasta.
-- A evolução dos documentos e dos arquivos anteriores pode ser investigada pelo histórico de commits do Git, quando necessário. Essa investigação é complementar; a continuidade normal deve partir desta SPEC, do único status consolidado, do código e dos relatórios atuais.
+Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; stats preserva a sequência detalhada do que foi feito e de seu estado de validação; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
+
+### 4.2 Natureza e organização obrigatória de docs/stats/
+
+- `docs/stats/` **não é uma pasta de resumo opcional nem um local para um único status consolidado**. É o diário técnico, cronológico e incremental do projeto. Cada arquivo registra um passo concreto dado durante o desenvolvimento e mantém informação suficiente para que outra instância de IA retome o trabalho exatamente do ponto alcançado.
+- Cada passo relevante deve gerar um novo arquivo Markdown com prefixo numérico sequencial, único e crescente: `001_`, `002_`, `003_` e assim por diante. O nome deve identificar brevemente o assunto e, quando útil, incluir a data. Antes de criar um arquivo, verificar os prefixos existentes e usar o próximo número livre; nunca reutilizar um prefixo.
+- O arquivo `001_sintese_consolidada_estado_projeto_2026-12-20.md` é preservado como baseline histórico que consolidou os registros anteriores. Suas afirmações sobre existir um único status ou sobre não manter registros incrementais descrevem uma política anterior e estão **superadas a partir desta versão 1.14**. Não apagá-lo nem reescrevê-lo para simular que a política antiga nunca existiu.
+- Os registros novos são incrementais. Um arquivo posterior pode atualizar ou substituir uma informação anterior, mas deve identificar claramente o assunto/decisão/estado que está atualizando, explicar o que mudou e deixar explícita a situação vigente. A informação anterior permanece preservada para permitir compreender a evolução e as razões da mudança.
+- A numeração define a ordem de leitura. Uma nova instância deve ler **todos** os arquivos existentes em `docs/stats/`, do menor para o maior prefixo, sem pular arquivos, mesmo que o registro mais recente pareça conter um resumo. Não basta ler somente o arquivo mais novo.
+- O histórico de commits Git é complementar e útil para auditoria de diffs/autoria, mas **não substitui** os registros em `docs/stats/`. Não deixar para uma IA futura reconstruir decisões, testes ou detalhes técnicos apenas pelo Git.
+- Não apagar, compactar, consolidar ou sobrescrever registros antigos para manter apenas um resumo. Se um registro antigo contiver erro ou ficar desatualizado, acrescentar um novo registro corretivo que cite o arquivo e a informação corrigida. Preservar o registro original como histórico.
+- Os relatórios em `log/migration/` são evidências brutas ou saídas de ferramentas; não substituem o relato técnico em stats. O registro de stats deve apontar quais relatórios são relevantes e explicar o que demonstram, sem atribuir a eles resultados que não contêm.
 - Os relatórios 001–003 em log/migration/ foram coletados em 19/12/2026, antes da última reorganização de diretórios. Caminhos antigos impressos neles são evidência histórica da execução anterior, não caminhos atuais do checkout. Os coletores foram posteriormente adaptados para src/.
 
-### 4.3 Regra de atualização desta especificação
+### 4.3 Conteúdo mínimo de cada registro de andamento
+
+Cada novo arquivo em `docs/stats/` deve ser suficientemente completo para permitir continuidade sem depender da memória da instância que executou o passo. Conforme o tipo de atividade, documentar:
+
+1. **Identificação:** número, título, data, objetivo e natureza do passo (implementação, correção, decisão, teste, diagnóstico, revisão ou documentação).
+2. **Ponto de partida:** estado conhecido antes do passo, escopo autorizado e premissas relevantes.
+3. **O que foi feito:** mudanças exatas, organizadas por arquivo/caminho; responsabilidades, funções, interfaces, opções CLI, formatos, valores, fluxos, condições, invariantes e comportamento resultante. Não escrever somente “foi implementado” ou “foi corrigido”.
+4. **Decisões e motivos:** escolhas feitas, alternativas rejeitadas quando relevantes, compatibilidade preservada e relação com SPEC, políticas já instaladas e registros anteriores.
+5. **Validação:** comandos efetivamente executados, ambiente/contexto, testes aprovados/reprovados, resultados e relatórios associados. Diferenciar testes unitários/mocks, dry-run, inspeção estática e validação real no host.
+6. **Limites da evidência:** o que não foi executado ou comprovado; nunca converter intenção, preparação, código escrito, teste simulado ou dry-run em alegação de instalação/validação real.
+7. **Problemas e riscos:** falhas encontradas, divergências, regressões possíveis, decisões ainda abertas e cuidados para não repetir ações perigosas.
+8. **Estado resultante:** o que está implementado, o que está aplicado no host (somente quando comprovado), o que está apenas preparado, o que está pendente e as dependências entre etapas.
+9. **Continuidade:** próximo passo recomendado, pré-condições, arquivos que a próxima instância deve inspecionar e ações que não deve executar.
+10. **Rastreabilidade:** caminhos dos arquivos relevantes e referências aos logs/commits existentes quando conhecidos. Não incluir dados privados ou segredos do usuário.
+
+Se o passo for exclusivamente documental ou decisório, registrar explicitamente que não houve alteração de código nem execução no host. Se uma tentativa falhar ou revelar informação que altere o caminho futuro, registrar também a tentativa, o resultado e a retomada segura. Não registrar como concluído algo que tenha sido apenas proposto, preparado ou simulado.
+
+### 4.4 Regra obrigatória de atualização a cada passo
+
+- Antes de iniciar qualquer trabalho, a instância deve ler todos os registros existentes em `docs/stats/`, em ordem numérica, para conhecer o estado e as decisões acumuladas.
+- Toda mudança material no projeto — código, documentação, testes, ferramentas, políticas, estrutura, decisão aprovada, diagnóstico ou validação que avance/altere o estado conhecido — exige um novo registro numerado. A obrigação vale mesmo quando a SPEC não muda.
+- O registro deve ser escrito durante a mesma etapa de trabalho e incluído no mesmo commit das alterações que descreve. Não adiar a documentação de stats para uma sessão futura nem considerar a tarefa concluída enquanto o registro estiver ausente.
+- Antes de cada commit, conferir explicitamente que o novo registro existe, está completo, descreve fielmente o diff e distingue fatos comprovados de hipóteses/pendências. A ausência desse registro bloqueia a conclusão e o commit da etapa.
+- Não atualizar um registro anterior para documentar uma etapa nova. Acrescentar outro arquivo com o próximo prefixo.
+- A SPEC deve ser atualizada no mesmo commit quando houver mudança no contrato normativo. Mudanças de implementação sem alteração normativa continuam exigindo novo registro em stats, mas não exigem alterar a SPEC.
+- Alterações de correção em registros anteriores também recebem novo número e explicam precisamente a correção. Não editar retroativamente o histórico.
+- Não apagar nem reescrever relatórios de execução em `log/`.
+
+### 4.5 Regra de atualização desta especificação
 
 A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - objetivos, escopo ou exclusões;
@@ -208,9 +246,10 @@ A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - classificação das aplicações;
 - contratos CLI, transações, privilégios, logging ou runner;
 - estrutura de diretórios e responsabilidades dos componentes;
-- critérios de segurança, teste ou ordem de migração.
+- critérios de segurança, teste ou ordem de migração;
+- procedimentos normativos de documentação, continuidade ou governança do projeto.
 
-A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Se a implementação mudar sem alterar o contrato, atualizar o único documento docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md quando houver mudança material de estado ou evidência, sem modificar a SPEC desnecessariamente. Manter apenas um documento de status consolidado em stats/; o histórico das versões anteriores fica registrado nos commits do Git. Não apagar nem reescrever relatórios de execução em log/.
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material também deve criar um novo registro incremental em `docs/stats/`, conforme as seções 4.2–4.4; não existe exceção baseada em a mudança ser “apenas implementação” ou “apenas documentação”.
 
 Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
 
@@ -928,7 +967,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 8. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
 9. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
 10. Não introduzir rollback global sem journal coordenado de todas as etapas.
-11. Atualizar docs/SPEC.md e o único status consolidado quando houver mudanças normativas ou evidências materiais.
+11. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
 
 ### 16.2 Saneamento dos runners
 
@@ -965,7 +1004,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler integralmente o único documento de status em docs/stats/ (atualmente 001_sintese_consolidada_estado_projeto_2026-12-20.md) e os relatórios pertinentes em log/. Não procurar registros incrementais removidos da árvore atual.
+3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Hoje, 001 é o baseline histórico e 002 registra a nova política incremental; novos passos devem acrescentar 003, 004 etc. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -1013,5 +1052,6 @@ oomctl --no-pager dump
 | 1.11 | 20/12/2026 | Amplia os testes de recuperação coordenada, falhas dos dois managers, verificação efetiva, persistência do journal entre execuções e divergência dos manifestos; define as novas lacunas e a validação segura. |
 | 1.12 | 20/12/2026 | Registra a aprovação da validação 008 (23 testes focados, 66 testes totais, compileall, status e dry-run), explicita as limitações restantes dos testes simulados e remove o NEXT.sh temporário após a execução. |
 | 1.13 | 20/12/2026 | Migra a fase 01 para Python com transação compartilhada, status/dry-run/rollback, verificação do estado cgroup v2 e stub Bash; atualiza o registry e prepara validação local somente leitura. |
+| 1.14 | 20/12/2026 | Revoga a política de status consolidado único. Define docs/stats como diário técnico incremental, numerado e obrigatório; exige um registro completo a cada passo material, leitura integral em ordem numérica, preservação dos registros anteriores e inclusão do novo registro no mesmo commit. Corrige as instruções de retomada e inclui o registro 002 como atualização desta política. |
 
 **Fim da especificação mestre do projeto setup.**
