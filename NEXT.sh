@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_DIR="$ROOT_DIR/setup"
-COLLECTOR="$PROJECT_DIR/tools/info/004_inspectar_fase01_runtime_user_control.py"
+COLLECTOR="$PROJECT_DIR/tools/info/005_validar_fase01_user_control_paths.py"
 if [[ ! -d "$PROJECT_DIR/src/setup_core" ]]; then
     printf 'ERROR: project directory is missing or invalid: %s\n' "$PROJECT_DIR" >&2
     exit 1

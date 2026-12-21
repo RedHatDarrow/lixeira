@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.17  
+**Versão:** 1.18  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -106,6 +106,10 @@ setup/
 │   └── stats/
 │       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md
 │       ├── 002_politica_status_incremental_2026-12-20.md
+│       ├── 003_auditoria_completa_e_correcao_documentacao_2026-12-21.md
+│       ├── 004_coletor_fase01_e_relatorios_log_info_2026-12-21.md
+│       ├── 005_correcao_indice_stats_2026-12-21.md
+│       ├── 006_diagnostico_fase01_user_control_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -158,12 +162,16 @@ setup/
 │   ├── test_phase06.py
 │   ├── test_phase02.py
 │   ├── test_process.py
-│   └── test_runner.py
+│   ├── test_runner.py
+│   ├── test_info_collector.py
+│   └── test_info_collector_005.py
 └── tools/
     ├── info/
     │   ├── 001_estado_fase02.py
     │   ├── 002_hyprland_setup_autostart.py
     │   ├── 003_validar_fase01_session_slice.py
+    │   ├── 004_inspectar_fase01_runtime_user_control.py
+    │   ├── 005_validar_fase01_user_control_paths.py
     │   └── README.md
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
@@ -686,7 +694,7 @@ A existência de um script não significa que o runner Python o execute. Também
 
 | Componente | Implementação atual | Estado funcional documentado | Situação de migração |
 |---|---|---|---|
-| 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado com FileTransaction; aguardando validação somente leitura no host |
+| 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado com FileTransaction; testes/compilação/status/dry-run validados no host; proveniência user.control aguarda coletor 005 |
 | 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.sh | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages, validada após reboot | Bash legado; ainda não migrado |
@@ -710,7 +718,7 @@ MemorySwapMax=0
 CPUWeight=500
 ~~~
 
-O estado funcional permanece instalado e verificado com MemorySwapMax=0 e CPUWeight=500. A implementação foi migrada para src/01_session_slice.py, que usa o contrato CLI comum, FileTransaction, manifesto próprio, lock e verificação dos valores em systemctl e nos arquivos cgroup v2 memory.swap.max/cpu.weight. O componente não usa Polkit. src/01_session_slice.sh foi substituído por stub não-executável. A migração de linguagem não autoriza reinstalar a política. A validação no host está pendente e será limitada a testes, compileall, --status e --dry-run; não executar --install ou --rollback para validar a migração. Sem manifesto Python, --rollback preserva o arquivo legado e não presume ownership retroativa.
+O estado funcional permanece instalado e verificado com MemorySwapMax=0 e CPUWeight=500. A implementação foi migrada para src/01_session_slice.py, que usa o contrato CLI comum, FileTransaction, manifesto próprio, lock e verificação dos valores em systemctl e nos arquivos cgroup v2 memory.swap.max/cpu.weight. O componente não usa Polkit. src/01_session_slice.sh foi substituído por stub não-executável. A migração de linguagem não autoriza reinstalar a política. O relatório sanitizado log/info/001_fase01_session_slice_20261221T033434_440441Z.txt validou no host os testes, compilação em memória, --status e --dry-run; não executou --install ou --rollback. O relatório 002 detectou três DropInPaths que o coletor 004 não classificou por comparar as origens com XDG paths do processo coletor. O coletor 005 amplia a inspeção a todos os DropInPaths que contenham user.control. Até seu novo relatório ser revisado, não concluir ausência de overrides e não executar set-property, limpeza, --install ou --rollback. Sem manifesto Python, --rollback preserva o arquivo legado e não presume ownership retroativa.
 
 ### 11.2 Fase 02 — MemoryLow da sessão (Python)
 
@@ -835,6 +843,8 @@ Ferramentas em tools/ não são etapas do runner.
 | info/001_estado_fase02.py | Coleta somente o estado dos cinco drop-ins da fase 02 e os valores MemoryLow efetivos em systemd/cgroup; omite UID, nome de usuário, caminhos reais, conteúdo de arquivos e demais informações privadas; escreve relatório sanitizado em log/info/. |
 | info/002_hyprland_setup_autostart.py | Examina apenas diretórios allowlist para referências conhecidas ao autostart legado; symlinks são ignorados e resultado vazio não prova ausência fora do escopo; escreve relatório em log/info/. |
 | info/003_validar_fase01_session_slice.py | Coleta estado sanitizado do drop-in session.slice, propriedades systemd/cgroup, testes, compilação em memória e status/dry-run das fases 01/02; grava em log/info/ e não instala nem altera política. |
+| info/004_inspectar_fase01_runtime_user_control.py | Primeira inspeção dos DropInPaths de session.slice, comparando raízes user.control com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor; relatório 002 revelou três caminhos não classificados e não permite concluir ausência de overrides nessas origens. |
+| info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -970,7 +980,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
 4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
-5. [ ] Inspecionar a origem dos valores efetivos da fase 01, distinguindo o drop-in persistente dos caminhos `user.control` persistente/runtime. O Bash legado usava `set-property --runtime`; não remover nem recriar overrides antes de identificar o estado e sua propriedade. O `NEXT.sh` atual chama o coletor sanitizado 004 e aguarda o relatório em `log/info/002_*.txt`.
+5. [ ] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/002_fase01_runtime_user_control_20261221T035233_308198Z.txt` classificou zero arquivos nas três raízes esperadas, mas deixou três DropInPaths sem classificação; o coletor 004 comparava as origens com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor, que podem divergir das raízes do user manager. O `NEXT.sh` chama agora o coletor 005, que examina qualquer DropInPath contendo `user.control`, inclusive origens desconhecidas, e aguarda novo relatório `log/info/003_fase01_user_control_completo_*.txt`. Não remover nem recriar overrides antes de analisar essa evidência.
 6. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
 7. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 8. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
@@ -988,7 +998,7 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 
 ### 16.3 Migrações seguintes
 
-- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação somente leitura no host. O Bash legado também emitia `set-property --runtime session.slice`; a implementação Python não cria nem remove esses overrides porque não pertencem ao manifesto de arquivos. Identificar primeiro qualquer resíduo em `~/.config/systemd/user.control` ou `$XDG_RUNTIME_DIR/systemd/user.control`; não limpar nem recriar essa camada sem uma estratégia explícita de ownership e rollback.
+- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência dos valores efetivos permanece em investigação: o Bash legado emitia `set-property --runtime session.slice`, mas o relatório 002 deixou três DropInPaths não classificados porque o coletor 004 usava XDG paths do processo coletor. O coletor 005 foi criado para classificar todos os caminhos carregados que contenham `user.control`. Não limpar nem recriar essa camada sem identificar a origem e definir ownership/rollback.
 - Depois, migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
   - 04: zram;
   - 05: sysctl/Udev;
@@ -1015,7 +1025,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Hoje, 001 é o baseline histórico e 002 registra a nova política incremental; novos passos devem acrescentar 003, 004 etc. Ler também os relatórios pertinentes em log/.
+3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Os registros 001–006 compõem o histórico atual; novos passos devem acrescentar 007 e seguintes. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -1067,5 +1077,6 @@ oomctl --no-pager dump
 | 1.15 | 21/12/2026 | Atualiza a representação da árvore documental para refletir a sequência incremental de docs/stats sem tratar os registros futuros como uma lista fechada; nenhuma política funcional ou de instalação foi alterada. |
 | 1.16 | 21/12/2026 | Separa os destinos: tools/migration/ grava em log/migration/ e tools/info/ grava em log/info/. Introduz coletor sanitizado para validação da fase 01 e faz NEXT.sh delegar a ele, registrando dados de runtime, testes e modos somente leitura em um relatório único. |
 | 1.17 | 21/12/2026 | Registra a validação somente leitura da fase 01 no host e a divergência histórica do set-property --runtime entre Bash e Python. Adiciona diagnóstico sanitizado dos DropInPaths e das camadas user.control, sem alterar ou remover overrides. |
+| 1.18 | 21/12/2026 | Registra a limitação do diagnóstico user.control inicial (três DropInPaths não classificados por potencial divergência de XDG paths entre coletor e user manager). Adiciona coletor 005 e testes para inspecionar todas as origens user.control sem expor caminhos ou conteúdo. |
 
 **Fim da especificação mestre do projeto setup.**
