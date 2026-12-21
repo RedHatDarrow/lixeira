@@ -27,7 +27,7 @@ PHASE02_MODULE = importlib.util.module_from_spec(PHASE02_SPEC)
 sys.modules[PHASE02_SPEC.name] = PHASE02_MODULE
 PHASE02_SPEC.loader.exec_module(PHASE02_MODULE)
 PHASE02 = vars(PHASE02_MODULE)
-HELPER = PHASE02["ROOT_HELPER_MODULE"]
+HELPER = vars(PHASE02["ROOT_HELPER_MODULE"])
 
 
 class Phase02CoordinatorTests(unittest.TestCase):
