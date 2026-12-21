@@ -97,7 +97,7 @@ class RunnerCliTests(unittest.TestCase):
             "01_session_slice.py",
             "02_session_memory_low.py",
             "04_zram_memory_tuning.py",
-            "05_memory_sysctl.sh",
+            "05_memory_sysctl.py",
             "06_oomd_tuning.py",
             "07_app_memory_slices.sh",
             "08_app_policy.py",
@@ -120,8 +120,11 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(steps["04_zram_memory_tuning.py"].dry_run_args, ("--dry-run",))
         self.assertEqual(steps["04_zram_memory_tuning.py"].status_args, ("--status",))
         self.assertEqual(steps["04_zram_memory_tuning.py"].support_files, ("04_zram_memory_tuning_helper.py",))
-        self.assertEqual(steps["05_memory_sysctl.sh"].dependencies, ("04_zram_memory_tuning.py",))
-        self.assertEqual(steps["05_memory_sysctl.sh"].install_args, ("install",))
+        self.assertEqual(steps["05_memory_sysctl.py"].dependencies, ("04_zram_memory_tuning.py",))
+        self.assertEqual(steps["05_memory_sysctl.py"].install_args, ("--install",))
+        self.assertEqual(steps["05_memory_sysctl.py"].dry_run_args, ("--dry-run",))
+        self.assertEqual(steps["05_memory_sysctl.py"].status_args, ("--status",))
+        self.assertEqual(steps["05_memory_sysctl.py"].support_files, ("05_memory_sysctl_helper.py",))
         self.assertEqual(steps["06_oomd_tuning.py"].install_args, ("--install",))
         self.assertEqual(steps["07_app_memory_slices.sh"].install_args, ("--install",))
         self.assertEqual(steps["08_app_policy.py"].install_args, ("sync", "--install"))
@@ -145,6 +148,35 @@ class RunnerCliTests(unittest.TestCase):
             fingerprint = RUNNER.step_fingerprint(step)
         self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
         self.assertIn(SRC / "02_session_memory_low_helper.py", paths)
+
+    def test_phase05_helper_is_included_in_its_fingerprint(self) -> None:
+        step = next(step for step in RUNNER.STEP_REGISTRY if step.filename == "05_memory_sysctl.py")
+        read_bytes = Path.read_bytes
+        paths: list[Path] = []
+
+        def capture(path: Path) -> bytes:
+            paths.append(path)
+            return read_bytes(path)
+
+        from unittest.mock import patch
+
+        with patch.object(Path, "read_bytes", autospec=True, side_effect=capture):
+            fingerprint = RUNNER.step_fingerprint(step)
+        self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
+        self.assertIn(SRC / "05_memory_sysctl_helper.py", paths)
+
+    def test_legacy_phase05_shell_installer_is_non_executing_stub(self) -> None:
+        result = subprocess.run(
+            ["bash", str(SRC / "05_memory_sysctl.sh"), "install"],
+            cwd=SRC,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("legacy installer is retired", result.stdout)
 
     def test_phase04_helper_is_included_in_its_fingerprint(self) -> None:
         step = next(step for step in RUNNER.STEP_REGISTRY if step.filename == "04_zram_memory_tuning.py")

@@ -16,7 +16,7 @@ Run the commands below from the `setup/` directory.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
 The main executables are `src/setup.py` (runner), `src/06_oomd_tuning.py`,
-`src/02_session_memory_low.py` and `src/01_session_slice.py` (migrated installers),
+`src/05_memory_sysctl.py`, `src/02_session_memory_low.py` and `src/01_session_slice.py` (migrated installers),
 and `src/08_app_policy.py` (specialized application-policy utility). The
 application catalogue is outside `src/`, at `data/app-policy.toml`.
 
@@ -157,37 +157,60 @@ compiled in memory, all 106 tests passed, and phase-04 `--status` and
 `pkexec`, daemon reload or active-zram controls. Both reports are preserved in
 `log/info/`; the temporary `NEXT.sh` was removed after review.
 
-## Phase 05 — sysctl and Udev audit (Python migration pending)
+## Phase 05 — sysctl and Udev (Python migration implemented; validation pending)
 
-The approved values remain `vm.swappiness=1`, `vm.page-cluster=0`,
-`vm.watermark_boost_factor=0`, `vm.watermark_scale_factor=125`,
-`vm.dirty_background_bytes=67108864`, `vm.dirty_bytes=268435456`, and
-`vm.dirty_writeback_centisecs=1500`. Preserve `vm.vfs_cache_pressure=50`.
-The Udev rule reapplies swappiness only on the natural zram0 initialized
-event, after the vendor `30-zram.rules` sets 150. Never modify vendor files,
-run `sysctl --system`, write sysctls during install, or trigger Udev events.
+The persistent policy remains:
 
-The Bash audit identified a privileged-boundary problem: its inline helper
-is created in a user-writable staging directory and executed directly by
-`pkexec /usr/bin/bash`. The configuration payloads are checked by fixed
-SHA-256, but the privileged program itself is not installed/authenticated in
-a root-owned path. It also creates/chmods the user state directory and opens
-the log before validating the complete path ancestry. Finally, the root
-journal records hashes and owner/mode but not device/inode, so rollback
-cannot distinguish an identical-content inode replacement.
+- `vm.swappiness=1`
+- `vm.page-cluster=0`
+- `vm.watermark_boost_factor=0`
+- `vm.watermark_scale_factor=125`
+- `vm.dirty_background_bytes=67108864`
+- `vm.dirty_bytes=268435456`
+- `vm.dirty_writeback_centisecs=1500`
 
-The Python migration must use a fixed root-owned helper with verified
-owner/mode/path ancestry and fixed `apply`/`rollback` actions. Its journal
-must record device/inode, uid/gid, mode, size and SHA-256 for every CREATE
-file, retain PREPARED/COMMITTED recovery state, and never claim KEEP files.
-Rollback must preserve modified/replaced files and restore runtime sysctls
-only if their current values still equal the managed targets. Preserve
-merged `sysctl.d` and vendor Udev ordering checks, `udevadm verify`, staged
-payload hashes, and stable `/dev/zram0` identity checks. Install is persistent
-for next boot: no `sysctl -w`, `sysctl --system`, `udevadm trigger`, swapoff,
-reset or restart of the live zram. `udevadm control --reload` may be retained
-only when the managed Udev file is actually created/removed. Existing exact
-configuration must be KEEP and never rewritten during migration.
+Preserve CachyOS `vm.vfs_cache_pressure=50`; it is not part of the
+managed payload. The Udev rule reapplies swappiness=1 only on the natural
+zram0 initialized event after the vendor `30-zram.rules` value 150.
+Do not modify vendor files, write runtime sysctls during installation,
+run `sysctl --system`, or trigger Udev events.
+
+`src/05_memory_sysctl.py` implements `--dry-run`, `--status`,
+`--install`, and `--rollback`, and refuses `--auto-install`. It runs
+as the regular user and validates HOME and all private state directories
+before logs/locks/staging. Read-only modes do not invoke Polkit.
+
+`src/05_memory_sysctl_helper.py` is a fixed root-only helper installed
+through a SHA-256-authenticated, no-replace bootstrap. It lives at
+`/usr/libexec/hypr-setup/05_memory_sysctl_helper.py`, accepts only
+`apply <token>` or `rollback`, and derives fixed destinations itself.
+The root-owned journal at
+`/var/lib/cachyos-hypr-setup/05-memory-sysctl.manifest` records
+CREATE/KEEP, device/inode, uid/gid, mode, size and SHA-256, the seven
+runtime baselines, and a pending Udev reload state. The helper repeats the
+vendor zram/Udev and collision checks under its global lock.
+
+CREATE uses staged payloads and atomic no-replace hard-links. Existing exact
+files are KEEP and are never claimed. Rollback removes only the exact
+created inode and preserves an external replacement even if its content is
+identical. Runtime values are restored only when they still equal the managed
+targets. Udev is reloaded without triggering events and only when the rule
+was actually created or removed. The current zram device is never reset,
+stopped, restarted, resized or disabled.
+
+`src/05_memory_sysctl.sh` is a non-executing compatibility stub. The runner
+registers the Python implementation, includes the privileged helper in its
+fingerprint, and retains the phase-04 dependency. `tests/test_phase05.py`
+covers policy payloads, parser behavior, CREATE/KEEP, conflicts, symlinks,
+no-replace races, PREPARED recovery, inode replacement, partial rollback,
+conditional runtime restoration and Udev reload behavior.
+
+**Validation status:** the code and isolated tests have been authored but
+have not yet run in CI. No compile/test, status/dry-run, installation or
+rollback was executed on the CachyOS host in this step. Next, run repository
+CI, address any test failures, then prepare a numbered sanitized collector
+for read-only `--status`/ `--dry-run` validation on the host. Existing
+persistent configuration remains untouched and must be treated as KEEP.
 
 ## Automated validation
 
@@ -219,15 +242,15 @@ The explicit installation registry currently contains:
 1. `01_session_slice.py --install` — session responsiveness.
 2. `02_session_memory_low.py --install` — session MemoryLow hierarchy (support helper is fingerprinted, not a separate phase).
 3. `04_zram_memory_tuning.py --install` — persistent zram settings (privileged helper is fingerprinted, not a separate phase).
-4. `05_memory_sysctl.sh install` — sysctl and udev settings.
+4. `05_memory_sysctl.py --install` — sysctl and Udev settings (fixed helper is fingerprinted, not a separate phase).
 5. `06_oomd_tuning.py --install` — OOMD policy.
 6. `07_app_memory_slices.sh --install` — application slices and weights.
 7. `08_app_policy.py sync --install` — synchronize the application catalogue.
 
 The registry is an allowlist, not filesystem discovery. It excludes the
 dangerous Btrfs swapfile operation, diagnostic tools, helper scripts, the
-retired Bash runner, the retired Bash implementations of phases 01, 02 and 04,
-and the duplicate legacy `06_oomd_tuning.sh` because phases 01, 02, 04 and 06
+retired Bash runner, the retired Bash implementations of phases 01, 02, 04 and 05,
+and the duplicate legacy `06_oomd_tuning.sh` because phases 01, 02, 04, 05 and 06
 run through their Python implementations.
 
 Some legacy phases do not implement a read-only `--status` or `--dry-run`

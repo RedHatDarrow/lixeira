@@ -74,12 +74,13 @@ STEP_REGISTRY: tuple[Step, ...] = (
         description="Configuração transacional do zram para o próximo boot; não reinicia o zram atual.",
     ),
     Step(
-        filename="05_memory_sysctl.sh",
-        install_args=("install",),
+        filename="05_memory_sysctl.py",
+        install_args=("--install",),
         dry_run_args=("--dry-run",),
         status_args=("--status",),
+        support_files=("05_memory_sysctl_helper.py",),
         dependencies=("04_zram_memory_tuning.py",),
-        description="Sysctl de memória e regra udev de swappiness.",
+        description="Sysctl de memória e regra Udev de swappiness; valores persistentes, sem alterar o runtime.",
     ),
     Step(
         filename="06_oomd_tuning.py",
