@@ -52,9 +52,12 @@ The transaction layer refuses to overwrite an existing unowned file, checks
 for out-of-band edits, applies writes atomically, validates effective state,
 and rolls back automatically after a failed apply/validation.
 
-The manifest schema is new (`schema: 1`) and is not compatible with development
-manifest formats from the earlier Bash/Python scripts. No compatibility layer
-is maintained by design.
+The shared-library manifest schema is new (`schema: 1`) and is not compatible
+with development manifests from earlier Bash/Python scripts. The phase-05 root
+journal is a deliberate transition exception: the unprivileged component can
+recognize the exact historical Bash `FORMAT=2` record for read-only
+verification and a no-op install, but never converts or rewrites it. Because
+that format lacks device/inode identity, automatic rollback is refused.
 
 ## First migrated component
 
@@ -205,16 +208,18 @@ covers policy payloads, parser behavior, CREATE/KEEP, conflicts, symlinks,
 no-replace races, PREPARED recovery, inode replacement, partial rollback,
 conditional runtime restoration and Udev reload behavior.
 
-**Validation status:** the first GitHub Actions run compiled the sources
-successfully but failed nine tests in the new phase: eight journal parser
-errors (a bytes variable was used instead of the decoded JSON object) and one
-policy assertion that counted a preservation comment as an active directive.
-Both defects were corrected. The rerun at commit `a1b4540` passed:
-`compileall` PASS and **121 tests, OK**, including all 13 phase-05 policy
-and transaction tests plus runner registry/fingerprint tests. No
-`--status`, `--dry-run`, installation or rollback was run on the CachyOS
-host. Host validation remains pending; existing persistent configuration
-remains untouched and must be treated as KEEP.
+**Validation status:** the first GitHub Actions run compiled
+the sources successfully but failed nine tests (eight journal parser errors
+and one policy assertion). Both defects were corrected. The rerun at commit
+`a1b4540` passed compileall and **121 tests, OK**. Later host reports show
+the test suite passing with **143 tests**, and identify the existing root
+journal as a structurally valid committed Bash `FORMAT=2` record. The
+Python phase now has a strict compatibility reader: it checks the exact
+field set, current payload hashes, approved target values and both target
+files; status/dry-run may validate and install is a no-op. Automatic rollback
+of this legacy journal is refused because it contains no inode identity.
+The retest of these new host code paths remains pending. The persistent
+configuration and journal have not been modified.
 
 The first host report (`005_fase05_validacao_somente_leitura_*`) compiled 46
 Python sources but reported 128 tests with a nonzero exit, and both phase-05

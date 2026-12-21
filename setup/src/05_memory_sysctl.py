@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import types
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -391,7 +392,67 @@ def _target_state(path: Path, payload: bytes) -> tuple[str, dict[str, Any] | Non
     }
 
 
-def _read_manifest_unprivileged() -> dict[str, Any] | None:
+@dataclass(frozen=True)
+class LegacyManifest:
+    state: str
+    sysctl_created: bool
+    udev_created: bool
+    before_runtime: dict[str, int]
+    sysctl_sha256: str
+    udev_sha256: str
+
+
+def _parse_legacy_manifest(data: bytes) -> LegacyManifest | None:
+    lines = data.splitlines()
+    if not lines or lines[0] != b"FORMAT=2":
+        return None
+    try:
+        text = data.decode("ascii")
+    except UnicodeError as exc:
+        raise ConflictError("Legacy phase-05 root journal is not valid ASCII.") from exc
+
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line or line.count("=") != 1:
+            raise ConflictError("Legacy phase-05 root journal is malformed.")
+        key, value = line.split("=", 1)
+        if not key or not value or key in values:
+            raise ConflictError("Legacy phase-05 root journal has duplicate or empty fields.")
+        values[key] = value
+
+    expected = {
+        "FORMAT", "STATE", "SYSCTL_CREATED", "UDEV_CREATED",
+        "SYSCTL_SHA256", "UDEV_SHA256",
+    }
+    expected.update(f"BEFORE_{key}" for key in KEYS)
+    expected.update(f"TARGET_{key}" for key in KEYS)
+    if set(values) != expected or values.get("FORMAT") != "2":
+        raise ConflictError("Legacy phase-05 root journal does not contain the exact format-2 field set.")
+    if values["STATE"] not in {"PREPARED", "COMMITTED"}:
+        raise ConflictError("Legacy phase-05 root journal has an unsupported state.")
+    if values["SYSCTL_CREATED"] not in {"0", "1"} or values["UDEV_CREATED"] not in {"0", "1"}:
+        raise ConflictError("Legacy phase-05 root journal has invalid ownership flags.")
+    if values["SYSCTL_SHA256"] != _sha(SYSCTL_BYTES) or values["UDEV_SHA256"] != _sha(UDEV_BYTES):
+        raise ConflictError("Legacy phase-05 root journal belongs to a different policy payload.")
+
+    before_runtime: dict[str, int] = {}
+    for key in KEYS:
+        before = values[f"BEFORE_{key}"]
+        if not before.isdecimal() or values[f"TARGET_{key}"] != str(TARGET_VALUES[key]):
+            raise ConflictError("Legacy phase-05 root journal contains invalid runtime policy values.")
+        before_runtime[key] = int(before)
+
+    return LegacyManifest(
+        state=values["STATE"],
+        sysctl_created=values["SYSCTL_CREATED"] == "1",
+        udev_created=values["UDEV_CREATED"] == "1",
+        before_runtime=before_runtime,
+        sysctl_sha256=values["SYSCTL_SHA256"],
+        udev_sha256=values["UDEV_SHA256"],
+    )
+
+
+def _read_manifest_unprivileged() -> dict[str, Any] | LegacyManifest | None:
     if not ROOT_STATE_DIR.exists() and not ROOT_STATE_DIR.is_symlink():
         return None
     _validate_system_directory(ROOT_STATE_DIR)
@@ -405,6 +466,9 @@ def _read_manifest_unprivileged() -> dict[str, Any] | None:
     ):
         raise ConflictError("Root transaction journal metadata is unsafe.")
     data, _ = _read_regular(ROOT_MANIFEST)
+    legacy_journal = _parse_legacy_manifest(data)
+    if legacy_journal is not None:
+        return legacy_journal
     try:
         journal = json.loads(data.decode("utf-8"))
     except (UnicodeError, json.JSONDecodeError) as exc:
@@ -433,10 +497,20 @@ def _read_manifest_unprivileged() -> dict[str, Any] | None:
     return journal
 
 
-def inspect_plan() -> tuple[str, dict[str, Any] | None]:
+def inspect_plan() -> tuple[str, dict[str, Any] | LegacyManifest | None]:
     journal = _read_manifest_unprivileged()
     sysctl_state, sysctl_identity = _target_state(SYSCTL_FILE, SYSCTL_BYTES)
     udev_state, udev_identity = _target_state(UDEV_FILE, UDEV_BYTES)
+    if isinstance(journal, LegacyManifest):
+        if journal.state != "COMMITTED":
+            raise TransactionError(
+                "An unfinished legacy phase-05 transaction exists; automatic recovery is disabled."
+            )
+        if sysctl_state != "EXACT" or udev_state != "EXACT":
+            raise ConflictError(
+                "Legacy phase-05 journal does not match both exact managed configuration files."
+            )
+        return "KEEP_LEGACY_COMMITTED", journal
     if journal is None:
         if sysctl_state == "EXACT" and udev_state == "EXACT":
             return "KEEP_PREEXISTING", None
@@ -522,7 +596,9 @@ def _read_runtime() -> dict[str, int]:
     return result
 
 
-def _preflight(logger: logging.Logger, *, for_status: bool) -> tuple[str, dict[str, Any] | None, dict[str, int], tuple[str, int, int]]:
+def _preflight(
+    logger: logging.Logger, *, for_status: bool
+) -> tuple[str, dict[str, Any] | LegacyManifest | None, dict[str, int], tuple[str, int, int]]:
     if os.geteuid() == 0 or UID <= 0:
         raise PreflightError("Run phase 05 as the regular desktop user, not as root.")
     _validate_system_directory(SYSCTL_DIR)
@@ -534,7 +610,7 @@ def _preflight(logger: logging.Logger, *, for_status: bool) -> tuple[str, dict[s
     plan, journal = inspect_plan()
     runtime = _read_runtime()
     zram = _read_zram_identity()
-    if plan in {"KEEP_PREEXISTING", "KEEP_MANAGED"}:
+    if plan in {"KEEP_PREEXISTING", "KEEP_MANAGED", "KEEP_LEGACY_COMMITTED"}:
         verify_merged_sysctl(require_values=True)
         verify_udev(UDEV_FILE)
     else:
@@ -671,6 +747,10 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             if journal is None:
                 logger.info("No phase-05 root transaction exists; no system changes are owned.")
                 return
+            if isinstance(journal, LegacyManifest):
+                raise PreflightError(
+                    "Automatic rollback is disabled for the legacy format-2 journal because it has no inode identity; the journal and configuration files were left untouched."
+                )
             ensure_root_helper(_helper_source())
             run_root_helper("rollback")
             logger.info("Phase-05 transaction rollback completed.")
@@ -679,7 +759,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
     with FileLock(LOCK_PATH):
         plan, journal, runtime_before, zram_before = _preflight(logger, for_status=(mode is Mode.STATUS))
         if mode is Mode.STATUS:
-            if plan not in {"KEEP_PREEXISTING", "KEEP_MANAGED"}:
+            if plan not in {"KEEP_PREEXISTING", "KEEP_MANAGED", "KEEP_LEGACY_COMMITTED"}:
                 raise PreflightError("The two approved phase-05 configuration files are not both installed.")
             after_runtime = _read_runtime()
             _verify_live_unchanged(zram_before)
@@ -688,6 +768,9 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             logger.info("SUCCESS: both phase-05 files and merged policy are valid; no changes made.")
             if plan == "KEEP_PREEXISTING":
                 logger.info("The exact files predate the Python transaction and remain unowned KEEP state.")
+            elif plan == "KEEP_LEGACY_COMMITTED":
+                logger.info("A committed legacy Bash journal and both exact configuration files were recognized without conversion.")
+                logger.info("The legacy journal is preserved; automatic rollback is disabled because it has no inode identities.")
             return
 
         if mode is Mode.DRY_RUN:
@@ -707,6 +790,9 @@ def run(mode: Mode, logger: logging.Logger) -> None:
         if mode is Mode.INSTALL:
             if plan in {"KEEP_PREEXISTING", "KEEP_MANAGED"}:
                 logger.info("Both exact targets are already present; no file will be rewritten.")
+                return
+            if plan == "KEEP_LEGACY_COMMITTED":
+                logger.info("A committed legacy Bash transaction is already present; no file or journal will be rewritten.")
                 return
             token = secrets.token_hex(16)
             stage = _stage_dir(token)

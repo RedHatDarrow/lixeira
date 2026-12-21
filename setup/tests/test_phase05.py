@@ -74,6 +74,124 @@ kernel.pid_max = 4194304
         self.assertNotIn("kernel.pid_max", parsed)
 
 
+
+def make_legacy_phase05_manifest(
+    *,
+    state: str = "COMMITTED",
+    sysctl_created: str = "1",
+    udev_created: str = "1",
+    overrides: dict[str, str] | None = None,
+) -> bytes:
+    values = {
+        "FORMAT": "2",
+        "STATE": state,
+        "SYSCTL_CREATED": sysctl_created,
+        "UDEV_CREATED": udev_created,
+        "SYSCTL_SHA256": PHASE05._sha(PHASE05.SYSCTL_BYTES),
+        "UDEV_SHA256": PHASE05._sha(PHASE05.UDEV_BYTES),
+    }
+    for key in PHASE05.KEYS:
+        values[f"BEFORE_{key}"] = "50"
+        values[f"TARGET_{key}"] = str(PHASE05.TARGET_VALUES[key])
+    values.update(overrides or {})
+    return ("\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n").encode("ascii")
+
+
+class LegacyPhase05ManifestTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.legacy = PHASE05._parse_legacy_manifest(make_legacy_phase05_manifest())
+        self.logger = logging.getLogger(f"legacy-phase05-test-{id(self)}")
+        self.logger.handlers.clear()
+        self.logger.addHandler(logging.NullHandler())
+
+    def test_committed_legacy_manifest_is_parsed_against_current_payloads(self) -> None:
+        self.assertIsInstance(self.legacy, PHASE05.LegacyManifest)
+        self.assertEqual(self.legacy.state, "COMMITTED")
+        self.assertTrue(self.legacy.sysctl_created)
+        self.assertTrue(self.legacy.udev_created)
+        self.assertEqual(set(self.legacy.before_runtime), set(PHASE05.KEYS))
+        self.assertEqual(self.legacy.sysctl_sha256, PHASE05._sha(PHASE05.SYSCTL_BYTES))
+        self.assertEqual(self.legacy.udev_sha256, PHASE05._sha(PHASE05.UDEV_BYTES))
+
+    def test_legacy_manifest_with_preexisting_targets_preserves_keep_flags(self) -> None:
+        parsed = PHASE05._parse_legacy_manifest(
+            make_legacy_phase05_manifest(sysctl_created="0", udev_created="0")
+        )
+        self.assertFalse(parsed.sysctl_created)
+        self.assertFalse(parsed.udev_created)
+
+    def test_legacy_manifest_from_different_payload_is_rejected(self) -> None:
+        with self.assertRaises(PHASE05.ConflictError):
+            PHASE05._parse_legacy_manifest(
+                make_legacy_phase05_manifest(overrides={"SYSCTL_SHA256": "0" * 64})
+            )
+
+    def test_legacy_manifest_with_wrong_target_or_incomplete_fields_is_rejected(self) -> None:
+        wrong_target = make_legacy_phase05_manifest(
+            overrides={"TARGET_vm.swappiness": "150"}
+        )
+        incomplete = make_legacy_phase05_manifest().replace(b"UDEV_CREATED=1\\n", b"")
+        with self.assertRaises(PHASE05.ConflictError):
+            PHASE05._parse_legacy_manifest(wrong_target)
+        with self.assertRaises(PHASE05.ConflictError):
+            PHASE05._parse_legacy_manifest(incomplete)
+
+    def test_inspect_plan_accepts_only_committed_legacy_journal_with_exact_targets(self) -> None:
+        identity = {"dev": 1, "ino": 2, "uid": 0, "gid": 0, "mode": 0o644, "size": 10, "sha256": "x"}
+        with patch.object(PHASE05, "_read_manifest_unprivileged", return_value=self.legacy), patch.object(
+            PHASE05, "_target_state", side_effect=[("EXACT", identity), ("EXACT", identity)]
+        ):
+            plan, journal = PHASE05.inspect_plan()
+        self.assertEqual(plan, "KEEP_LEGACY_COMMITTED")
+        self.assertIs(journal, self.legacy)
+
+    def test_inspect_plan_rejects_legacy_transaction_that_is_not_committed(self) -> None:
+        prepared = PHASE05._parse_legacy_manifest(make_legacy_phase05_manifest(state="PREPARED"))
+        with patch.object(PHASE05, "_read_manifest_unprivileged", return_value=prepared), patch.object(
+            PHASE05, "_target_state", side_effect=[("EXACT", {}), ("EXACT", {})]
+        ):
+            with self.assertRaises(PHASE05.TransactionError):
+                PHASE05.inspect_plan()
+
+    def test_inspect_plan_rejects_missing_or_changed_legacy_targets(self) -> None:
+        with patch.object(PHASE05, "_read_manifest_unprivileged", return_value=self.legacy), patch.object(
+            PHASE05, "_target_state", side_effect=[("EXACT", {}), ("MISSING", None)]
+        ):
+            with self.assertRaises(PHASE05.ConflictError):
+                PHASE05.inspect_plan()
+
+    def test_status_recognizes_legacy_state_without_rewriting_it(self) -> None:
+        runtime = {key: 50 for key in PHASE05.KEYS}
+        zram = ("lzo-rle", 8589934592, 100)
+        with patch.object(PHASE05, "FileLock"), patch.object(PHASE05, "_preflight", return_value=(
+            "KEEP_LEGACY_COMMITTED", self.legacy, runtime, zram
+        )), patch.object(PHASE05, "_read_runtime", side_effect=[runtime, runtime]), patch.object(
+            PHASE05, "_verify_live_unchanged"
+        ):
+            PHASE05.run(PHASE05.Mode.STATUS, self.logger)
+
+    def test_rollback_refuses_legacy_journal_without_invoking_privileged_helper(self) -> None:
+        with patch.object(PHASE05, "FileLock"), patch.object(
+            PHASE05, "_read_manifest_unprivileged", return_value=self.legacy
+        ), patch.object(PHASE05, "_require_interactive"), patch.object(
+            PHASE05, "ensure_root_helper"
+        ) as ensure_root_helper:
+            with self.assertRaises(PHASE05.PreflightError):
+                PHASE05.run(PHASE05.Mode.ROLLBACK, self.logger)
+        ensure_root_helper.assert_not_called()
+
+    def test_install_treats_committed_legacy_journal_as_no_op(self) -> None:
+        runtime = {key: 50 for key in PHASE05.KEYS}
+        zram = ("lzo-rle", 8589934592, 100)
+        with patch.object(PHASE05, "FileLock"), patch.object(PHASE05, "_require_interactive"), patch.object(
+            PHASE05, "_preflight", return_value=(
+                "KEEP_LEGACY_COMMITTED", self.legacy, runtime, zram
+            )
+        ), patch.object(PHASE05, "ensure_root_helper") as ensure_root_helper:
+            PHASE05.run(PHASE05.Mode.INSTALL, self.logger)
+        ensure_root_helper.assert_not_called()
+
+
 class SystemPolicyTransactionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()

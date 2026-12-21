@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.28  
+**Versão:** 1.29  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -717,7 +717,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.py + src/04_zram_memory_tuning_helper.py (+ Bash stub) | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages; efeito no próximo boot | Python com helper root transacional, CLI status/dry-run/install/rollback, no-replace e journal por identidade; CI e validação somente leitura no CachyOS aprovadas (106 testes, status/dry-run PASS) |
-| 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python implementado com helper root fixo/autenticado, journal por inode e rollback condicional; testes automatizados e validação host somente leitura pendentes |
+| 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
@@ -875,6 +875,25 @@ ou reboot durante instalação/validação da migração. udevadm control --relo
 é permitido somente na aplicação real/rollback quando a regra foi criada
 ou removida; status e dry-run não recarregam o daemon.
 
+**Compatibilidade de transição com o journal Bash legado:** o arquivo
+`/var/lib/cachyos-hypr-setup/05-memory-sysctl.manifest` pode conter o formato
+texto `FORMAT=2` criado pela implementação Bash anterior. O processo Python
+sem privilégio reconhece esse formato somente após validar o conjunto exato
+dos 20 campos, estado, flags CREATE/KEEP, sete snapshots numéricos, sete
+targets aprovados e SHA-256 dos dois payloads atuais. Em seguida, exige que
+ambos os arquivos gerenciados existam com conteúdo exato e metadados
+root:root/0644. `--status` e `--dry-run` podem validar esse estado; uma
+chamada `--install` retorna sem mudanças e sem converter/regravar o journal.
+Um estado legado PREPARED ou qualquer divergência falha fechado.
+
+O formato Bash não registra device/inode. Por isso, ele **não prova a
+identidade do objeto atualmente no caminho** com o rigor exigido pelo helper
+Python. A reversão automática de journal legado é explicitamente recusada
+antes de chamar Polkit/helper. O journal e os dois arquivos permanecem
+intocados; qualquer recuperação de um estado legado exige revisão manual
+separada. O helper privilegiado e o journal JSON atual mantêm o contrato
+por identidade para transações criadas pela implementação Python.
+
 ### Implementação Python atual
 
 - `src/05_memory_sysctl.py` usa `run_installer` e oferece
@@ -910,16 +929,16 @@ ou removida; status e dry-run não recarregam o daemon.
   restauração runtime condicional e reload Udev. Os testes usam somente
   diretórios temporários e callbacks simulados.
 
-**Estado de validação:** a primeira execução do GitHub Actions compilou
-os fontes, mas a suíte falhou em nove casos (oito erros no parser do journal
-e uma asserção que confundia comentário com diretiva ativa). Ambos os
-defeitos foram corrigidos. A repetição do workflow no commit
-`a1b4540` passou: `compileall` PASS e **121 testes, OK**, incluindo 13
-testes transacionais/política da fase 05 e os testes de registry/fingerprint.
-A validação host ainda está pendente: nenhum `--status`, `--dry-run`,
-install ou rollback foi executado no CachyOS nesta etapa. O próximo passo é
-preparar coletor sanitizado numerado para status e dry-run no host. A política
-persistente existente permanece intocada e deverá ser tratada como KEEP.
+**Estado de validação:** a CI original da migração passou com 121 testes.
+A coleta host identificou o journal antigo como
+`LEGACY_FORMAT_2_VALID_COMMITTED` e, em uma execução subsequente, todos os
+143 testes passaram. Os modos `--status`/`--dry-run` ainda falhavam apenas
+porque a implementação Python esperava JSON. A implementação de transição
+agora reconhece o journal legado sem conversão e mantém rollback bloqueado
+por ausência de inode. A validação host dos novos caminhos de compatibilidade
+ainda precisa ser repetida; até lá, não declarar a fase 05 fechada. Nenhuma
+instalação, rollback ou alteração da configuração persistente foi executada.
+
 
 ### 11.5 Fase 06 — OOMD Python
 
@@ -1276,5 +1295,6 @@ oomctl --no-pager dump
 | 1.26 | 21/12/2026 | Migra a fase 05 sysctl/Udev para Python com helper root fixo/autenticado, journal por inode, no-replace, restauração runtime condicional e runner atualizado. A validação automatizada e a validação host somente leitura ainda estão pendentes; nenhuma instalação/rollback foi executada. |
 | 1.27 | 21/12/2026 | Registra a primeira execução CI da fase 05: compileall passou, mas nove testes falharam por referência à variável errada no parser do journal e asserção que incluía comentário. Corrige os dois defeitos; CI rerun pendente. |
 | 1.28 | 21/12/2026 | Registra o CI rerun da fase 05 aprovado no commit a1b4540: compileall PASS e 121 testes OK; validação host somente leitura continua pendente. |
+| 1.29 | 21/12/2026 | Define compatibilidade restrita para o journal Bash formato 2: leitura/status/dry-run e install no-op somente após validar os 20 campos, hashes, alvos e metadados; bloqueia rollback legado por ausência de identidade inode. |
 
 **Fim da especificação mestre do projeto setup.**
