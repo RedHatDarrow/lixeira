@@ -293,11 +293,12 @@ class Transaction:
                 if matches(self.target, ident, self.owner):
                     self.target.unlink()
                     _fsync(self.config_dir)
-                elif state == "committed":
-                    data["state"] = "rollback_failed"
-                    write_json(self.journal_path, data, self.owner)
+                elif state in {"committed", "rollback_failed"}:
+                    if state == "committed":
+                        data["state"] = "rollback_failed"
+                        write_json(self.journal_path, data, self.owner)
                     raise HelperError("Committed target was replaced or modified; it was preserved.")
-                # Different target during prepared state is external and is preserved.
+                # A different target during prepared state is external and is preserved.
             stage_name = data.get("stage_name")
             if stage_name:
                 stage = self.config_dir / stage_name

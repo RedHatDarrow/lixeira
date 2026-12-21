@@ -145,6 +145,10 @@ class RootTransactionTests(unittest.TestCase):
             self.transaction.journal_path, self.target, (self.uid, self.gid)
         )
         self.assertEqual(journal["state"], "rollback_failed")
+        with self.assertRaises(HELPER.HelperError):
+            self.transaction.rollback()
+        self.assertTrue(self.transaction.journal_path.is_file())
+        self.assertEqual(self.target.read_bytes(), HELPER.CONTENT)
 
     def test_symlinked_config_directory_is_rejected(self) -> None:
         self.config_dir.parent.mkdir(parents=True, exist_ok=True)
