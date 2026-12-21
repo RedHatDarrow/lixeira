@@ -66,15 +66,19 @@ STEP_REGISTRY: tuple[Step, ...] = (
         description="Hierarquia MemoryLow de 4 GiB/1 GiB.",
     ),
     Step(
-        filename="04_zram_memory_tuning.sh",
-        description="Configuração persistente do zram para o próximo boot; não reinicia o zram atual.",
+        filename="04_zram_memory_tuning.py",
+        install_args=("--install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        support_files=("04_zram_memory_tuning_helper.py",),
+        description="Configuração transacional do zram para o próximo boot; não reinicia o zram atual.",
     ),
     Step(
         filename="05_memory_sysctl.sh",
         install_args=("install",),
         dry_run_args=("--dry-run",),
         status_args=("--status",),
-        dependencies=("04_zram_memory_tuning.sh",),
+        dependencies=("04_zram_memory_tuning.py",),
         description="Sysctl de memória e regra udev de swappiness.",
     ),
     Step(

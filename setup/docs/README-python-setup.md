@@ -113,14 +113,9 @@ recreated, and no phase-01 install or rollback was run. The temporary root
 `NEXT.sh` used for this collection was removed before the documentation
 commit. `src/01_session_slice.sh` remains a non-executing compatibility stub.
 
-## Phase 04 audit — zram migration pending
+## Phase 04 — zram (Python migration)
 
-The legacy `src/04_zram_memory_tuning.sh` stages the exact approved
-configuration and exercises `zram-generator` against an isolated temporary
-root before and after installation. It compares the stable identity of the
-active `/dev/zram0` before and after; its stated behavior is persistent
-configuration for the next boot, without resetting, stopping or restarting
-the running device. Preserve the exact policy:
+The policy remains unchanged and persistent for the next boot:
 
 ```ini
 [zram0]
@@ -130,22 +125,30 @@ swap-priority = 100
 options = discard=pages
 ```
 
-The audit found migration blockers: the current user-side state/log paths are
-not guarded comprehensively against symlinked or wrongly owned ancestors;
-the privileged `install -D` path does not provide a root-side no-replace
-transaction if the destination appears after preflight; and failure cleanup
-identifies a file by content only, without a persistent root-owned journal
-binding rollback to the exact created file identity. The phase has no explicit
-read-only `--dry-run` or `--status`, nor a deliberate `--rollback` contract,
-while the runner currently launches it without fixed mode arguments.
+`src/04_zram_memory_tuning.py` implements `--dry-run`, `--status`,
+`--install`, and `--rollback`. It runs as the regular user, validates the
+private state/log paths, checks active `/dev/zram0` identity before and
+after, confirms `lzo-rle` support, verifies the merged generator config, and
+runs the real `zram-generator` with isolated `ZRAM_GENERATOR_ROOT` trees
+before and after a change. It does not reset, stop, restart, resize or disable
+the active zram device; the persistent setting is for the next boot only.
 
-The Python migration must add read-only status/dry-run, a narrow root helper
-with fixed destinations, root-side path validation, atomic no-replace
-creation, a root-owned journal recording CREATE/KEEP and file identity, and
-rollback that removes only the unchanged file created by this transaction.
-All generator preflight checks and the approved configuration must be
-preserved. No host installation, reboot or live zram manipulation is part
-of the migration validation.
+`src/04_zram_memory_tuning_helper.py` is a narrow privileged helper installed
+through Polkit only when a new target file is needed. It accepts fixed
+`apply`/`rollback` actions, uses a root-owned journal, creates the
+configuration by atomic no-replace hard-link, and binds rollback to the
+created inode/device, owner, mode, size and SHA-256. Existing exact config
+without a journal is treated as pre-existing KEEP and never claimed by this
+transaction. Divergent files and replaced objects are preserved. The legacy
+`src/04_zram_memory_tuning.sh` is now a non-executing compatibility stub.
+
+The runner registers the Python phase with explicit `--install`,
+`--dry-run`, and `--status` arguments; the helper is included in the
+fingerprint and Phase 05 depends on the new Python filename. Automated
+isolated tests cover policy parity, create/keep, conflicts, identity-safe
+rollback, symlinks, no-replace races and staging recovery. Host validation
+with read-only modes remains pending. Do not run install/rollback or reboot
+as part of migration validation.
 
 ## Runner
 
@@ -172,7 +175,7 @@ The explicit installation registry currently contains:
 
 1. `01_session_slice.py --install` — session responsiveness.
 2. `02_session_memory_low.py --install` — session MemoryLow hierarchy (support helper is fingerprinted, not a separate phase).
-3. `04_zram_memory_tuning.sh` — persistent zram settings.
+3. `04_zram_memory_tuning.py --install` — persistent zram settings (privileged helper is fingerprinted, not a separate phase).
 4. `05_memory_sysctl.sh install` — sysctl and udev settings.
 5. `06_oomd_tuning.py --install` — OOMD policy.
 6. `07_app_memory_slices.sh --install` — application slices and weights.
@@ -180,8 +183,8 @@ The explicit installation registry currently contains:
 
 The registry is an allowlist, not filesystem discovery. It excludes the
 dangerous Btrfs swapfile operation, diagnostic tools, helper scripts, the
-retired Bash runner, the retired Bash implementations of phases 01 and 02,
-and the duplicate legacy `06_oomd_tuning.sh` because phases 01, 02 and 06
+retired Bash runner, the retired Bash implementations of phases 01, 02 and 04,
+and the duplicate legacy `06_oomd_tuning.sh` because phases 01, 02, 04 and 06
 run through their Python implementations.
 
 Some legacy phases do not implement a read-only `--status` or `--dry-run`
