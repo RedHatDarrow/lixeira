@@ -209,11 +209,12 @@ conditional runtime restoration and Udev reload behavior.
 successfully but failed nine tests in the new phase: eight journal parser
 errors (a bytes variable was used instead of the decoded JSON object) and one
 policy assertion that counted a preservation comment as an active directive.
-Both defects were corrected in the following commit; the CI rerun is pending.
-No `--status`, `--dry-run`, installation or rollback was run on the CachyOS
-host in this step. After CI passes, prepare a numbered sanitized collector
-for read-only validation. Existing persistent configuration remains
-untouched and must be treated as KEEP.
+Both defects were corrected. The rerun at commit `a1b4540` passed:
+`compileall` PASS and **121 tests, OK**, including all 13 phase-05 policy
+and transaction tests plus runner registry/fingerprint tests. No
+`--status`, `--dry-run`, installation or rollback was run on the CachyOS
+host. Host validation remains pending; existing persistent configuration
+remains untouched and must be treated as KEEP.
 
 ## Automated validation
 

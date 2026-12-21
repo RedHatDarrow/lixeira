@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.27  
+**Versão:** 1.28  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -120,6 +120,7 @@ setup/
 │       ├── 014_fechamento_fase04_auditoria_fase05_2026-12-21.md
 │       ├── 015_migracao_fase05_python_sysctl_udev_2026-12-21.md
 │       ├── 016_correcao_primeiro_ci_fase05_2026-12-21.md
+│       ├── 017_validacao_ci_fase05_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -910,15 +911,15 @@ ou removida; status e dry-run não recarregam o daemon.
   diretórios temporários e callbacks simulados.
 
 **Estado de validação:** a primeira execução do GitHub Actions compilou
-os fontes com sucesso, mas a suíte falhou em nove casos da nova etapa: oito
-erros no parser do journal (uso da variável de bytes em vez do objeto JSON
-decodificado) e uma asserção que confundia o comentário de preservação de
-`vfs_cache_pressure=50` com uma diretiva ativa. Ambos os defeitos foram
-corrigidos no commit seguinte; a repetição do CI ainda está pendente. Nenhum
-`--status`, `--dry-run`, install ou rollback foi executado no host nesta
-etapa. Após CI aprovado, preparar coletor sanitizado numerado para status e
-dry-run no CachyOS. A política persistente existente permanece intocada e
-deverá ser tratada como KEEP.
+os fontes, mas a suíte falhou em nove casos (oito erros no parser do journal
+e uma asserção que confundia comentário com diretiva ativa). Ambos os
+defeitos foram corrigidos. A repetição do workflow no commit
+`a1b4540` passou: `compileall` PASS e **121 testes, OK**, incluindo 13
+testes transacionais/política da fase 05 e os testes de registry/fingerprint.
+A validação host ainda está pendente: nenhum `--status`, `--dry-run`,
+install ou rollback foi executado no CachyOS nesta etapa. O próximo passo é
+preparar coletor sanitizado numerado para status e dry-run no host. A política
+persistente existente permanece intocada e deverá ser tratada como KEEP.
 
 ### 11.5 Fase 06 — OOMD Python
 
@@ -1274,5 +1275,6 @@ oomctl --no-pager dump
 | 1.25 | 21/12/2026 | Fecha a validação de leitura da fase 04 com dois relatórios host idênticos: 41 fontes compiladas, 106 testes, status/dry-run PASS. Remove NEXT.sh e registra a auditoria da fase 05, incluindo a correção necessária da fronteira privilegiada e do journal antes da migração Python. |
 | 1.26 | 21/12/2026 | Migra a fase 05 sysctl/Udev para Python com helper root fixo/autenticado, journal por inode, no-replace, restauração runtime condicional e runner atualizado. A validação automatizada e a validação host somente leitura ainda estão pendentes; nenhuma instalação/rollback foi executada. |
 | 1.27 | 21/12/2026 | Registra a primeira execução CI da fase 05: compileall passou, mas nove testes falharam por referência à variável errada no parser do journal e asserção que incluía comentário. Corrige os dois defeitos; CI rerun pendente. |
+| 1.28 | 21/12/2026 | Registra o CI rerun da fase 05 aprovado no commit a1b4540: compileall PASS e 121 testes OK; validação host somente leitura continua pendente. |
 
 **Fim da especificação mestre do projeto setup.**
