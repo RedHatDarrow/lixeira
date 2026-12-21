@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.18  
+**Versão:** 1.19  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -110,6 +110,8 @@ setup/
 │       ├── 004_coletor_fase01_e_relatorios_log_info_2026-12-21.md
 │       ├── 005_correcao_indice_stats_2026-12-21.md
 │       ├── 006_diagnostico_fase01_user_control_2026-12-21.md
+│       ├── 007_correcao_coleta_user_control_2026-12-21.md
+│       ├── 008_correcao_contagem_user_control_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -980,7 +982,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
 4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
-5. [ ] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/002_fase01_runtime_user_control_20261221T035233_308198Z.txt` classificou zero arquivos nas três raízes esperadas, mas deixou três DropInPaths sem classificação; o coletor 004 comparava as origens com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor, que podem divergir das raízes do user manager. O `NEXT.sh` chama agora o coletor 005, que examina qualquer DropInPath contendo `user.control`, inclusive origens desconhecidas, e aguarda novo relatório `log/info/003_fase01_user_control_completo_*.txt`. Não remover nem recriar overrides antes de analisar essa evidência.
+5. [ ] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/002_fase01_runtime_user_control_20261221T035233_308198Z.txt` classificou zero arquivos nas duas raízes user.control que reconhecia, mas deixou três DropInPaths sem classificação; o coletor 004 comparava as origens com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor, que podem divergir das raízes do user manager. O `NEXT.sh` chama agora o coletor 005, que examina qualquer DropInPath contendo `user.control`, inclusive origens desconhecidas, e aguarda novo relatório `log/info/003_fase01_user_control_completo_*.txt`. Não remover nem recriar overrides antes de analisar essa evidência.
 6. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
 7. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 8. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
@@ -1025,7 +1027,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Os registros 001–006 compõem o histórico atual; novos passos devem acrescentar 007 e seguintes. Ler também os relatórios pertinentes em log/.
+3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Os registros 001–008 compõem o histórico atual; novos passos devem acrescentar 009 e seguintes. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -1078,5 +1080,6 @@ oomctl --no-pager dump
 | 1.16 | 21/12/2026 | Separa os destinos: tools/migration/ grava em log/migration/ e tools/info/ grava em log/info/. Introduz coletor sanitizado para validação da fase 01 e faz NEXT.sh delegar a ele, registrando dados de runtime, testes e modos somente leitura em um relatório único. |
 | 1.17 | 21/12/2026 | Registra a validação somente leitura da fase 01 no host e a divergência histórica do set-property --runtime entre Bash e Python. Adiciona diagnóstico sanitizado dos DropInPaths e das camadas user.control, sem alterar ou remover overrides. |
 | 1.18 | 21/12/2026 | Registra a limitação do diagnóstico user.control inicial (três DropInPaths não classificados por potencial divergência de XDG paths entre coletor e user manager). Adiciona coletor 005 e testes para inspecionar todas as origens user.control sem expor caminhos ou conteúdo. |
+| 1.19 | 21/12/2026 | Corrige a contagem de raízes user.control que o coletor 004 reconhecia: eram duas (persistente e runtime), enquanto três DropInPaths permaneceram sem classificação. Atualiza o registro 007 e o plano de continuidade para refletir essa contagem. |
 
 **Fim da especificação mestre do projeto setup.**

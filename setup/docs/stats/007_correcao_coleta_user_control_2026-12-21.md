@@ -15,7 +15,7 @@ O relatório de host `log/info/002_fase01_runtime_user_control_20261221T035233_3
 - `session.slice` carregado e ativo;
 - `NeedDaemonReload=no`;
 - `MemorySwapMax=0` e `CPUWeight=500`;
-- zero arquivos classificados pelo coletor 004 nas três raízes `user.control` que ele reconheceu;
+- zero arquivos classificados pelo coletor 004 nas duas raízes `user.control` que ele reconhecia;
 - três `DropInPaths` carregados não classificados como uma dessas raízes.
 
 O resultado não era suficiente para concluir que não existia override `user.control`. O coletor 004 construía suas raízes a partir de `XDG_CONFIG_HOME` e `XDG_RUNTIME_DIR` do processo que o executava. O user manager pode ter sido iniciado com caminhos XDG diferentes; por isso, um drop-in `user.control` carregado a partir de outra raiz poderia aparecer entre os três desconhecidos.
