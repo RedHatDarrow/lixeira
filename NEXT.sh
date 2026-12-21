@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# Entry point for the sanitized, read-only phase-05 host validation.
+
 ROOT="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 
 if (( EUID == 0 )); then

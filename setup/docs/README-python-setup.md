@@ -225,7 +225,7 @@ active-zram controls. Raw command output is discarded.
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run recorded 121 passing tests at commit `5a3d38b`. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `b730598` passed `bash -n NEXT.sh`, Python compileall and the full suite with **128 tests, OK**. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 
