@@ -16,6 +16,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from setup_core.errors import PreflightError
+from setup_core.transaction import FileChange, FileTransaction
 
 PHASE02_SPEC = importlib.util.spec_from_file_location(
     "phase02_under_test",
@@ -113,6 +114,347 @@ class Phase02CoordinatorTests(unittest.TestCase):
         self.assertEqual(removed, [True])
         self.assertEqual(effective_verifications, [{"snapshot": "pre-install"}])
         self.assertGreaterEqual(len(coordinator_writes), 3)
+
+
+class Phase02CoordinatedRecoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.user_root = self.root / ".config" / "systemd" / "user"
+        self.user_root.mkdir(parents=True)
+        self.state_root = self.root / ".local" / "state" / "hypr-setup"
+        self.coordinator_path = self.state_root / "transactions" / "coordinator.json"
+        self.user_manifest_path = self.state_root / "transactions" / "user.json"
+        self.logger = logging.getLogger("phase02-coordinated-recovery-test")
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def effective_baseline(self) -> dict[str, dict[str, int]]:
+        uid = PHASE02["UID"]
+        return {
+            "system:user.slice": {"configured": 0, "effective": 0},
+            f"system:user-{uid}.slice": {"configured": 0, "effective": 0},
+            f"system:user@{uid}.service": {"configured": 0, "effective": 0},
+            "user:session.slice": {"configured": 0, "effective": 0},
+            "user:session-graphical.slice": {"configured": 0, "effective": 0},
+        }
+
+    def coordinator_data(self) -> dict:
+        return {
+            "schema": 1,
+            "component": PHASE02["COMPONENT"],
+            "state": "committed",
+            "files": {},
+            "effective_before": self.effective_baseline(),
+            "system_started": True,
+            "system_rollback_completed": True,
+            "user_started": True,
+            "user_rollback_completed": False,
+            "user_reload_required": True,
+        }
+
+    def test_user_manager_reload_failure_is_recoverable_after_restart(self) -> None:
+        target = self.user_root / "session.slice.d" / "policy.conf"
+        component = FileTransaction(
+            "phase02-user-test",
+            self.user_manifest_path,
+            self.logger,
+            allowed_roots=[self.user_root],
+        )
+        component.install([FileChange.text(target, "[Slice]\nMemoryLow=1G\n")])
+
+        reload_calls = 0
+
+        class FakeUser:
+            def daemon_reload(_self) -> None:
+                nonlocal reload_calls
+                reload_calls += 1
+                if reload_calls == 1:
+                    raise RuntimeError("simulated user-manager daemon-reload failure")
+
+        class FakeSystem:
+            pass
+
+        helper_calls: list[str] = []
+        with patch.dict(PHASE02, {
+            "COORDINATOR_MANIFEST": self.coordinator_path,
+            "TRANSACTION_DIR": self.coordinator_path.parent,
+            "run_privileged_helper": lambda action, _mode, _logger: helper_calls.append(action),
+            "verify_effective_state": lambda *_args: None,
+        }):
+            data = self.coordinator_data()
+            PHASE02["_write_coordinator"](data)
+
+            with self.assertRaises(PHASE02["TransactionError"]):
+                PHASE02["_rollback_coordinator"](
+                    data,
+                    component,
+                    FakeUser(),
+                    FakeSystem(),
+                    PHASE02["Mode"].ROLLBACK,
+                    self.logger,
+                )
+
+            persisted = PHASE02["_coordinator_data"]()
+            self.assertIsNotNone(persisted)
+            self.assertTrue(persisted["system_rollback_completed"])
+            self.assertFalse(persisted["user_rollback_completed"])
+            self.assertEqual(component.status()["state"], "rollback_failed")
+            self.assertFalse(target.exists())
+
+            # Reload the coordinator from disk, as a new process would after a crash.
+            PHASE02["_rollback_coordinator"](
+                persisted,
+                component,
+                FakeUser(),
+                FakeSystem(),
+                PHASE02["Mode"].ROLLBACK,
+                self.logger,
+            )
+
+            self.assertIsNone(PHASE02["_coordinator_data"]())
+
+        self.assertEqual(reload_calls, 2)
+        self.assertEqual(helper_calls, [])
+        self.assertIsNone(component.status())
+        self.assertFalse(target.exists())
+
+    def test_effective_verification_failure_retains_coordinator_without_repeating_rollbacks(self) -> None:
+        class FakeComponent:
+            def __init__(self) -> None:
+                self.manifest = {"state": "committed"}
+                self.rollback_calls = 0
+
+            def status(self):
+                return self.manifest
+
+            def rollback(self, *, activate=None) -> None:
+                self.rollback_calls += 1
+                self.manifest = None
+
+        class FakeUser:
+            @staticmethod
+            def daemon_reload() -> None:
+                return None
+
+        class FakeSystem:
+            pass
+
+        component = FakeComponent()
+        helper_calls: list[str] = []
+        verification_calls = 0
+
+        def verify(*_args) -> None:
+            nonlocal verification_calls
+            verification_calls += 1
+            if verification_calls == 1:
+                raise RuntimeError("simulated post-rollback effective-state mismatch")
+
+        with patch.dict(PHASE02, {
+            "COORDINATOR_MANIFEST": self.coordinator_path,
+            "TRANSACTION_DIR": self.coordinator_path.parent,
+            "run_privileged_helper": lambda action, _mode, _logger: helper_calls.append(action),
+            "verify_effective_state": verify,
+        }):
+            data = self.coordinator_data()
+            data["user_reload_required"] = False
+            data["system_rollback_completed"] = False
+            PHASE02["_write_coordinator"](data)
+
+            with self.assertRaises(PHASE02["TransactionError"]):
+                PHASE02["_rollback_coordinator"](
+                    data,
+                    component,
+                    FakeUser(),
+                    FakeSystem(),
+                    PHASE02["Mode"].ROLLBACK,
+                    self.logger,
+                )
+
+            persisted = PHASE02["_coordinator_data"]()
+            self.assertIsNotNone(persisted)
+            self.assertEqual(persisted["state"], "rollback_failed")
+            self.assertTrue(persisted["system_rollback_completed"])
+            self.assertTrue(persisted["user_rollback_completed"])
+            self.assertTrue(persisted["recovery_errors"])
+
+            # Verification can be retried without repeating either manager rollback.
+            PHASE02["_rollback_coordinator"](
+                persisted,
+                component,
+                FakeUser(),
+                FakeSystem(),
+                PHASE02["Mode"].ROLLBACK,
+                self.logger,
+            )
+
+            self.assertIsNone(PHASE02["_coordinator_data"]())
+
+        self.assertEqual(helper_calls, ["rollback"])
+        self.assertEqual(component.rollback_calls, 1)
+        self.assertEqual(verification_calls, 2)
+        self.assertIsNone(component.manifest)
+
+
+class Phase02RunFailureTests(unittest.TestCase):
+    def test_install_failure_after_user_commit_rolls_back_both_managers(self) -> None:
+        class FakeLock:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> bool:
+                return False
+
+        class FakeManager:
+            def __init__(self, events: list[str]) -> None:
+                self.events = events
+
+            def daemon_reload(self) -> None:
+                self.events.append("user-daemon-reload")
+
+        class FakeComponent:
+            def __init__(self, events: list[str]) -> None:
+                self.events = events
+                self.manifest = None
+                self.rollback_calls = 0
+
+            def status(self):
+                return self.manifest
+
+            def install(self, _changes, *, activate=None) -> None:
+                self.events.append("user-apply")
+                if activate is not None:
+                    activate()
+                self.manifest = {"state": "committed"}
+
+            def rollback(self, *, activate=None) -> None:
+                self.events.append("user-rollback")
+                self.rollback_calls += 1
+                if activate is not None:
+                    activate()
+                self.manifest = None
+
+        baseline = {
+            "system:user.slice": {"configured": 0, "effective": 0},
+            f"system:user-{PHASE02['UID']}.slice": {"configured": 0, "effective": 0},
+            f"system:user@{PHASE02['UID']}.service": {"configured": 0, "effective": 0},
+            "user:session.slice": {"configured": 0, "effective": 0},
+            "user:session-graphical.slice": {"configured": 0, "effective": 0},
+        }
+
+        for failure_point in ("system_apply", "effective_verification"):
+            with self.subTest(failure_point=failure_point):
+                events: list[str] = []
+                helper_calls: list[str] = []
+                removed: list[bool] = []
+                coordinator_writes: list[dict] = []
+                component = FakeComponent(events)
+
+                def helper(action, _mode, _logger) -> None:
+                    helper_calls.append(action)
+                    events.append(f"system-{action}")
+                    if failure_point == "system_apply" and action == "apply":
+                        raise RuntimeError("simulated system-manager apply failure")
+
+                def verify_effective(*_args) -> None:
+                    if failure_point == "effective_verification":
+                        raise RuntimeError("simulated effective-state verification failure")
+
+                class FakeSystemDropinTransaction:
+                    def __init__(self, _uid: int) -> None:
+                        pass
+
+                with patch.dict(PHASE02, {
+                    "SystemdClient": lambda *_args, **_kwargs: FakeManager(events),
+                    "check_static_prerequisites": lambda *_args: None,
+                    "user_transaction": lambda _logger: component,
+                    "FileLock": lambda _path: FakeLock(),
+                    "_coordinator_data": lambda: None,
+                    "inspect_plan": lambda *_args: (
+                        [(Path("/temporary/user.conf"), "CREATE")],
+                        [(Path("/temporary/system.conf"), "CREATE")],
+                    ),
+                    "capture_effective_state": lambda *_args: baseline,
+                    "ensure_root_helper_installed": lambda *_args: None,
+                    "run_privileged_helper": helper,
+                    "verify_effective": verify_effective,
+                    "verify_effective_state": lambda *_args: None,
+                    "_write_coordinator": lambda data: coordinator_writes.append(dict(data)),
+                    "_remove_coordinator": lambda: removed.append(True),
+                    "_require_interactive": lambda: None,
+                    "user_changes": lambda: [],
+                }):
+                    with patch.object(
+                        PHASE02["ROOT_HELPER_MODULE"],
+                        "SystemDropinTransaction",
+                        FakeSystemDropinTransaction,
+                    ):
+                        with self.assertRaises(PHASE02["TransactionError"]):
+                            PHASE02["run"](
+                                PHASE02["Mode"].INSTALL,
+                                logging.getLogger("phase02-run-failure-test"),
+                            )
+
+                self.assertEqual(helper_calls, ["apply", "rollback"])
+                self.assertEqual(component.rollback_calls, 1)
+                self.assertIsNone(component.manifest)
+                self.assertEqual(removed, [True])
+                self.assertTrue(coordinator_writes)
+                self.assertLess(events.index("system-rollback"), events.index("user-rollback"))
+
+    def test_rollback_refuses_divergent_coordinator_and_user_manifests(self) -> None:
+        class FakeLock:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args) -> bool:
+                return False
+
+        class FakeManager:
+            @staticmethod
+            def daemon_reload() -> None:
+                return None
+
+        class FakeComponent:
+            def __init__(self, manifest) -> None:
+                self.manifest = manifest
+
+            def status(self):
+                return self.manifest
+
+        class FakeSystemDropinTransaction:
+            def __init__(self, _uid: int) -> None:
+                pass
+
+        cases = (
+            ("committed coordinator without user manifest", {"state": "committed"}, None),
+            ("user manifest without coordinator", None, {"state": "committed"}),
+        )
+        for label, coordinator, user_manifest in cases:
+            with self.subTest(label=label):
+                events: list[str] = []
+                component = FakeComponent(user_manifest)
+                with patch.dict(PHASE02, {
+                    "SystemdClient": lambda *_args, **_kwargs: FakeManager(),
+                    "check_static_prerequisites": lambda *_args: None,
+                    "user_transaction": lambda _logger: component,
+                    "FileLock": lambda _path: FakeLock(),
+                    "_coordinator_data": lambda: coordinator,
+                    "run_privileged_helper": lambda action, *_args: events.append(action),
+                    "_require_interactive": lambda: events.append("interactive"),
+                }):
+                    with patch.object(
+                        PHASE02["ROOT_HELPER_MODULE"],
+                        "SystemDropinTransaction",
+                        FakeSystemDropinTransaction,
+                    ):
+                        with self.assertRaises(PHASE02["TransactionError"]):
+                            PHASE02["run"](
+                                PHASE02["Mode"].ROLLBACK,
+                                logging.getLogger("phase02-journal-divergence-test"),
+                            )
+                self.assertEqual(events, [])
 
 
 class Phase02EffectiveRollbackTests(unittest.TestCase):
@@ -214,6 +556,24 @@ class Phase02HelperTests(unittest.TestCase):
             self.assertFalse((self.system_root / path).exists())
         self.assertFalse(self.state_root.joinpath(f"{self.uid}.json").exists())
         self.assertEqual(self.reloads, 2)
+
+    def test_apply_removes_created_dropins_when_system_reload_fails(self) -> None:
+        calls = 0
+
+        def reload_with_one_failure() -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("simulated system-manager daemon-reload failure")
+
+        self.transaction.reload_callback = reload_with_one_failure
+        with self.assertRaises(HELPER["HelperError"]):
+            self.transaction.apply()
+
+        for relative, _content in self.transaction.targets:
+            self.assertFalse((self.system_root / relative).exists())
+        self.assertFalse(self.state_root.joinpath(f"{self.uid}.json").exists())
+        self.assertEqual(calls, 2)
 
     def test_committed_apply_refuses_to_recreate_a_removed_target(self) -> None:
         self.assertTrue(self.transaction.apply())
