@@ -146,16 +146,20 @@ The runner registers the Python phase with explicit `--install`,
 `--dry-run`, and `--status` arguments; the helper is included in the
 fingerprint and Phase 05 depends on the new Python filename. Automated
 isolated tests cover policy parity, create/keep, conflicts, identity-safe
-rollback, symlinks, no-replace races and staging recovery. GitHub Actions
-validation at commit `9a99bff` completed successfully: `compileall` passed and
-the full suite reported 100 tests, including all 10 phase-04 tests. The initial
-CI attempt exposed a discovery-path issue in two existing test modules
-(`setup_core` was not on `PYTHONPATH`); the workflow now sets
-`PYTHONPATH=setup/src`. Host validation with read-only modes remains pending. Run `git pull --ff-only` and then `./NEXT.sh` from the repository root as the regular user. Review and publish the generated `setup/log/info/004_fase04_validacao_somente_leitura_*.txt` report. Do not run install/rollback or reboot as part of migration validation.
+rollback, symlinks, no-replace races and staging recovery. GitHub Actions validation at commit `2cdf153` completed successfully:
+`compileall` passed and the full suite reported **106 tests**, including the
+10 phase-04 transaction tests and six collector tests. The initial CI attempt
+exposed a discovery-path issue in two existing test modules (`setup_core` was
+not on `PYTHONPATH`); the workflow now sets `PYTHONPATH=setup/src`. Host
+validation with read-only modes remains pending. Run `git pull --ff-only` and
+then `./NEXT.sh` from the repository root as the regular user. Review and
+publish the generated
+`setup/log/info/004_fase04_validacao_somente_leitura_*.txt` report. Do not run
+install/rollback or reboot as part of migration validation.
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The successful run recorded 100 passing tests. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run recorded 106 passing tests. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 

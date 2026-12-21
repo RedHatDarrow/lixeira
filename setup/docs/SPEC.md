@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.23  
+**Versão:** 1.24  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -116,6 +116,7 @@ setup/
 │       ├── 010_migracao_fase04_python_zram_2026-12-21.md
 │       ├── 011_validacao_ci_fase04_zram_2026-12-21.md
 │       ├── 012_validacao_host_fase04_zram_2026-12-21.md
+│       ├── 013_validacao_ci_coletor006_fase04_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -789,8 +790,8 @@ fase 05 aponta para a nova fase 04.
 
 A migração foi implementada. O GitHub Actions executou
 `python3 -m compileall -q setup/src setup/tests setup/tools` e a suíte
-completa com `PYTHONPATH=setup/src`: 100 testes passaram, incluindo os 10
-testes da fase 04. O coletor `tools/info/006_validar_fase04_readonly.py`,
+completa com `PYTHONPATH=setup/src`: 106 testes passaram, incluindo os 10
+testes da fase 04 e os seis novos testes do coletor 006. O coletor `tools/info/006_validar_fase04_readonly.py`,
 chamado exclusivamente por `NEXT.sh`, está preparado para a validação
 somente leitura no host: compila fontes em memória, executa a suíte, chama
 `--status` e `--dry-run` e grava um relatório sanitizado em `log/info/`.
@@ -1147,5 +1148,6 @@ oomctl --no-pager dump
 | 1.21 | 21/12/2026 | Migra a fase 04 zram para Python com helper root transacional, journal por identidade, CLI somente leitura e rollback; atualiza registry/dependência da fase 05, stub Bash e testes. A validação host somente leitura permanece pendente. |
 | 1.22 | 21/12/2026 | Registra a validação automatizada no GitHub Actions: compileall aprovado e 100 testes aprovados após corrigir PYTHONPATH da descoberta; atualiza a tabela do registry e a referência ao workflow permanente. A validação somente leitura no host permanece pendente. |
 | 1.23 | 21/12/2026 | Cria o coletor 006 e NEXT.sh para validar no CachyOS a compilação, suíte, --status e --dry-run da fase 04; relatório sanitizado 004 pendente. Nenhuma instalação ou alteração do zram ativo será executada. |
+| 1.24 | 21/12/2026 | Confirma no GitHub Actions a compilação e 106 testes, incluindo os seis testes do coletor 006; registra a atualização sem antecipar a validação real no host. |
 
 **Fim da especificação mestre do projeto setup.**
