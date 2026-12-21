@@ -51,8 +51,11 @@ class Step:
 # from being offered. Failed prerequisites block their dependent phases.
 STEP_REGISTRY: tuple[Step, ...] = (
     Step(
-        filename="01_session_slice.sh",
-        description="Proteção de responsividade da session.slice (MemorySwapMax e CPUWeight).",
+        filename="01_session_slice.py",
+        install_args=("--install",),
+        dry_run_args=("--dry-run",),
+        status_args=("--status",),
+        description="Proteção transacional de responsividade da session.slice (MemorySwapMax e CPUWeight).",
     ),
     Step(
         filename="02_session_memory_low.py",

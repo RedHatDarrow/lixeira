@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.12  
+**Versão:** 1.13  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -119,6 +119,7 @@ setup/
 │       ├── 007_validacao_fase02_python_20261221T003156Z.txt
 │       └── 008_validacao_fase02_recovery_20261221T021721Z.txt
 ├── src/
+│   ├── 01_session_slice.py
 │   ├── 01_session_slice.sh
 │   ├── 02_session_memory_low.py
 │   ├── 02_session_memory_low_helper.py
@@ -149,6 +150,7 @@ setup/
 ├── tests/
 │   ├── test_core.py
 │   ├── test_filesystem.py
+│   ├── test_phase01.py
 │   ├── test_phase06.py
 │   ├── test_phase02.py
 │   ├── test_process.py
@@ -545,7 +547,7 @@ Registry de instalação atual, na ordem de execução:
 
 | Ordem | Script | Argumentos de instalação | Observação |
 |---:|---|---|---|
-| 1 | 01_session_slice.sh | sem argumentos | fase legada sem modo próprio de dry-run/status |
+| 1 | 01_session_slice.py | --install | fase Python transacional; também oferece --dry-run, --status e --rollback |
 | 2 | 02_session_memory_low.py | --install | helper system-manager fixo; o helper auxiliar entra no fingerprint |
 | 3 | 04_zram_memory_tuning.sh | sem argumentos | configuração persistente; não reinicia o zram ativo |
 | 4 | 05_memory_sysctl.sh | install | fase sysctl/udev com helper Polkit próprio |
@@ -555,7 +557,7 @@ Registry de instalação atual, na ordem de execução:
 
 As fases 05, 07 e 08 têm dependências declaradas no registry. Uma fase que falha bloqueia as fases dependentes e interrompe a sequência para evitar efeitos adicionais em estado incerto. Uma fase que o usuário pula não é declarada concluída; o preflight da própria fase dependente ainda precisa comprovar as pré-condições reais.
 
-O runner executa a fase 02 por src/02_session_memory_low.py e inclui src/02_session_memory_low_helper.py no fingerprint dessa etapa, sem registrar o helper como fase independente. O Bash src/02_session_memory_low.sh foi substituído por stub não-executável. A fase 06 continua sendo executada exclusivamente por src/06_oomd_tuning.py; a implementação Bash duplicada fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
+O runner executa a fase 01 por src/01_session_slice.py, com modos explícitos de instalação, status e dry-run. O Bash src/01_session_slice.sh foi substituído por stub não-executável. A fase 01 usa o drop-in persistente como fonte da verdade, transação compartilhada e verificação de MemorySwapMax/CPUWeight também nos arquivos cgroup v2; não cria um override separado via set-property --runtime. O runner executa a fase 02 por src/02_session_memory_low.py e inclui src/02_session_memory_low_helper.py no fingerprint dessa etapa, sem registrar o helper como fase independente. O Bash src/02_session_memory_low.sh foi substituído por stub não-executável. A fase 06 continua sendo executada exclusivamente por src/06_oomd_tuning.py; a implementação Bash duplicada fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
 
 Comandos, a partir da raiz setup/:
 
@@ -638,8 +640,8 @@ A existência de um script não significa que o runner Python o execute. Também
 
 | Componente | Implementação atual | Estado funcional documentado | Situação de migração |
 |---|---|---|---|
-| 01 — session responsiveness | src/01_session_slice.sh | instalado: MemorySwapMax=0, CPUWeight=500 | Bash legado; ainda não migrado |
-| 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado; validação no host pendente; Bash antigo é stub |
+| 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado com FileTransaction; aguardando validação somente leitura no host |
+| 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.sh | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages, validada após reboot | Bash legado; ainda não migrado |
 | 05 — sysctl | src/05_memory_sysctl.sh | configuração persistente instalada/validada; runtime é aplicado conforme boot/Udev | Bash legado; ainda não migrado |
@@ -647,7 +649,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
 | 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | CLI especializado; sync --install incluído no registry |
-| runner Python | src/setup.py | registry explícito das fases 01, 02, 04, 05, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
+| runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04, 05, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
 | fase 09 | não existe script dedicado confirmado | revisão/migração de scopes | pendente |
 | fase 10 | não existe script dedicado confirmado | integração/validação dos launchers | pendente |
@@ -662,7 +664,7 @@ MemorySwapMax=0
 CPUWeight=500
 ~~~
 
-O estado documentado está instalado e verificado. O script é antigo, não usa o contrato Python universal e não possui a mesma transação/rollback do núcleo compartilhado. Não reexecutar sem necessidade. O arquivo atual também consulta session.slice com systemctl --user sem --no-pager, divergindo da convenção obrigatória; corrigir isso em uma revisão futura de código, sem alterar a política já aplicada.
+O estado funcional permanece instalado e verificado com MemorySwapMax=0 e CPUWeight=500. A implementação foi migrada para src/01_session_slice.py, que usa o contrato CLI comum, FileTransaction, manifesto próprio, lock e verificação dos valores em systemctl e nos arquivos cgroup v2 memory.swap.max/cpu.weight. O componente não usa Polkit. src/01_session_slice.sh foi substituído por stub não-executável. A migração de linguagem não autoriza reinstalar a política. A validação no host está pendente e será limitada a testes, compileall, --status e --dry-run; não executar --install ou --rollback para validar a migração. Sem manifesto Python, --rollback preserva o arquivo legado e não presume ownership retroativa.
 
 ### 11.2 Fase 02 — MemoryLow da sessão (Python)
 
@@ -751,7 +753,7 @@ O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pe
 - `--auto-install`: nunca chama Polkit. Só valida quando todos os cinco destinos já estão exact; se houver CREATE, falha antes de qualquer alteração.
 - `--rollback`: reverte somente os arquivos criados/gerenciados pela transação Python coordenada. Se não existir coordenador, preserva os drop-ins legados preexistentes.
 
-**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` para validar a migração. A validação 008 executou somente os testes, compileall, `--status` e `--dry-run`; o `NEXT.sh` temporário foi removido após a revisão do relatório.
+**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` nem `--rollback` para validar a migração. A validação 008 da fase 02 executou somente os testes, compileall, `--status` e `--dry-run`; seu `NEXT.sh` foi removido após a revisão do relatório. O NEXT.sh da fase 01 é uma nova validação separada e está temporariamente presente na raiz.
 
 ### 12.5 Validação de recuperação aprovada e lacunas restantes
 
@@ -917,8 +919,9 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
-3. [x] Remover o `NEXT.sh` temporário após a revisão do relatório; não há comandos locais pendentes desta validação.
-4. Migrar gradualmente as fases Bash restantes (01, 04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
+3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
+4. [ ] Executar o novo `NEXT.sh` para validar a fase 01 somente com testes, compilação, `--status` e `--dry-run`; não executar `--install` ou `--rollback`.
+5. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
 5. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 6. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 7. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
@@ -929,14 +932,14 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.2 Saneamento dos runners
 
-O src/setup.sh e src/02_session_memory_low.sh versionados são stubs inofensivos. O src/setup.py executa as fases registradas em sequência quando chamado manualmente; sem argumentos ou com --install, exige TTY e pede confirmação individual por fase. O call-site externo no Hyprland não é gerenciado por este repositório; o usuário decidiu removê-lo manualmente. O coletor não examinou o diretório ~/.config/hypr por ser symlink, então não se afirma que a chamada já foi removida.
+O src/setup.sh, src/01_session_slice.sh e src/02_session_memory_low.sh versionados são stubs inofensivos. O src/setup.py executa as fases registradas em sequência quando chamado manualmente; sem argumentos ou com --install, exige TTY e pede confirmação individual por fase. O call-site externo no Hyprland não é gerenciado por este repositório; o usuário decidiu removê-lo manualmente. O coletor não examinou o diretório ~/.config/hypr por ser symlink, então não se afirma que a chamada já foi removida.
 
-O NEXT.sh temporário usado para a validação 008 não faz parte da árvore atual: foi removido após a execução e revisão do relatório. A configuração externa de autostart continua fora do escopo do repositório. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
+O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver comandos locais de validação definidos para a etapa em andamento; deve ser removido antes do commit que encerra essa validação, se não houver novas ações locais pendentes. A configuração externa de autostart continua fora do escopo do repositório. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
 
 ### 16.3 Migrações seguintes
 
-- Migrar fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
-  - 01: session responsiveness;
+- A fase 01 (session responsiveness) foi migrada para Python; validar no host somente por testes, compilação, --status e --dry-run, sem executar --install ou --rollback para provar a migração.
+- Depois, migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
   - 04: zram;
   - 05: sysctl/Udev;
   - 07: app subtree.
@@ -1009,5 +1012,6 @@ oomctl --no-pager dump
 | 1.10 | 20/12/2026 | Consolida o resultado da validação da fase 02 no host: 61 testes, compilação, status e dry-run aprovados; registra a limpeza do NEXT.sh temporário. |
 | 1.11 | 20/12/2026 | Amplia os testes de recuperação coordenada, falhas dos dois managers, verificação efetiva, persistência do journal entre execuções e divergência dos manifestos; define as novas lacunas e a validação segura. |
 | 1.12 | 20/12/2026 | Registra a aprovação da validação 008 (23 testes focados, 66 testes totais, compileall, status e dry-run), explicita as limitações restantes dos testes simulados e remove o NEXT.sh temporário após a execução. |
+| 1.13 | 20/12/2026 | Migra a fase 01 para Python com transação compartilhada, status/dry-run/rollback, verificação do estado cgroup v2 e stub Bash; atualiza o registry e prepara validação local somente leitura. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -66,9 +66,22 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("no longer executes setup steps", result.stdout)
 
+    def test_legacy_phase01_shell_installer_is_non_executing_stub(self) -> None:
+        result = subprocess.run(
+            ["bash", str(SRC / "01_session_slice.sh"), "--install"],
+            cwd=SRC,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("legacy installer is retired", result.stdout)
+
     def test_registry_contains_only_approved_installation_phases(self) -> None:
         expected = [
-            "01_session_slice.sh",
+            "01_session_slice.py",
             "02_session_memory_low.py",
             "04_zram_memory_tuning.sh",
             "05_memory_sysctl.sh",
@@ -83,7 +96,9 @@ class RunnerCliTests(unittest.TestCase):
 
     def test_registry_uses_fixed_install_arguments_for_each_phase(self) -> None:
         steps = {step.filename: step for step in RUNNER.STEP_REGISTRY}
-        self.assertEqual(steps["01_session_slice.sh"].install_args, ())
+        self.assertEqual(steps["01_session_slice.py"].install_args, ("--install",))
+        self.assertEqual(steps["01_session_slice.py"].dry_run_args, ("--dry-run",))
+        self.assertEqual(steps["01_session_slice.py"].status_args, ("--status",))
         self.assertEqual(steps["02_session_memory_low.py"].install_args, ("--install",))
         self.assertEqual(steps["02_session_memory_low.py"].dry_run_args, ("--dry-run",))
         self.assertEqual(steps["02_session_memory_low.py"].status_args, ("--status",))
