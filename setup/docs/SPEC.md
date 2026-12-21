@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.10  
+**Versão:** 1.11  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -771,7 +771,15 @@ Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios tempor
 
 `tests/test_core.py` verifica que rollback não remove um diretório recriado no mesmo caminho com inode diferente. `tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
 
-Ainda precisam ser demonstrados por testes adicionais ou validação controlada: falhas em cada ponto da coordenação entre os dois managers, falha do daemon-reload, crash/recovery entre os journals, falha durante instalação/restauração pelo helper e códigos de saída de status divergente. Os testes recém-adicionados ainda não foram executados nesta etapa.
+Os testes ampliados nesta rodada cobrem:
+- falha do `daemon-reload` do system manager no fim do `apply`, com remoção dos drop-ins criados, novo reload e exclusão do journal somente após recuperação bem-sucedida;
+- falha do `apply` do system manager depois do commit local e rollback coordenado em ordem inversa à instalação (system manager antes do user manager);
+- falha da verificação efetiva após o `apply`, com rollback dos dois managers;
+- falha do `daemon-reload` do user manager durante rollback, retenção do manifesto local e retomada após recarregar o coordenador persistido em disco, sem repetir o rollback do system manager já concluído;
+- falha da verificação efetiva pós-rollback, retenção de `rollback_failed` no coordenador e nova tentativa sem repetir os dois rollbacks já concluídos;
+- divergência entre coordenador e manifesto local, com recusa de `--rollback` e `--status` antes de qualquer operação privilegiada ou prompt interativo.
+
+Permanecem como lacunas: injeção exaustiva de falhas em cada escrita/fsync e em cada estágio temporário do journal root-owned; interrupções abruptas em todos os limites internos do helper entre staging, hardlink, promoção e persistência; validação de códigos de saída do CLI para todas as combinações de divergência; e execução real do caminho Polkit/root em uma instalação limpa. Esses caminhos não devem ser simulados executando `--install` no host atual. Os novos testes precisam ser executados no checkout e a validação local somente leitura no CachyOS precisa ser repetida.
 
 A validação local do código deve terminar antes de qualquer execução de instalação. No CachyOS atual executar somente `--status` e `--dry-run`; jamais `--install` para comprovar a migração. Não alterar MemoryLow, OOMD, zram, sysctl, CPUWeight, IOWeight, catálogo, fase 03 ou valores de nenhuma outra fase.
 
@@ -920,11 +928,11 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 ### 16.1 Imediato
 
 1. Revisar a implementação Python da fase 02, o helper privilegiado, os stubs e os diffs atuais.
-2. Completar a cobertura de testes de falhas e recuperação descrita na seção 12.5.
-3. Executar testes e compileall no checkout.
-4. No CachyOS real, executar somente `--status` e `--dry-run` pela versão atual de NEXT.sh. Não executar `--install` nem reaplicar os valores já instalados.
-5. Revisar o relatório 007 gerado no host antes de considerar a migração concluída.
-6. Atualizar a SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
+2. Completar a cobertura de falhas e recuperação da seção 12.5 sem alterar as políticas instaladas.
+3. Executar a suíte completa e `compileall` no checkout.
+4. No CachyOS real, executar somente o `NEXT.sh` temporário, que contém a suíte, compilação, `--status` e `--dry-run`. Não executar `--install`, `--auto-install` nem `--rollback`.
+5. Revisar o novo relatório 008 e remover o `NEXT.sh` antes do commit quando não houver mais comandos pendentes.
+6. Atualizar esta SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
 
 ### 16.2 Saneamento dos runners
 
@@ -1005,5 +1013,7 @@ oomctl --no-pager dump
 | 1.7 | 20/12/2026 | Documenta a consistência obrigatória entre o manifesto local e o coordenador, o rollback parcial retomável e as verificações prévias da árvore de configuração do usuário. |
 | 1.8 | 20/12/2026 | Especifica a recusa de rollback quando existe manifesto local sem journal coordenador, evitando presumir ownership de arquivos legados. |
 | 1.9 | 20/12/2026 | Exige diretórios root-owned e não graváveis por grupo/outros ao longo do caminho do helper privilegiado e inclui o teste correspondente. |
+| 1.10 | 20/12/2026 | Consolida o resultado da validação da fase 02 no host: 61 testes, compilação, status e dry-run aprovados; registra a limpeza do NEXT.sh temporário. |
+| 1.11 | 20/12/2026 | Amplia os testes de recuperação coordenada, falhas dos dois managers, verificação efetiva, persistência do journal entre execuções e divergência dos manifestos; define as novas lacunas e a validação segura. |
 
 **Fim da especificação mestre do projeto setup.**
