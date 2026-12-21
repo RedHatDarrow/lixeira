@@ -185,6 +185,33 @@ class TransactionTests(unittest.TestCase):
         self.assertTrue(self.tx.rollback())
         self.assertFalse(self.target.parent.exists())
 
+    def test_rollback_does_not_remove_a_recreated_managed_directory(self) -> None:
+        managed = self.root / "managed"
+        held_original = self.root / "held-original"
+        managed.mkdir(mode=0o755)
+        original = managed.lstat()
+        identity = {
+            "dev": original.st_dev,
+            "ino": original.st_ino,
+            "uid": original.st_uid,
+            "gid": original.st_gid,
+            "mode": original.st_mode & 0o777,
+        }
+
+        managed.rename(held_original)
+        managed.mkdir(mode=0o755)
+        managed.chmod(0o755)
+
+        failures = FileTransaction._remove_empty_directories(
+            [managed],
+            {str(managed): identity},
+        )
+
+        self.assertTrue(failures)
+        self.assertIn("identity or metadata changed", failures[0])
+        self.assertTrue(managed.is_dir())
+        self.assertTrue(held_original.is_dir())
+
     def test_snapshot_round_trip_and_metadata(self) -> None:
         self.target.parent.mkdir(parents=True)
         self.target.write_bytes(b"binary\x00data")

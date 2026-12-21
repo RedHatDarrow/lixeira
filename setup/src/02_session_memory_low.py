@@ -2,6 +2,8 @@
 """Transactional MemoryLow hierarchy for the user's system and user managers."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib.util
 import logging
 import os
@@ -37,6 +39,179 @@ LOCK_PATH = STATE_DIR / "locks" / f"{COMPONENT}.lock"
 ROOT = Path(__file__).resolve().parent
 HELPER_SOURCE = ROOT / "02_session_memory_low_helper.py"
 ROOT_HELPER = Path("/usr/libexec/hypr-setup/02_session_memory_low_helper.py")
+
+ROOT_HELPER_INSTALL_SCRIPT = r"""
+import base64
+import hashlib
+import os
+import stat
+import sys
+from pathlib import Path
+
+def fail(message):
+    raise SystemExit("phase-02 helper bootstrap: " + message)
+
+if len(sys.argv) != 3:
+    fail("invalid internal invocation")
+try:
+    payload = base64.b64decode(sys.argv[1], validate=True)
+except Exception:
+    fail("invalid helper payload")
+expected = sys.argv[2]
+if hashlib.sha256(payload).hexdigest() != expected:
+    fail("source payload hash mismatch")
+
+target = Path("/usr/libexec/hypr-setup/02_session_memory_low_helper.py")
+stage = target.with_name("." + target.name + ".stage")
+
+def lstat_or_none(path):
+    try:
+        return path.lstat()
+    except FileNotFoundError:
+        return None
+
+def fsync_directory(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+def read_verified(path, allowed_modes):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or (info.st_uid, info.st_gid) != (0, 0)
+            or stat.S_IMODE(info.st_mode) not in allowed_modes
+            or info.st_nlink != 1
+        ):
+            fail("staging or destination file has unsafe metadata: " + str(path))
+        chunks = []
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        content = b"".join(chunks)
+        if hashlib.sha256(content).hexdigest() != expected:
+            fail("staging or destination file content does not match the verified source: " + str(path))
+        return info
+    finally:
+        os.close(fd)
+
+for directory in reversed(target.parents):
+    if directory == Path("/"):
+        continue
+    info = lstat_or_none(directory)
+    created_directory = False
+    if info is None:
+        try:
+            os.mkdir(directory, 0o755)
+            created_directory = True
+        except FileExistsError:
+            pass
+        info = lstat_or_none(directory)
+    if (
+        info is None
+        or not stat.S_ISDIR(info.st_mode)
+        or stat.S_ISLNK(info.st_mode)
+        or (info.st_uid, info.st_gid) != (0, 0)
+        or stat.S_IMODE(info.st_mode) & 0o022
+    ):
+        fail("destination directory is not root-owned and protected: " + str(directory))
+    if created_directory:
+        os.chmod(directory, 0o755)
+        fsync_directory(directory.parent)
+    elif stat.S_IMODE(info.st_mode) != 0o755 and directory == target.parent:
+        os.chmod(directory, 0o755)
+        fsync_directory(directory.parent)
+
+target_info = lstat_or_none(target)
+if target_info is not None:
+    info = read_verified(target, {0o600, 0o755})
+    if stat.S_IMODE(info.st_mode) == 0o600:
+        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            os.fchmod(fd, 0o755)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        fsync_directory(target.parent)
+    print("Verified existing staged helper.")
+    raise SystemExit(0)
+
+stage_created = False
+stage_identity = None
+try:
+    stage_info = lstat_or_none(stage)
+    if stage_info is None:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(stage, flags, 0o600)
+        stage_created = True
+        try:
+            os.fchown(fd, 0, 0)
+            os.fchmod(fd, 0o600)
+            view = memoryview(payload)
+            while view:
+                written = os.write(fd, view)
+                view = view[written:]
+            os.fsync(fd)
+            stage_identity = os.fstat(fd)
+        finally:
+            os.close(fd)
+        fsync_directory(stage.parent)
+    else:
+        read_verified(stage, {0o600})
+
+    read_verified(stage, {0o600})
+    try:
+        os.link(stage, target, follow_symlinks=False)
+        stage.unlink()
+        fsync_directory(target.parent)
+    except FileExistsError:
+        read_verified(target, {0o600, 0o755})
+        if lstat_or_none(stage) is not None:
+            read_verified(stage, {0o600})
+            stage.unlink()
+            fsync_directory(stage.parent)
+
+    fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or (info.st_uid, info.st_gid) != (0, 0)
+            or info.st_nlink != 1
+        ):
+            fail("promoted helper has unsafe metadata")
+        chunks = []
+        while True:
+            chunk = os.read(fd, 1024 * 1024)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        if hashlib.sha256(b"".join(chunks)).hexdigest() != expected:
+            fail("promoted helper failed post-copy hash verification")
+        os.fchmod(fd, 0o755)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    fsync_directory(target.parent)
+    read_verified(target, {0o755})
+    print("Installed verified helper.")
+except Exception:
+    if stage_created and stage_identity is not None:
+        current = lstat_or_none(stage)
+        if current is not None and (current.st_dev, current.st_ino) == (
+            stage_identity.st_dev,
+            stage_identity.st_ino,
+        ):
+            stage.unlink()
+            fsync_directory(stage.parent)
+    raise
+"""
 
 SYSTEM_FILE_NAME = "30-desktop-memory-low-4g-test.conf"
 USER_FILE_NAME = SYSTEM_FILE_NAME
@@ -106,6 +281,33 @@ def check_user_target_metadata() -> None:
             raise ConflictError(f"Exact user-manager drop-in has unexpected ownership or mode: {path}")
 
 
+def check_user_dropin_directories() -> None:
+    managed_directories: set[Path] = set()
+    for target, _content in USER_TARGETS:
+        parent = target.parent
+        while parent != SYSTEMD_USER_DIR:
+            managed_directories.add(parent)
+            parent = parent.parent
+    for directory in sorted(managed_directories, key=lambda item: (len(item.parts), str(item))):
+        ensure_no_symlink_parents(directory)
+        try:
+            info = directory.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise PreflightError(
+                "Could not inspect a managed user-manager drop-in directory."
+            ) from exc
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != UID
+            or stat.S_IMODE(info.st_mode) & 0o022
+        ):
+            raise PreflightError(
+                f"Managed user-manager drop-in directory has unexpected type, owner or permissions: {directory}"
+            )
+
+
 def check_static_prerequisites(user: SystemdClient, system: SystemdClient) -> None:
     if os.geteuid() == 0:
         raise PreflightError("Run this phase as the regular desktop user, not as root.")
@@ -142,6 +344,7 @@ def check_static_prerequisites(user: SystemdClient, system: SystemdClient) -> No
             raise PreflightError(
                 f"User configuration directory has unexpected type, owner or permissions: {directory}"
             )
+    check_user_dropin_directories()
     user_root = user.show("-.slice", "ControlGroup").get("ControlGroup", "")
     if not user_root.startswith("/"):
         raise PreflightError("The systemd user manager is unavailable or its root cgroup cannot be resolved.")
@@ -230,6 +433,70 @@ def verify_effective(
         logger.info("%s %-28s MemoryLow=%s bytes; memory.low=%s", manager, unit, effective, path)
 
 
+def capture_effective_state(
+    user: SystemdClient,
+    system: SystemdClient,
+) -> dict[str, dict[str, int]]:
+    checks = (
+        (system, "system", "user.slice"),
+        (system, "system", f"user-{UID}.slice"),
+        (system, "system", f"user@{UID}.service"),
+        (user, "user", "session.slice"),
+        (user, "user", "session-graphical.slice"),
+    )
+    snapshot: dict[str, dict[str, int]] = {}
+    for client, manager, unit in checks:
+        configured, effective, _path = _read_effective(client, manager, unit)
+        snapshot[f"{manager}:{unit}"] = {
+            "configured": configured,
+            "effective": effective,
+        }
+    return snapshot
+
+
+def verify_effective_state(
+    user: SystemdClient,
+    system: SystemdClient,
+    expected: dict[str, dict[str, int]],
+    logger: logging.Logger,
+) -> None:
+    clients = {"system": system, "user": user}
+    required = {
+        "system:user.slice",
+        f"system:user-{UID}.slice",
+        f"system:user@{UID}.service",
+        "user:session.slice",
+        "user:session-graphical.slice",
+    }
+    if not isinstance(expected, dict) or set(expected) != required:
+        raise TransactionError(
+            "The phase-02 coordinator does not contain a complete pre-install effective-state baseline."
+        )
+    for key in sorted(required):
+        manager, unit = key.split(":", 1)
+        values = expected[key]
+        if (
+            not isinstance(values, dict)
+            or type(values.get("configured")) is not int
+            or type(values.get("effective")) is not int
+        ):
+            raise TransactionError(f"Malformed pre-install effective-state baseline for {key}.")
+        configured, effective, _path = _read_effective(clients[manager], manager, unit)
+        if configured != values["configured"] or effective != values["effective"]:
+            raise TransactionError(
+                f"Post-rollback effective state mismatch for {key}: "
+                f"systemd={configured}, cgroup={effective}; "
+                f"expected systemd={values['configured']}, cgroup={values['effective']}."
+            )
+        logger.info(
+            "Rollback verified %s %-28s MemoryLow=%s bytes; memory.low=%s bytes",
+            manager,
+            unit,
+            configured,
+            effective,
+        )
+
+
 def log_current_values(
     user: SystemdClient,
     system: SystemdClient,
@@ -274,12 +541,39 @@ def _remove_coordinator() -> None:
 def _helper_source_bytes() -> bytes:
     ensure_no_symlink_parents(HELPER_SOURCE)
     try:
-        info = HELPER_SOURCE.lstat()
-        if not stat.S_ISREG(info.st_mode):
-            raise PreflightError("The privileged helper source is not a regular file.")
-        return HELPER_SOURCE.read_bytes()
+        for directory in reversed(HELPER_SOURCE.parents):
+            if directory == Path("/"):
+                continue
+            info = directory.lstat()
+            if (
+                not stat.S_ISDIR(info.st_mode)
+                or info.st_uid not in {0, UID}
+                or stat.S_IMODE(info.st_mode) & 0o022
+            ):
+                raise PreflightError(
+                    f"The privileged helper source directory is not trusted: {directory}"
+                )
+        fd = os.open(
+            HELPER_SOURCE,
+            os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            info = os.fstat(fd)
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != UID
+                or stat.S_IMODE(info.st_mode) & 0o022
+                or info.st_nlink != 1
+            ):
+                raise PreflightError(
+                    "The privileged helper source must be a user-owned, non-writable regular file without hardlinks."
+                )
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                return stream.read()
+        finally:
+            os.close(fd)
     except OSError as exc:
-        raise PreflightError("Could not read the privileged helper source.") from exc
+        raise PreflightError("Could not read or validate the privileged helper source.") from exc
 
 
 def _verify_root_helper_parent() -> None:
@@ -313,6 +607,7 @@ def _verify_root_helper(source_bytes: bytes | None = None) -> None:
             or info.st_uid != 0
             or info.st_gid != 0
             or stat.S_IMODE(info.st_mode) != 0o755
+            or info.st_nlink != 1
         ):
             raise PreflightError(
                 "The installed phase-02 helper is not a root-owned executable with mode 0755."
@@ -336,18 +631,14 @@ def ensure_root_helper_installed(mode: Mode, logger: logging.Logger) -> None:
         _verify_root_helper(source_bytes)
         return
 
+    encoded_source = base64.b64encode(source_bytes).decode("ascii")
+    source_hash = hashlib.sha256(source_bytes).hexdigest()
     broker.run_pkexec([
-        "/usr/bin/install",
-        "-D",
-        "-o",
-        "root",
-        "-g",
-        "root",
-        "-m",
-        "0755",
-        "--",
-        str(HELPER_SOURCE),
-        str(ROOT_HELPER),
+        "/usr/bin/python3",
+        "-c",
+        ROOT_HELPER_INSTALL_SCRIPT,
+        encoded_source,
+        source_hash,
     ])
     _verify_root_helper(source_bytes)
 
@@ -375,6 +666,7 @@ def _rollback_coordinator(
     data: dict[str, Any],
     component: FileTransaction,
     user: SystemdClient,
+    system: SystemdClient,
     mode: Mode,
     logger: logging.Logger,
 ) -> None:
@@ -413,6 +705,18 @@ def _rollback_coordinator(
             _write_coordinator(data)
         except Exception as exc:
             failures.append(f"user-manager rollback: {exc}")
+
+    if not failures:
+        try:
+            effective_before = data.get("effective_before")
+            if not isinstance(effective_before, dict):
+                raise TransactionError(
+                    "The coordinator has no pre-install effective-state baseline; "
+                    "the rollback cannot be certified."
+                )
+            verify_effective_state(user, system, effective_before, logger)
+        except Exception as exc:
+            failures.append(f"post-rollback effective-state verification: {exc}")
 
     if failures:
         data["recovery_errors"] = failures
@@ -467,7 +771,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
                     "refusing an incomplete rollback."
                 )
             _require_interactive()
-            _rollback_coordinator(coordinator, component, user, mode, logger)
+            _rollback_coordinator(coordinator, component, user, system, mode, logger)
             return
 
         user_plan, system_plan = inspect_plan(component, system_component)
@@ -528,6 +832,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
 
         user_reload_required = any(action == "CREATE" for _path, action in user_plan)
         system_required = any(action == "CREATE" for _path, action in system_plan)
+        effective_before = capture_effective_state(user, system)
         if system_required:
             ensure_root_helper_installed(Mode.INSTALL, logger)
         coordinator = {
@@ -535,6 +840,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
             "component": COMPONENT,
             "state": "prepared",
             "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "effective_before": effective_before,
             "files": {},
             "user_started": True,
             "user_rollback_completed": False,
@@ -561,7 +867,7 @@ def run(mode: Mode, logger: logging.Logger) -> None:
         except Exception as exc:
             logger.exception("Phase-02 installation failed; rolling back both managers.")
             try:
-                _rollback_coordinator(coordinator, component, user, Mode.ROLLBACK, logger)
+                _rollback_coordinator(coordinator, component, user, system, Mode.ROLLBACK, logger)
             except Exception as rollback_exc:
                 raise TransactionError(
                     f"Phase-02 installation failed ({exc}); coordinated rollback also failed ({rollback_exc})."

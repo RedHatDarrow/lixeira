@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.9  
+**Versão:** 1.10  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -706,7 +706,7 @@ A fase 02 foi migrada para Python no código versionado. O objetivo continua sen
 - `src/02_session_memory_low.sh`: stub Bash legado não-executável.
 - `src/setup.py`: registra a fase Python e inclui o helper no fingerprint da etapa, sem executá-lo como fase independente.
 
-O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd` e `~/.config/systemd/user`. Ele usa `FileTransaction` para os dois drop-ins do user manager em `~/.config/systemd/user`. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação é feita por Polkit em contexto interativo. O helper instalado é root:root, modo 0755; o próprio arquivo e toda a cadeia de diretórios de `/usr/libexec/hypr-setup` são verificados quanto a ownership root, tipo diretório e ausência de escrita por grupo/outros. O helper recusa hardlinks. Um helper existente com conteúdo diferente não é sobrescrito automaticamente.
+O processo principal não é executado como root. O preflight valida ownership, tipo e ausência de escrita por grupo/outros em `~`, `~/.config`, `~/.config/systemd`, `~/.config/systemd/user` e em cada diretório-pai exato dos dois drop-ins do user manager. Ele usa `FileTransaction` para os dois drop-ins em `~/.config/systemd/user`. A origem do helper e toda a sua cadeia de diretórios são verificadas antes da leitura: arquivo regular pertencente ao usuário, sem escrita por grupo/outros e sem hardlinks; os diretórios ancestrais devem ser diretórios confiáveis, sem escrita por grupo/outros. O helper é instalado em `/usr/libexec/hypr-setup/02_session_memory_low_helper.py` somente quando pelo menos um dos três drop-ins system-manager precisa ser criado. A instalação ocorre via Polkit em contexto interativo, mas o processo root não lê o checkout do usuário: recebe os bytes capturados e seu SHA-256, grava primeiro um staging root-owned em modo 0600, valida conteúdo e metadados, promove sem sobrescrever um destino existente e só então altera o modo para 0755. O helper instalado é root:root, modo 0755, arquivo regular sem hardlinks; a cadeia de diretórios de destino é root-owned e não pode ser gravável por grupo/outros. Um helper existente com conteúdo diferente não é sobrescrito automaticamente.
 
 ### 12.2 Fronteira privilegiada
 
@@ -717,26 +717,26 @@ O helper:
 - preserva arquivos exact preexistentes e recusa conteúdo, tipos, ownership, permissões ou diretórios inesperados;
 - usa journal root-owned em `/var/lib/hypr-setup/phase02/`, sem gravar manifesto ou log root-owned em `~/.local/state/hypr-setup`;
 - registra identidade de arquivos temporários/destinos e só remove no rollback aquilo que o journal comprova ter criado;
-- chama `systemctl --no-pager daemon-reload` somente quando houve alteração.
+- mantém `reload_pending` no journal antes de remover arquivos durante o rollback e repete `systemctl --no-pager daemon-reload` até obter sucesso, mesmo que os drop-ins já tenham sido removidos numa tentativa anterior.
 
-O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrários. O journal do helper é separado dos manifestos privados do usuário por pertencer a outro domínio de privilégio. Diretórios ancestrais de `/etc/systemd/system` e `/var/lib/hypr-setup` são verificados quanto a tipo, ownership e ausência de escrita por grupo/outros. O journal e o lock exigem arquivos regulares, sem hardlinks inesperados, e metadados de recuperação coerentes.
+O helper não aceita comandos shell, scripts, argumentos ou caminhos arbitrários. O journal do helper é separado dos manifestos privados do usuário por pertencer a outro domínio de privilégio. Diretórios ancestrais de `/etc/systemd/system` e `/var/lib/hypr-setup` são verificados quanto a tipo, ownership e ausência de escrita por grupo/outros. O lock root é global, pois `user.slice.d` é um destino compartilhado; o helper serializa todas as contas e permite somente uma transação system-manager ativa por vez. Uma transação ativa de outro UID faz `apply` e `rollback` falharem de modo fechado, em vez de disputar ou remover o drop-in global. O journal e o lock exigem arquivos regulares, sem hardlinks inesperados, e metadados de recuperação coerentes. Se o journal não existir mas algum destino fixo ainda estiver presente, o helper recusa declarar rollback concluído.
 
 ### 12.3 Coordenação e recuperação
 
 A coordenação do usuário fica em `~/.local/state/hypr-setup/transactions/02_session_memory_low_coordinator.json`. A transação FileTransaction dos arquivos locais mantém o próprio manifesto `02_session_memory_low_user.json`; o helper mantém o journal root-owned em `/var/lib/hypr-setup/phase02/<UID>.json`.
 
 Sequência:
-1. Preflight dos cinco destinos, metadados, diretórios e symlinks; confirmar a disponibilidade dos managers e caminhos ControlGroup. Os valores MemoryLow/cgroup são verificados após a aplicação e também no modo status.
+1. Preflight dos cinco destinos, metadados, diretórios e symlinks; validar também os diretórios-pai exatos dos destinos locais e confirmar a disponibilidade dos managers e caminhos ControlGroup. Capturar, antes de qualquer instalação ou elevação, os valores `MemoryLow` de systemd e `memory.low` efetivo dos cinco cgroups.
 2. Classificar destinos como CREATE/KEEP; conflitos desconhecidos abortam.
 3. Se um drop-in system-manager precisar ser criado, instalar/verificar o helper antes de iniciar a transação dos arquivos.
 4. Gravar o coordenador PREPARED.
 5. Aplicar o lote local do user manager e recarregá-lo somente se houver CREATE.
 6. Registrar a intenção do lote system-manager no coordenador e executá-lo pelo helper.
-7. Verificar MemoryLow em systemctl e nos cinco arquivos memory.low reais dos cgroups.
+7. Verificar MemoryLow em systemctl e nos cinco arquivos `memory.low` reais dos cgroups.
 8. Marcar o coordenador COMMITTED somente após as verificações.
-9. Em falha, tentar rollback system-manager e depois user-manager; registrar separadamente cada reversão concluída para que uma nova tentativa não repita uma etapa já revertida; preservar o coordenador como rollback_failed se qualquer reversão falhar.
+9. Em falha ou `--rollback`, reverter system-manager e depois user-manager; registrar separadamente cada reversão concluída para que uma nova tentativa não repita uma etapa já revertida. O helper persiste `reload_pending` antes de remover drop-ins e só apaga seu journal após o `daemon-reload` ser confirmado. Após as duas reversões, comparar os valores systemd/cgroup com o snapshot pré-instalação; preservar o coordenador como `rollback_failed` se houver falha, ausência de baseline ou divergência efetiva.
 
-O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pelos manifestos. Quando os cinco arquivos já existiam exact antes da migração, eles são preservados; não se atribui retroativamente propriedade ao instalador Python sobre arquivos que o Bash antigo criou.
+O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pelos manifestos. Quando os cinco arquivos já existiam exact antes da migração, eles são preservados; não se atribui retroativamente propriedade ao instalador Python sobre arquivos que o Bash antigo criou. Diretórios criados pela transação só são removidos quando o journal comprova identidade de dispositivo/inode, UID, GID e modo; manifestos antigos sem essas identidades preservam os diretórios em vez de arriscar remover um diretório substituto.
 
 ### 12.4 Modos
 
@@ -760,9 +760,16 @@ Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios tempor
 - preservação de edição externa e retenção de journal rollback_failed;
 - recusa de recriação de um destino removido depois de uma transação committed;
 - retomada de rollback coordenado sem repetir a etapa que já foi revertida com sucesso;
-- rejeição de auto-install quando existe CREATE.
+- rejeição de auto-install quando existe CREATE;
+- repetição do `daemon-reload` após uma falha ocorrida depois da remoção dos arquivos;
+- recusa de rollback como sucesso quando o journal desapareceu mas ainda há drop-ins;
+- lock global e exclusividade entre UIDs para o destino compartilhado;
+- bootstrap do helper por staging 0600, SHA-256 e promoção para 0755 somente após verificação;
+- rejeição de origem do helper gravável por grupo/outros;
+- rejeição de diretório-pai local com escrita por grupo;
+- comparação dos valores efetivos pós-rollback com o snapshot pré-instalação.
 
-`tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
+`tests/test_core.py` verifica que rollback não remove um diretório recriado no mesmo caminho com inode diferente. `tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
 
 Ainda precisam ser demonstrados por testes adicionais ou validação controlada: falhas em cada ponto da coordenação entre os dois managers, falha do daemon-reload, crash/recovery entre os journals, falha durante instalação/restauração pelo helper e códigos de saída de status divergente. Os testes recém-adicionados ainda não foram executados nesta etapa.
 

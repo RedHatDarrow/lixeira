@@ -133,7 +133,8 @@ class SystemDropinTransaction:
         self.reload_callback = reload_callback or self._reload_systemd
         self.require_root = require_root
         self.manifest_path = self.state_root / f"{uid}.json"
-        self.lock_path = self.state_root / f"{uid}.lock"
+        # One root-owned lock serializes all UIDs because user.slice.d is global.
+        self.lock_path = self.state_root / "global.lock"
         self.targets = (
             (
                 Path("user.slice.d") / SYSTEM_FILE_NAME,
@@ -371,6 +372,51 @@ class SystemDropinTransaction:
     def _write_manifest(self, data: dict[str, Any]) -> None:
         _write_json_atomic(self.manifest_path, data, self.owner)
 
+    def _assert_exclusive_uid(self) -> None:
+        """Enforce one managed UID while a transaction owns the global user.slice drop-in."""
+        for candidate in sorted(self.state_root.glob("*.json")):
+            if candidate == self.manifest_path:
+                continue
+            match = re.fullmatch(r"([1-9][0-9]*)\.json", candidate.name)
+            if match is None:
+                raise HelperError(
+                    f"Unexpected file in the privileged phase-02 journal directory: {candidate.name}"
+                )
+            other_uid = int(match.group(1))
+            info = _lstat(candidate)
+            if info is None:
+                continue
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or (info.st_uid, info.st_gid) != self.owner
+                or stat.S_IMODE(info.st_mode) != 0o600
+                or info.st_nlink != 1
+            ):
+                raise HelperError(
+                    f"Another UID has an unsafe phase-02 journal; refusing a cross-user operation: {candidate}"
+                )
+            try:
+                other = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                raise HelperError(
+                    f"Another UID has an unreadable phase-02 journal; refusing a cross-user operation: {candidate}"
+                ) from exc
+            if (
+                not isinstance(other, dict)
+                or other.get("component") != COMPONENT
+                or type(other.get("uid")) is not int
+                or other.get("uid") != other_uid
+                or not isinstance(other.get("state"), str)
+                or other.get("state") not in {"prepared", "committed", "rollback_failed"}
+            ):
+                raise HelperError(
+                    f"Another UID has an inconsistent phase-02 journal; refusing a cross-user operation: {candidate}"
+                )
+            raise HelperError(
+                "Phase 02 manages a global user.slice drop-in and currently supports one managed UID at a time; "
+                f"UID {other_uid} still owns an active transaction."
+            )
+
     def _lock(self):
         self._ensure_state_root()
         _check_path(self.lock_path)
@@ -417,6 +463,7 @@ class SystemDropinTransaction:
             raise HelperError("The privileged system drop-in helper must run as root.")
         fd = self._lock()
         try:
+            self._assert_exclusive_uid()
             previous = self._read_manifest()
             if previous is not None:
                 if previous["state"] in {"prepared", "rollback_failed"}:
@@ -537,9 +584,12 @@ class SystemDropinTransaction:
         data["state"] = "rollback_failed"
         data["rollback_started_at"] = datetime.now(timezone.utc).isoformat()
         data.pop("recovery_errors", None)
+        # A committed journal means systemd may still have the old configuration
+        # cached even when a target was removed outside this transaction. Persist
+        # the reload obligation before touching any target so a retry cannot lose it.
+        data["reload_pending"] = bool(data.get("reload_pending") or data.get("files"))
         self._write_manifest(data)
         failures: list[str] = []
-        changed = False
 
         for entry in reversed(data["files"]):
             relative = entry["relative"]
@@ -582,7 +632,6 @@ class SystemDropinTransaction:
             if same_identity and exact_target:
                 target.unlink()
                 _fsync_directory(target.parent)
-                changed = True
             else:
                 failures.append(f"target changed externally; preserving it: {target}")
 
@@ -605,10 +654,13 @@ class SystemDropinTransaction:
             except OSError as exc:
                 failures.append(f"created directory is not empty or cannot be removed: {directory}: {exc}")
 
-        if changed:
+        if data["reload_pending"]:
             try:
                 self.reload_callback()
+                data["reload_pending"] = False
+                self._write_manifest(data)
             except Exception as exc:
+                data["reload_pending"] = True
                 failures.append(f"system daemon-reload after rollback failed: {exc}")
 
         if failures:
@@ -622,12 +674,21 @@ class SystemDropinTransaction:
     def rollback(self) -> bool:
         if self.require_root and os.geteuid() != 0:
             raise HelperError("The privileged system drop-in helper must run as root.")
-        if _lstat(self.state_root) is None:
-            return False
         fd = self._lock()
         try:
+            self._assert_exclusive_uid()
             data = self._read_manifest()
             if data is None:
+                # No journal is not proof that rollback completed: files may have
+                # survived journal loss. Only an entirely absent target set is a
+                # safe no-op, and daemon-reload still clears any stale manager cache.
+                plan = self.preflight()
+                if any(action == "KEEP" for _path, action in plan):
+                    raise HelperError(
+                        "The system transaction journal is missing while one or more fixed targets remain; "
+                        "refusing to claim rollback completion."
+                    )
+                self.reload_callback()
                 return False
             self._rollback_data(data)
             return True
