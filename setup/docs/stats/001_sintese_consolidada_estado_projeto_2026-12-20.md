@@ -442,20 +442,28 @@ A referência do harness foi corrigida no commit 459b72177d0c8e6d8f7f5041ebf22d2
 
 A revalidação está registrada em log/migration/007_validacao_fase02_python_20261221T003156Z.txt: os 61 testes passaram (unittest exit 0), compileall terminou com exit 0, --status terminou com exit 0 e --dry-run terminou com exit 0. O resultado global foi RESULT=PASS. A suíte inclui 16 testes de helper que antes nem chegavam a executar; agora passaram.
 
-Permanecem faltando testes explícitos de falhas em cada ponto da coordenação mista, falha do daemon-reload, falhas da verificação efetiva, crash/recovery entre os journals e divergência de status.
+A suíte foi ampliada em tests/test_phase02.py com cinco novos métodos de teste:
+- falha do system-manager daemon-reload durante apply, verificando remoção dos drop-ins criados, retry do reload e limpeza do journal;
+- falha do system-manager apply após o commit local, verificando rollback coordenado dos dois managers na ordem prevista;
+- falha da verificação efetiva após apply, verificando a mesma recuperação coordenada;
+- falha do user-manager daemon-reload durante rollback, com persistência do coordenador e retomada após recarregá-lo do disco sem repetir a etapa system-manager já concluída;
+- falha da verificação efetiva pós-rollback, com retenção do coordenador e retry sem repetir operações já concluídas;
+- inconsistência entre o coordenador e o manifesto local, recusada tanto em --status quanto em --rollback antes de prompt ou helper privilegiado.
 
-### 12.5 Validação concluída no CachyOS
+A contagem esperada passou de 61 para 66 métodos de teste, incluindo cenários com subTest. Ainda não foi executada a nova suíte. Permanecem lacunas de injeção exaustiva em cada escrita/fsync e estágio interno do helper root-owned, interrupção abrupta em todos os limites de staging/promoção e validação completa dos códigos de saída do CLI.
+
+### 12.5 Validação anterior concluída; nova validação de recuperação pendente
 
 O NEXT.sh temporário na raiz do repositório executou, nesta ordem: unittest, compileall, src/02_session_memory_low.py --status e --dry-run. O relatório final, log/migration/007_validacao_fase02_python_20261221T003156Z.txt, registra 61 testes aprovados, compilação aprovada, status aprovado e dry-run aprovado (RESULT=PASS). O status confirmou os cinco drop-ins em estado KEEP e os valores efetivos de MemoryLow: 4 GiB em user.slice, user-<UID>.slice e user@<UID>.service; 1 GiB em session.slice e session-graphical.slice. O dry-run confirmou que nenhum arquivo, manifesto, helper ou estado do systemd foi alterado. Não foram executados --install, --auto-install ou --rollback. O relatório sanitiza HOME e UID.
 
-Após a validação bem-sucedida, o NEXT.sh temporário foi removido em commit posterior, conforme o README da raiz: não há comandos pendentes para executar no host. Se uma etapa futura exigir nova coleta ou execução local, criar um novo NEXT.sh somente com os comandos necessários e removê-lo quando essa necessidade terminar.
+O NEXT.sh anterior foi removido após a validação 007, mas uma nova versão temporária foi criada para validar os testes ampliados. O novo script executa os testes focados da fase 02, toda a suíte, compileall, --status e --dry-run; não executa --install, --auto-install ou --rollback, nem altera drop-ins, serviços, cgroups ou políticas. O relatório esperado será log/migration/008_validacao_fase02_recovery_<UTC>.txt. Após a execução e revisão do relatório, remover NEXT.sh antes do commit quando não houver outros comandos locais pendentes.
 
 ---
 
 ## 13. Roadmap depois da fase 02
 
-1. Ampliar a cobertura de falhas e recuperação da fase 02: ainda faltam cenários explícitos para cada ponto da coordenação mista, crash/recovery entre journals e divergência de status. A base atual de 61 testes e a validação no host já passaram.
-2. Se uma alteração futura exigir nova validação no host, criar um NEXT.sh temporário com apenas os comandos necessários, executá-lo e removê-lo antes do commit. Não executar --install neste host.
+1. Executar o novo NEXT.sh e revisar o relatório 008: a cobertura de recuperação foi ampliada, mas os novos testes ainda não foram executados. Não executar --install, --auto-install ou --rollback no host atual.
+2. Corrigir qualquer falha dos testes ou da validação somente leitura; remover NEXT.sh antes do commit após encerrar a necessidade de execução local.
 3. Depois da validação da fase 02, migrar gradualmente 01, 04, 05 e 07 para Python, uma fase por vez.
 4. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 5. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
@@ -494,9 +502,9 @@ Após a validação bem-sucedida, o NEXT.sh temporário foi removido em commit p
 
 **Concluído e aplicado:** fases 01, 02, 04, 05, 06, 07 e 08, conforme as evidências funcionais de 09–12/12 e revalidação da fase06 em 19/12. Hierarquia MemoryLow 4G/1G; zram 8G lzo-rle; sysctl aprovado; OOMD agregado em app.slice 60%/10s; app-interactive com pesos 300; catálogo de 10 apps/3 grupos e 9 drop-ins; Rofi e Kando integrados; políticas principais auditadas.
 
-**Fundação Python:** setup_core, fases 06 e 02 Python, setup.py e testes criados. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém as fases 01, 02 Python, 04, 05, 06 Python, 07 e sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A primeira execução encontrou 16 erros no acesso do harness ao namespace do módulo helper; a correção foi commitada em 459b72177d0c8e6d8f7f5041ebf22d28caa471e3. A revalidação de 21/12/2026 aprovou os 61 testes, compileall, --status e --dry-run, conforme o relatório 007_validacao_fase02_python_20261221T003156Z.txt (RESULT=PASS). Nenhuma política foi reinstalada durante a migração.
+**Fundação Python:** setup_core, fases 06 e 02 Python, setup.py e testes criados. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém as fases 01, 02 Python, 04, 05, 06 Python, 07 e sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A primeira execução encontrou 16 erros no acesso do harness ao namespace do módulo helper; a correção foi commitada em 459b72177d0c8e6d8f7f5041ebf22d28caa471e3. A revalidação de 21/12/2026 aprovou os 61 testes, compileall, --status e --dry-run, conforme o relatório 007_validacao_fase02_python_20261221T003156Z.txt (RESULT=PASS). Em seguida, foram acrescentados cinco métodos de teste para recuperação coordenada; essa nova cobertura aguarda execução pelo NEXT.sh temporário e não deve ser considerada aprovada antes do relatório 008. Nenhuma política foi reinstalada durante a migração.
 
 **Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
 
-**Próximo passo:** executar `bash NEXT.sh` na raiz do repositório e revisar os testes, compilação, `--status` e `--dry-run` da fase 02. Não executar `--install` neste host. Corrigir qualquer falha e ampliar a cobertura transacional antes de considerar a migração concluída. A remoção da chamada externa ao autostart ficou sob responsabilidade do usuário.
+**Próximo passo:** executar `bash NEXT.sh` na raiz do repositório. O novo roteiro verifica a cobertura de recuperação, a suíte completa, compilação, `--status` e `--dry-run`. Não executar modos de instalação nem rollback neste host. Revisar o relatório 008 e corrigir qualquer falha antes de considerar a cobertura ampliada concluída. A remoção da chamada externa ao autostart ficou sob responsabilidade do usuário.
 
