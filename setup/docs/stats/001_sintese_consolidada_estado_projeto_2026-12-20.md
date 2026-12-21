@@ -344,7 +344,7 @@ A limitação importante: FileTransaction opera no contexto de permissões do pr
 
 ### 10.3 Fase 06 migrada
 
-src/06_oomd_tuning.py foi a primeira etapa legada migrada para Python. src/02_session_memory_low.py é agora a segunda. A fase 02 mantém os cinco drop-ins e os valores MemoryLow aprovados; sua validação nova ainda está pendente. Não reinstalar nenhuma dessas políticas só para provar a migração de linguagem.
+src/06_oomd_tuning.py foi a primeira etapa legada migrada para Python. src/02_session_memory_low.py é agora a segunda. A fase 02 mantém os cinco drop-ins e os valores MemoryLow aprovados; os testes ampliados e a validação somente leitura no host foram aprovados no relatório 008. Não reinstalar nenhuma dessas políticas só para provar a migração de linguagem.
 
 ### 10.4 Runner
 
@@ -391,7 +391,7 @@ Os coletores e validadores podem atualizar somente logs/locks privados; não dev
 
 ---
 
-## 12. Estado exato da fase 02 — migração Python implementada; validação pendente
+## 12. Estado exato da fase 02 — migração Python e validação de recuperação aprovadas
 
 A fase 02 já possui implementação Python e helper privilegiado no branch main. A política funcional anterior continua instalada; a migração não executou --install nem alterou seus valores.
 
@@ -450,21 +450,31 @@ A suíte foi ampliada em tests/test_phase02.py com cinco novos métodos de teste
 - falha da verificação efetiva pós-rollback, com retenção do coordenador e retry sem repetir operações já concluídas;
 - inconsistência entre o coordenador e o manifesto local, recusada tanto em --status quanto em --rollback antes de prompt ou helper privilegiado.
 
-A contagem esperada passou de 61 para 66 métodos de teste, incluindo cenários com subTest. Ainda não foi executada a nova suíte. Permanecem lacunas de injeção exaustiva em cada escrita/fsync e estágio interno do helper root-owned, interrupção abrupta em todos os limites de staging/promoção e validação completa dos códigos de saída do CLI.
+A suíte ampliada acrescentou cinco métodos de teste e passou a executar 23 testes focados na fase 02. A execução registrada em 008 confirmou 23/23 testes focados e 66/66 testes na suíte completa. Permanecem lacunas de injeção exaustiva em cada escrita/fsync e estágio interno do helper root-owned, interrupção abrupta em todos os limites de staging/promoção, matriz completa dos códigos de saída do CLI e execução real do caminho Polkit/root em instalação limpa.
 
-### 12.5 Validação anterior concluída; nova validação de recuperação pendente
+### 12.5 Validação de recuperação aprovada
 
-O NEXT.sh temporário na raiz do repositório executou, nesta ordem: unittest, compileall, src/02_session_memory_low.py --status e --dry-run. O relatório final, log/migration/007_validacao_fase02_python_20261221T003156Z.txt, registra 61 testes aprovados, compilação aprovada, status aprovado e dry-run aprovado (RESULT=PASS). O status confirmou os cinco drop-ins em estado KEEP e os valores efetivos de MemoryLow: 4 GiB em user.slice, user-<UID>.slice e user@<UID>.service; 1 GiB em session.slice e session-graphical.slice. O dry-run confirmou que nenhum arquivo, manifesto, helper ou estado do systemd foi alterado. Não foram executados --install, --auto-install ou --rollback. O relatório sanitiza HOME e UID.
+O relatório `log/migration/008_validacao_fase02_recovery_20261221T021721Z.txt` registra a validação final no CachyOS:
+- 23 testes específicos de `tests/test_phase02.py`: todos aprovados;
+- 66 testes na suíte completa: todos aprovados;
+- `compileall`: exit 0;
+- `src/02_session_memory_low.py --status`: exit 0; os cinco drop-ins foram classificados como KEEP e os valores efetivos MemoryLow foram confirmados em 4 GiB nos três ancestrais system-manager e 1 GiB nas duas slices da sessão;
+- `src/02_session_memory_low.py --dry-run`: exit 0; nenhum arquivo, manifesto, helper ou estado do systemd foi alterado;
+- resultado global: `RESULT=PASS`.
 
-O NEXT.sh anterior foi removido após a validação 007, mas uma nova versão temporária foi criada para validar os testes ampliados. O novo script executa os testes focados da fase 02, toda a suíte, compileall, --status e --dry-run; não executa --install, --auto-install ou --rollback, nem altera drop-ins, serviços, cgroups ou políticas. O relatório esperado será log/migration/008_validacao_fase02_recovery_<UTC>.txt. Após a execução e revisão do relatório, remover NEXT.sh antes do commit quando não houver outros comandos locais pendentes.
+A validação não executou `--install`, `--auto-install` ou `--rollback`. O relatório sanitiza HOME e UID. Os tracebacks presentes no log decorrem de falhas injetadas intencionalmente nos testes de recuperação; os casos correspondentes terminaram em `ok` e as duas suítes terminaram em `OK`.
 
----
+Os cinco novos métodos cobrem falha de `daemon-reload` no system-manager após apply; falha de reload do user-manager durante rollback e retomada do coordenador persistido; falha de verificação efetiva pós-rollback sem repetir etapas concluídas; falha após commit local com rollback coordenado dos dois managers; e divergência entre coordenador e manifesto local recusada em `--status` e `--rollback`. A cobertura exercita a lógica com diretórios temporários, mocks e falhas simuladas. A retomada a partir do coordenador recarregado no teste não equivale a uma interrupção real do processo ou do host.
+
+Permanecem lacunas: injeção exaustiva em cada escrita/fsync e estágio do journal root-owned; interrupção abrupta em todos os limites de staging/promoção do helper; matriz completa de códigos de saída do CLI para divergências; e execução real do caminho Polkit/root numa instalação limpa. Não tentar fechar essas lacunas executando `--install` ou `--rollback` no host atual, cuja política já está instalada.
+
+O `NEXT.sh` temporário foi removido após a revisão do relatório 008, pois não há comandos locais pendentes desta validação.
 
 ## 13. Roadmap depois da fase 02
 
-1. Executar o novo NEXT.sh e revisar o relatório 008: a cobertura de recuperação foi ampliada, mas os novos testes ainda não foram executados. Não executar --install, --auto-install ou --rollback no host atual.
-2. Corrigir qualquer falha dos testes ou da validação somente leitura; remover NEXT.sh antes do commit após encerrar a necessidade de execução local.
-3. Depois da validação da fase 02, migrar gradualmente 01, 04, 05 e 07 para Python, uma fase por vez.
+1. [x] Executar e revisar o relatório 008: 23 testes focados, 66 testes totais, compileall, --status e --dry-run aprovados (RESULT=PASS). Nenhum modo de instalação ou rollback foi executado.
+2. [x] Remover NEXT.sh após a validação; não há comandos locais pendentes desta etapa.
+3. Migrar gradualmente 01, 04, 05 e 07 para Python, uma fase por vez, preservando as políticas e validando paridade.
 4. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 5. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 6. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta; os registros antigos as destinavam a scopes especiais e integração/validação final dos launchers.
@@ -502,9 +512,9 @@ O NEXT.sh anterior foi removido após a validação 007, mas uma nova versão te
 
 **Concluído e aplicado:** fases 01, 02, 04, 05, 06, 07 e 08, conforme as evidências funcionais de 09–12/12 e revalidação da fase06 em 19/12. Hierarquia MemoryLow 4G/1G; zram 8G lzo-rle; sysctl aprovado; OOMD agregado em app.slice 60%/10s; app-interactive com pesos 300; catálogo de 10 apps/3 grupos e 9 drop-ins; Rofi e Kando integrados; políticas principais auditadas.
 
-**Fundação Python:** setup_core, fases 06 e 02 Python, setup.py e testes criados. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém as fases 01, 02 Python, 04, 05, 06 Python, 07 e sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A primeira execução encontrou 16 erros no acesso do harness ao namespace do módulo helper; a correção foi commitada em 459b72177d0c8e6d8f7f5041ebf22d28caa471e3. A revalidação de 21/12/2026 aprovou os 61 testes, compileall, --status e --dry-run, conforme o relatório 007_validacao_fase02_python_20261221T003156Z.txt (RESULT=PASS). Em seguida, foram acrescentados cinco métodos de teste para recuperação coordenada; essa nova cobertura aguarda execução pelo NEXT.sh temporário e não deve ser considerada aprovada antes do relatório 008. Nenhuma política foi reinstalada durante a migração.
+**Fundação Python:** setup_core, fases 06 e 02 Python, setup.py e testes criados. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém as fases 01, 02 Python, 04, 05, 06 Python, 07 e sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A primeira execução encontrou 16 erros no acesso do harness ao namespace do módulo helper; a correção foi commitada em 459b72177d0c8e6d8f7f5041ebf22d28caa471e3. A revalidação 007 aprovou os 61 testes, compileall, --status e --dry-run. A cobertura foi então ampliada com cinco novos métodos e validada pelo relatório 008: 23 testes focados da fase 02 e 66 testes totais passaram; compileall, --status e --dry-run também passaram. Nenhuma política foi reinstalada durante a migração.
 
 **Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
 
-**Próximo passo:** executar `bash NEXT.sh` na raiz do repositório. O novo roteiro verifica a cobertura de recuperação, a suíte completa, compilação, `--status` e `--dry-run`. Não executar modos de instalação nem rollback neste host. Revisar o relatório 008 e corrigir qualquer falha antes de considerar a cobertura ampliada concluída. A remoção da chamada externa ao autostart ficou sob responsabilidade do usuário.
+**Próximo passo:** iniciar a migração gradual das fases Bash restantes (01, 04, 05 e 07), uma por vez, usando testes de paridade e preservando os valores já instalados. A fase 02 está validada sem reinstalação de política. A remoção da chamada externa ao autostart continua sob responsabilidade do usuário.
 

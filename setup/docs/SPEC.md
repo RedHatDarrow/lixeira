@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.11  
+**Versão:** 1.12  
 **Data:** 20/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -112,7 +112,12 @@ setup/
 │       ├── 003_runner_setup_real.txt
 │       ├── 004_estado_fase02.txt
 │       ├── 005_hyprland_setup_autostart.txt
-│       └── 006_validacao_runner_manual_20261220T225313Z.txt
+│       ├── 005_hyprland_setup_autostart_20261220T234032Z.txt
+│       ├── 006_validacao_runner_manual_20261220T225313Z.txt
+│       ├── 006_validacao_runner_manual_20261220T234032Z.txt
+│       ├── 007_validacao_fase02_python_20261221T002132Z.txt
+│       ├── 007_validacao_fase02_python_20261221T003156Z.txt
+│       └── 008_validacao_fase02_recovery_20261221T021721Z.txt
 ├── src/
 │   ├── 01_session_slice.sh
 │   ├── 02_session_memory_low.py
@@ -695,9 +700,9 @@ O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/t
 
 O componente está instalado/auditado segundo LOG/017 e LOG/018. Reutilizar o catálogo como fonte de verdade e não duplicar suas políticas em novos scripts.
 
-## 12. Fase 02 — implementação Python e validação pendente
+## 12. Fase 02 — implementação Python e validação de recuperação aprovada
 
-A fase 02 foi migrada para Python no código versionado. O objetivo continua sendo preservar exatamente os cinco drop-ins e os valores MemoryLow aprovados; a validação automatizada e no host da implementação nova ainda precisa ser concluída.
+A fase 02 foi migrada para Python no código versionado. O objetivo permanece preservar exatamente os cinco drop-ins e os valores MemoryLow aprovados. A validação automatizada ampliada e a verificação somente leitura no host foram concluídas com sucesso, conforme o relatório 008; nenhuma política foi reinstalada ou alterada.
 
 ### 12.1 Arquivos e responsabilidade
 
@@ -746,42 +751,25 @@ O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pe
 - `--auto-install`: nunca chama Polkit. Só valida quando todos os cinco destinos já estão exact; se houver CREATE, falha antes de qualquer alteração.
 - `--rollback`: reverte somente os arquivos criados/gerenciados pela transação Python coordenada. Se não existir coordenador, preserva os drop-ins legados preexistentes.
 
-**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` para validar a migração. O script `NEXT.sh` executa apenas os testes, compileall, `--status` e `--dry-run`.
+**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` para validar a migração. A validação 008 executou somente os testes, compileall, `--status` e `--dry-run`; o `NEXT.sh` temporário foi removido após a revisão do relatório.
 
-### 12.5 Testes e lacunas de validação
+### 12.5 Validação de recuperação aprovada e lacunas restantes
 
-Foi adicionado `tests/test_phase02.py`, que isola o helper em diretórios temporários e cobre:
-- preflight CREATE sem escrever em diretórios de sistema;
-- criação e rollback de três destinos fixos;
-- KEEP de arquivos exact preexistentes sem reivindicar sua propriedade;
-- conflito com conteúdo não gerenciado;
-- rejeição de diretório-pai symlink;
-- rejeição de cadeia de diretórios insegura para o helper privilegiado;
-- preservação de edição externa e retenção de journal rollback_failed;
-- recusa de recriação de um destino removido depois de uma transação committed;
-- retomada de rollback coordenado sem repetir a etapa que já foi revertida com sucesso;
-- rejeição de auto-install quando existe CREATE;
-- repetição do `daemon-reload` após uma falha ocorrida depois da remoção dos arquivos;
-- recusa de rollback como sucesso quando o journal desapareceu mas ainda há drop-ins;
-- lock global e exclusividade entre UIDs para o destino compartilhado;
-- bootstrap do helper por staging 0600, SHA-256 e promoção para 0755 somente após verificação;
-- rejeição de origem do helper gravável por grupo/outros;
-- rejeição de diretório-pai local com escrita por grupo;
-- comparação dos valores efetivos pós-rollback com o snapshot pré-instalação.
+O relatório `log/migration/008_validacao_fase02_recovery_20261221T021721Z.txt` registra a validação final desta rodada no CachyOS:
+- 23 testes específicos de `tests/test_phase02.py`: todos aprovados;
+- 66 testes na suíte completa: todos aprovados;
+- `compileall`: exit 0;
+- `src/02_session_memory_low.py --status`: exit 0; os cinco drop-ins foram classificados como KEEP e os valores efetivos MemoryLow foram confirmados em 4 GiB nos três ancestrais system-manager e 1 GiB nas duas slices da sessão;
+- `src/02_session_memory_low.py --dry-run`: exit 0; nenhum arquivo, manifesto, helper ou estado do systemd foi alterado;
+- resultado global: `RESULT=PASS`.
 
-`tests/test_core.py` verifica que rollback não remove um diretório recriado no mesmo caminho com inode diferente. `tests/test_runner.py` também verifica a troca do registry para a fase Python, o fingerprint do helper e o stub do Bash antigo.
+A validação não executou `--install`, `--auto-install` ou `--rollback`. O relatório sanitiza HOME e UID. As mensagens de traceback nele presentes são produzidas por falhas injetadas intencionalmente nos testes de recuperação; os casos correspondentes terminaram em `ok` e ambas as suítes terminaram em `OK`.
 
-Os testes ampliados nesta rodada cobrem:
-- falha do `daemon-reload` do system manager no fim do `apply`, com remoção dos drop-ins criados, novo reload e exclusão do journal somente após recuperação bem-sucedida;
-- falha do `apply` do system manager depois do commit local e rollback coordenado em ordem inversa à instalação (system manager antes do user manager);
-- falha da verificação efetiva após o `apply`, com rollback dos dois managers;
-- falha do `daemon-reload` do user manager durante rollback, retenção do manifesto local e retomada após recarregar o coordenador persistido em disco, sem repetir o rollback do system manager já concluído;
-- falha da verificação efetiva pós-rollback, retenção de `rollback_failed` no coordenador e nova tentativa sem repetir os dois rollbacks já concluídos;
-- divergência entre coordenador e manifesto local, com recusa de `--rollback` e `--status` antes de qualquer operação privilegiada ou prompt interativo.
+A cobertura ampliada adiciona cinco métodos de teste: falha de `daemon-reload` no system-manager após apply; falha do user-manager durante rollback e nova tentativa a partir do coordenador persistido; falha de verificação efetiva após rollback sem repetir operações já concluídas; falhas após commit local com rollback coordenado dos dois managers; e divergência entre coordenador e manifesto local recusada em `--status` e `--rollback`. Os testes usam ambientes temporários, mocks e falhas simuladas; a retomada a partir do coordenador recarregado prova a lógica de persistência/retry no teste, não uma interrupção real do processo ou do host.
 
-Permanecem como lacunas: injeção exaustiva de falhas em cada escrita/fsync e em cada estágio temporário do journal root-owned; interrupções abruptas em todos os limites internos do helper entre staging, hardlink, promoção e persistência; validação de códigos de saída do CLI para todas as combinações de divergência; e execução real do caminho Polkit/root em uma instalação limpa. Esses caminhos não devem ser simulados executando `--install` no host atual. Os novos testes precisam ser executados no checkout e a validação local somente leitura no CachyOS precisa ser repetida.
+Permanecem como lacunas: injeção exaustiva em cada escrita/fsync e em cada estágio interno do journal root-owned; interrupção abrupta em todos os limites de staging/promoção do helper; matriz completa de códigos de saída do CLI para divergências; e execução real do caminho Polkit/root numa instalação limpa. Não tentar fechar essas lacunas executando `--install` ou `--rollback` no host atual, cuja política já está instalada.
 
-A validação local do código deve terminar antes de qualquer execução de instalação. No CachyOS atual executar somente `--status` e `--dry-run`; jamais `--install` para comprovar a migração. Não alterar MemoryLow, OOMD, zram, sysctl, CPUWeight, IOWeight, catálogo, fase 03 ou valores de nenhuma outra fase.
+O `NEXT.sh` temporário foi removido após a revisão do relatório 008, pois não há comandos locais pendentes desta validação.
 
 ## 13. Ferramentas e diagnóstico
 
@@ -927,18 +915,23 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.1 Imediato
 
-1. Revisar a implementação Python da fase 02, o helper privilegiado, os stubs e os diffs atuais.
-2. Completar a cobertura de falhas e recuperação da seção 12.5 sem alterar as políticas instaladas.
-3. Executar a suíte completa e `compileall` no checkout.
-4. No CachyOS real, executar somente o `NEXT.sh` temporário, que contém a suíte, compilação, `--status` e `--dry-run`. Não executar `--install`, `--auto-install` nem `--rollback`.
-5. Revisar o novo relatório 008 e remover o `NEXT.sh` antes do commit quando não houver mais comandos pendentes.
-6. Atualizar esta SPEC e o único documento stats/001_* quando a especificação ou o estado consolidado mudar de forma material.
+1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
+2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
+3. [x] Remover o `NEXT.sh` temporário após a revisão do relatório; não há comandos locais pendentes desta validação.
+4. Migrar gradualmente as fases Bash restantes (01, 04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
+5. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
+6. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
+7. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
+8. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+9. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
+10. Não introduzir rollback global sem journal coordenado de todas as etapas.
+11. Atualizar docs/SPEC.md e o único status consolidado quando houver mudanças normativas ou evidências materiais.
 
 ### 16.2 Saneamento dos runners
 
 O src/setup.sh e src/02_session_memory_low.sh versionados são stubs inofensivos. O src/setup.py executa as fases registradas em sequência quando chamado manualmente; sem argumentos ou com --install, exige TTY e pede confirmação individual por fase. O call-site externo no Hyprland não é gerenciado por este repositório; o usuário decidiu removê-lo manualmente. O coletor não examinou o diretório ~/.config/hypr por ser symlink, então não se afirma que a chamada já foi removida.
 
-A NEXT.sh atual não faz coleta de autostart. Ela valida exclusivamente testes, compilação, status e dry-run da fase 02; não instala nem altera políticas. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
+O NEXT.sh temporário usado para a validação 008 não faz parte da árvore atual: foi removido após a execução e revisão do relatório. A configuração externa de autostart continua fora do escopo do repositório. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
 
 ### 16.3 Migrações seguintes
 
@@ -1015,5 +1008,6 @@ oomctl --no-pager dump
 | 1.9 | 20/12/2026 | Exige diretórios root-owned e não graváveis por grupo/outros ao longo do caminho do helper privilegiado e inclui o teste correspondente. |
 | 1.10 | 20/12/2026 | Consolida o resultado da validação da fase 02 no host: 61 testes, compilação, status e dry-run aprovados; registra a limpeza do NEXT.sh temporário. |
 | 1.11 | 20/12/2026 | Amplia os testes de recuperação coordenada, falhas dos dois managers, verificação efetiva, persistência do journal entre execuções e divergência dos manifestos; define as novas lacunas e a validação segura. |
+| 1.12 | 20/12/2026 | Registra a aprovação da validação 008 (23 testes focados, 66 testes totais, compileall, status e dry-run), explicita as limitações restantes dos testes simulados e remove o NEXT.sh temporário após a execução. |
 
 **Fim da especificação mestre do projeto setup.**

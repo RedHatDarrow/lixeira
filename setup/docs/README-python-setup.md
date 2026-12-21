@@ -142,16 +142,13 @@ The host startup configuration is outside the versioned project. The
 autostart collector did not inspect the user's symlinked Hyprland directory,
 so its empty result is not proof that no call exists. The user will remove
 that local call manually; this repository does not edit the host's Hyprland
-configuration. The previous root-level `NEXT.sh` was removed after
-the successful validation recorded in
-`log/migration/007_validacao_fase02_python_20261221T003156Z.txt`.
-A new temporary root-level `NEXT.sh` is currently present for the expanded
-phase-02 recovery tests. It runs the focused phase-02 tests, the full suite,
-compileall, `--status` and `--dry-run`; it never runs an installation or
-rollback mode and does not change system policy. Its report is written to
-`log/migration/008_validacao_fase02_recovery_<UTC>.txt`. Remove the script
-after the host run and report review, before committing, once no further
-host commands are required.
+configuration. The temporary root-level `NEXT.sh` used for the expanded
+phase-02 recovery validation was removed after review of
+`log/migration/008_validacao_fase02_recovery_20261221T021721Z.txt`.
+That report records 23 focused phase-02 tests, 66 tests in the full suite,
+compileall, `--status` and `--dry-run` all passing. No install, auto-install
+or rollback mode was run on the host.
+
 ## Tests
 
 Run from the `setup/` directory:
