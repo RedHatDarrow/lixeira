@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.14  
-**Data:** 20/12/2026  
+**Versão:** 1.15  
+**Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -105,7 +105,8 @@ setup/
 │   ├── SPEC.md
 │   └── stats/
 │       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md
-│       └── 002_politica_status_incremental_2026-12-20.md
+│       ├── 002_politica_status_incremental_2026-12-20.md
+│       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   └── migration/
 │       ├── 001_estado_cachyos_fase06.txt
@@ -1053,5 +1054,6 @@ oomctl --no-pager dump
 | 1.12 | 20/12/2026 | Registra a aprovação da validação 008 (23 testes focados, 66 testes totais, compileall, status e dry-run), explicita as limitações restantes dos testes simulados e remove o NEXT.sh temporário após a execução. |
 | 1.13 | 20/12/2026 | Migra a fase 01 para Python com transação compartilhada, status/dry-run/rollback, verificação do estado cgroup v2 e stub Bash; atualiza o registry e prepara validação local somente leitura. |
 | 1.14 | 20/12/2026 | Revoga a política de status consolidado único. Define docs/stats como diário técnico incremental, numerado e obrigatório; exige um registro completo a cada passo material, leitura integral em ordem numérica, preservação dos registros anteriores e inclusão do novo registro no mesmo commit. Corrige as instruções de retomada e inclui o registro 002 como atualização desta política. |
+| 1.15 | 21/12/2026 | Atualiza a representação da árvore documental para refletir a sequência incremental de docs/stats sem tratar os registros futuros como uma lista fechada; nenhuma política funcional ou de instalação foi alterada. |
 
 **Fim da especificação mestre do projeto setup.**
