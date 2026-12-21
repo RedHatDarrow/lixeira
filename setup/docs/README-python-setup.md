@@ -205,12 +205,15 @@ covers policy payloads, parser behavior, CREATE/KEEP, conflicts, symlinks,
 no-replace races, PREPARED recovery, inode replacement, partial rollback,
 conditional runtime restoration and Udev reload behavior.
 
-**Validation status:** the code and isolated tests have been authored but
-have not yet run in CI. No compile/test, status/dry-run, installation or
-rollback was executed on the CachyOS host in this step. Next, run repository
-CI, address any test failures, then prepare a numbered sanitized collector
-for read-only `--status`/ `--dry-run` validation on the host. Existing
-persistent configuration remains untouched and must be treated as KEEP.
+**Validation status:** the first GitHub Actions run compiled the sources
+successfully but failed nine tests in the new phase: eight journal parser
+errors (a bytes variable was used instead of the decoded JSON object) and one
+policy assertion that counted a preservation comment as an active directive.
+Both defects were corrected in the following commit; the CI rerun is pending.
+No `--status`, `--dry-run`, installation or rollback was run on the CachyOS
+host in this step. After CI passes, prepare a numbered sanitized collector
+for read-only validation. Existing persistent configuration remains
+untouched and must be treated as KEEP.
 
 ## Automated validation
 

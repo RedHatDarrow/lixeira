@@ -44,7 +44,17 @@ class Phase05PolicyTests(unittest.TestCase):
                 "vm.dirty_writeback_centisecs": 1500,
             },
         )
-        self.assertNotIn(b"vm.vfs_cache_pressure", PHASE05.SYSCTL_BYTES)
+        active_directives = [
+            line.strip()
+            for line in PHASE05.SYSCTL_BYTES.decode("utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        self.assertFalse(
+            any(
+                "=" in line and line.split("=", 1)[0].strip() == "vm.vfs_cache_pressure"
+                for line in active_directives
+            )
+        )
         self.assertIn(b'SYSCTL{vm.swappiness}="1"', PHASE05.UDEV_BYTES)
 
     def test_merged_sysctl_parser_normalizes_slash_names_and_final_values(self) -> None:

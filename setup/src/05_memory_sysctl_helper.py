@@ -516,7 +516,7 @@ class SystemPolicyTransaction:
                     raise HelperError("Phase-05 transaction journal file identity is invalid.")
             if entry["disposition"] == "KEEP" and entry.get("identity") is None:
                 raise HelperError("A KEEP entry must preserve the pre-existing file identity.")
-            if data["state"] == "COMMITTED" and entry["disposition"] == "CREATE" and entry.get("identity") is None:
+            if journal["state"] == "COMMITTED" and entry["disposition"] == "CREATE" and entry.get("identity") is None:
                 raise HelperError("A COMMITTED CREATE entry must have a target identity.")
             stage_name = entry.get("stage_name")
             if stage_name is not None and (
