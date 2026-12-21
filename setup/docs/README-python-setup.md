@@ -240,7 +240,7 @@ The first host diagnosis is recorded in `log/info/006_fase05_diagnostico_somente
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `acb8bfc` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **143 tests, OK** (workflow run `50926540226`, job `157207963002`). This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `c654012` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **153 tests, OK** (workflow run `50928730271`, job `157215383310`), including ten phase-05 legacy-journal compatibility tests. This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 
