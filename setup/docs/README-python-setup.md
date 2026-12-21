@@ -216,9 +216,16 @@ and transaction tests plus runner registry/fingerprint tests. No
 host. Host validation remains pending; existing persistent configuration
 remains untouched and must be treated as KEEP.
 
+Run `bash NEXT.sh` from the repository root as the regular user. The collector
+compiles Python sources in memory, runs the full test suite, then invokes only
+`05_memory_sysctl.py --status` and `--dry-run`. The sanitized report uses the
+prefix `005_fase05_validacao_somente_leitura` in `log/info/`. It does not invoke
+Polkit, install, rollback, runtime sysctl writes, Udev reload/trigger or
+active-zram controls. Raw command output is discarded.
+
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run recorded 106 passing tests. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run recorded 121 passing tests at commit `5a3d38b`. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
 
 ## Runner
 
