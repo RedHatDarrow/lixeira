@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.19  
+**Versão:** 1.20  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -112,6 +112,7 @@ setup/
 │       ├── 006_diagnostico_fase01_user_control_2026-12-21.md
 │       ├── 007_correcao_coleta_user_control_2026-12-21.md
 │       ├── 008_correcao_contagem_user_control_2026-12-21.md
+│       ├── 009_fechamento_fase01_e_auditoria_fase04_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -696,7 +697,7 @@ A existência de um script não significa que o runner Python o execute. Também
 
 | Componente | Implementação atual | Estado funcional documentado | Situação de migração |
 |---|---|---|---|
-| 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado com FileTransaction; testes/compilação/status/dry-run validados no host; proveniência user.control aguarda coletor 005 |
+| 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado; testes/compilação/status/dry-run validados no host; coletor 005 confirmou zero DropInPaths user.control no instante observado; nenhuma limpeza/reinstalação executada |
 | 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.sh | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages, validada após reboot | Bash legado; ainda não migrado |
@@ -720,7 +721,7 @@ MemorySwapMax=0
 CPUWeight=500
 ~~~
 
-O estado funcional permanece instalado e verificado com MemorySwapMax=0 e CPUWeight=500. A implementação foi migrada para src/01_session_slice.py, que usa o contrato CLI comum, FileTransaction, manifesto próprio, lock e verificação dos valores em systemctl e nos arquivos cgroup v2 memory.swap.max/cpu.weight. O componente não usa Polkit. src/01_session_slice.sh foi substituído por stub não-executável. A migração de linguagem não autoriza reinstalar a política. O relatório sanitizado log/info/001_fase01_session_slice_20261221T033434_440441Z.txt validou no host os testes, compilação em memória, --status e --dry-run; não executou --install ou --rollback. O relatório 002 detectou três DropInPaths que o coletor 004 não classificou por comparar as origens com XDG paths do processo coletor. O coletor 005 amplia a inspeção a todos os DropInPaths que contenham user.control. Até seu novo relatório ser revisado, não concluir ausência de overrides e não executar set-property, limpeza, --install ou --rollback. Sem manifesto Python, --rollback preserva o arquivo legado e não presume ownership retroativa.
+O estado funcional permanece instalado e verificado com MemorySwapMax=0 e CPUWeight=500. A implementação foi migrada para src/01_session_slice.py, que usa o contrato CLI comum, FileTransaction, manifesto próprio, lock e verificação dos valores em systemctl e nos arquivos cgroup v2 memory.swap.max/cpu.weight. O componente não usa Polkit. src/01_session_slice.sh foi substituído por stub não-executável. A migração de linguagem não autoriza reinstalar a política. O relatório sanitizado log/info/001_fase01_session_slice_20261221T033434_440441Z.txt validou no host os testes, compilação em memória, --status e --dry-run; não executou --install ou --rollback. O relatório 002 detectou três DropInPaths que o coletor 004 não classificou por comparar as origens com XDG paths do processo coletor. O relatório 003 (coletor 005, consulta bem-sucedida em 2026-12-21T04:06:33Z) registrou session.slice loaded/active, NeedDaemonReload=no, MemorySwapMax=0 e CPUWeight=500, com zero DropInPaths contendo user.control em todas as origens classificadas. Isso encerra a investigação da proveniência user.control para o estado observado naquele instante; não prova ausência histórica/futura nem examina o conteúdo dos seis outros DropInPaths. Nenhum override foi removido ou recriado, e nenhum --install ou --rollback foi executado. Sem manifesto Python, --rollback preserva o arquivo legado e não presume ownership retroativa.
 
 ### 11.2 Fase 02 — MemoryLow da sessão (Python)
 
@@ -809,7 +810,7 @@ O rollback remove/restaura apenas arquivos cuja propriedade esteja comprovada pe
 - `--auto-install`: nunca chama Polkit. Só valida quando todos os cinco destinos já estão exact; se houver CREATE, falha antes de qualquer alteração.
 - `--rollback`: reverte somente os arquivos criados/gerenciados pela transação Python coordenada. Se não existir coordenador, preserva os drop-ins legados preexistentes.
 
-**Regra do host atual:** a política já está instalada e verificada. Não executar `--install` nem `--rollback` para validar a migração. A validação 008 da fase 02 executou somente os testes, compileall, `--status` e `--dry-run`; seu `NEXT.sh` foi removido após a revisão do relatório. O NEXT.sh da fase 01 é uma nova validação separada e está temporariamente presente na raiz.
+**Regra do host atual:** a política das fases 01/02 já está instalada e verificada. Não executar `--install` nem `--rollback` para validar a migração. A validação 008 da fase 02 executou somente os testes, compileall, `--status` e `--dry-run`; seu `NEXT.sh` foi removido após a revisão do relatório. A verificação de proveniência da fase 01 foi concluída pelo relatório 003, e o `NEXT.sh` correspondente foi removido antes do commit que encerra essa coleta.
 
 ### 12.5 Validação de recuperação aprovada e lacunas restantes
 
@@ -982,8 +983,8 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
 4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
-5. [ ] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/002_fase01_runtime_user_control_20261221T035233_308198Z.txt` classificou zero arquivos nas duas raízes user.control que reconhecia, mas deixou três DropInPaths sem classificação; o coletor 004 comparava as origens com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor, que podem divergir das raízes do user manager. O `NEXT.sh` chama agora o coletor 005, que examina qualquer DropInPath contendo `user.control`, inclusive origens desconhecidas, e aguarda novo relatório `log/info/003_fase01_user_control_completo_*.txt`. Não remover nem recriar overrides antes de analisar essa evidência.
-6. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
+5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
+6. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar. A Fase 04 foi auditada; sua migração Python é o próximo passo.
 7. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 8. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 9. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
@@ -1000,7 +1001,8 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 
 ### 16.3 Migrações seguintes
 
-- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência dos valores efetivos permanece em investigação: o Bash legado emitia `set-property --runtime session.slice`, mas o relatório 002 deixou três DropInPaths não classificados porque o coletor 004 usava XDG paths do processo coletor. O coletor 005 foi criado para classificar todos os caminhos carregados que contenham `user.control`. Não limpar nem recriar essa camada sem identificar a origem e definir ownership/rollback.
+- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência user.control foi examinada pelo coletor 005: o relatório 003 não encontrou DropInPaths dessa classe em `session.slice` no instante da consulta. A camada não foi removida/recriada e não se presume ausência histórica ou futura.
+- A auditoria inicial da fase 04 identificou que a implementação Bash já valida o gerador em árvore isolada e compara a identidade estável do zram ativo antes/depois, mas ainda precisa de uma fronteira privilegiada sem sobrescrita por corrida, journal root-owned com identidade do arquivo para rollback, proteção dos caminhos/logs locais e modos explícitos `--dry-run`/`--status`/`--rollback`. A migração deve preservar exatamente a configuração aprovada e nunca reiniciar, resetar ou desativar o zram ativo; a alteração é para o próximo boot.
 - Depois, migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
   - 04: zram;
   - 05: sysctl/Udev;
@@ -1081,5 +1083,6 @@ oomctl --no-pager dump
 | 1.17 | 21/12/2026 | Registra a validação somente leitura da fase 01 no host e a divergência histórica do set-property --runtime entre Bash e Python. Adiciona diagnóstico sanitizado dos DropInPaths e das camadas user.control, sem alterar ou remover overrides. |
 | 1.18 | 21/12/2026 | Registra a limitação do diagnóstico user.control inicial (três DropInPaths não classificados por potencial divergência de XDG paths entre coletor e user manager). Adiciona coletor 005 e testes para inspecionar todas as origens user.control sem expor caminhos ou conteúdo. |
 | 1.19 | 21/12/2026 | Corrige a contagem de raízes user.control que o coletor 004 reconhecia: eram duas (persistente e runtime), enquanto três DropInPaths permaneceram sem classificação. Atualiza o registro 007 e o plano de continuidade para refletir essa contagem. |
+| 1.20 | 21/12/2026 | Encerra a investigação user.control da fase 01 com base no relatório 003, preservando o escopo temporal da evidência; remove o NEXT.sh após a coleta e registra a auditoria de segurança da fase 04 como próximo passo da migração. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -96,37 +96,56 @@ The phase runs as the regular user and does not call Polkit. The persistent
 drop-in is the source of truth; the component reloads the user manager and
 checks the effective cgroup values rather than creating a separate
 `set-property --runtime` override outside its transaction journal. The old
-Bash implementation did issue that runtime command. The first follow-up
-report showed three DropInPaths outside the roots recognized by collector 004;
-because the XDG paths of the running user manager may differ from those of
-the collector process, that report did not prove that no user.control override
-was present. Collector 005 now checks every loaded DropInPath containing
-user.control, including paths from other origins, without printing paths or
-file contents. No runtime override is removed or recreated.
-`src/01_session_slice.sh` remains a non-executing compatibility stub.
+Bash implementation did issue that runtime command. Collector 004 initially
+left three loaded DropInPaths unclassified because it compared them with the
+collector process's XDG paths. Collector 005 subsequently examined every
+loaded DropInPath containing `user.control`, regardless of origin.
 
-A validação somente leitura da fase 01 no host está registrada em
-`log/info/001_fase01_session_slice_20261221T033434_440441Z.txt`. O relatório
-registra systemd 262.2, propriedades efetivas de `session.slice`, 79 testes,
-32 arquivos Python compilados em memória e sucesso dos modos `--status` e
-`--dry-run` das fases 01/02 (`FINAL_RESULT=PASS`). Isso valida o estado
-observado e os caminhos de diagnóstico; não comprova a instalação/rollback
-em execução nem identifica a origem de cada propriedade efetiva.
+The sanitized report
+`log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt`
+records a successful query: `session.slice` was loaded and active,
+`NeedDaemonReload=no`, `MemorySwapMax=0`, `CPUWeight=500`, and zero
+`user.control` DropInPaths across all inspected origins. This closes the
+provenance investigation for the state observed at that timestamp only; the
+six other DropInPaths were not inspected by this collector, and the report
+does not prove historical or future absence. No override was removed or
+recreated, and no phase-01 install or rollback was run. The temporary root
+`NEXT.sh` used for this collection was removed before the documentation
+commit. `src/01_session_slice.sh` remains a non-executing compatibility stub.
 
-O relatório `log/info/002_fase01_runtime_user_control_20261221T035233_308198Z.txt`
-registrou três DropInPaths que o coletor 004 não classificou. A classificação
-do coletor 004 dependia dos XDG paths do processo coletor, que podem não ser
-os mesmos usados pelo user manager. Por isso, o resultado zero nas raízes
-conhecidas não é prova de ausência de overrides user.control.
+## Phase 04 audit — zram migration pending
 
-O `NEXT.sh` agora chama
-`tools/info/005_validar_fase01_user_control_paths.py`. O coletor examina
-todos os `DropInPaths` reportados pelo systemd que contenham o componente
-`user.control`, inclusive origens não previstas, e classifica seu conteúdo
-sem imprimir caminhos ou conteúdo de arquivos. O relatório sanitizado será
-gravado em
-`log/info/003_fase01_user_control_completo_<timestamp>.txt`. Nenhum arquivo,
-propriedade ou unidade do host será alterado.
+The legacy `src/04_zram_memory_tuning.sh` stages the exact approved
+configuration and exercises `zram-generator` against an isolated temporary
+root before and after installation. It compares the stable identity of the
+active `/dev/zram0` before and after; its stated behavior is persistent
+configuration for the next boot, without resetting, stopping or restarting
+the running device. Preserve the exact policy:
+
+```ini
+[zram0]
+zram-size = min(ram / 2, 8192)
+compression-algorithm = lzo-rle
+swap-priority = 100
+options = discard=pages
+```
+
+The audit found migration blockers: the current user-side state/log paths are
+not guarded comprehensively against symlinked or wrongly owned ancestors;
+the privileged `install -D` path does not provide a root-side no-replace
+transaction if the destination appears after preflight; and failure cleanup
+identifies a file by content only, without a persistent root-owned journal
+binding rollback to the exact created file identity. The phase has no explicit
+read-only `--dry-run` or `--status`, nor a deliberate `--rollback` contract,
+while the runner currently launches it without fixed mode arguments.
+
+The Python migration must add read-only status/dry-run, a narrow root helper
+with fixed destinations, root-side path validation, atomic no-replace
+creation, a root-owned journal recording CREATE/KEEP and file identity, and
+rollback that removes only the unchanged file created by this transaction.
+All generator preflight checks and the approved configuration must be
+preserved. No host installation, reboot or live zram manipulation is part
+of the migration validation.
 
 ## Runner
 
@@ -189,16 +208,14 @@ The host startup configuration is outside the versioned project. The
 autostart collector did not inspect the user's symlinked Hyprland directory,
 so its empty result is not proof that no call exists. The user will remove
 that local call manually; this repository does not edit the host's Hyprland
-configuration. The root-level `NEXT.sh` is present temporarily and invokes
-`tools/info/005_validar_fase01_user_control_paths.py`; it writes one sanitized
-report to `log/info/` and inspects only the loaded `user.control` drop-ins
-associated with `session.slice`. It must not run `--install`, `--rollback`,
-`daemon-reload` or `set-property`. The earlier phase-02
-recovery validation is recorded in
+configuration. The root-level `NEXT.sh` used for the phase-01 user.control
+collection was removed after report 003 was reviewed; no host command is
+pending from that diagnostic. The earlier phase-02 recovery validation is
+recorded in
 `log/migration/008_validacao_fase02_recovery_20261221T021721Z.txt`.
 That report records 23 focused phase-02 tests, 66 tests in the full suite,
-compileall, `--status` and `--dry-run` all passing. No install, auto-install
-or rollback mode was run on the host.
+compileall, `--status` and `--dry-run` all passing. No install,
+auto-install or rollback mode was run on the host.
 
 ## Tests
 
@@ -213,7 +230,4 @@ The `PYTHONPATH=src` prefix makes `src/setup_core/` available to test modules.
 The helper tests use temporary directories and simulated failures; they do
 not alter the live systemd manager or the user's configuration. The collector `003_validar_fase01_session_slice.py` is the host validation
 runner for tests, in-memory compilation, and phase-01/phase-02
-`--status`/`--dry-run`. The current root-level `NEXT.sh` is dedicated to
-the separate user.control provenance diagnostic in collector 005. Neither
-collector may run `--install`, `--auto-install`, `--rollback`,
-`daemon-reload` or `set-property`.
+`--status`/`--dry-run`. The phase-01 user.control provenance diagnostic in collector 005 is complete; no root-level `NEXT.sh` remains and no host command is pending. Neither collector may run `--install`, `--auto-install`, `--rollback`, `daemon-reload` or `set-property`.
