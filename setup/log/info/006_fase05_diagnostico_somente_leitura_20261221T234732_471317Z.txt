@@ -1,0 +1,62 @@
+DIAGNÓSTICO SANITIZADO — FASE 05 / SYSCTL + UDEV
+Coletado em UTC: 2026-12-21T23:47:32+00:00
+Comandos: suíte unittest, 05_memory_sysctl.py --status e --dry-run.
+
+PRIVACIDADE
+- stdout/stderr, mensagens de exceção, tracebacks, valores e caminhos do host não são preservados.
+- Identificadores de testes são nomes estáticos do código do projeto; classes de exceção são apenas tipos.
+- Códigos de causa vêm de uma lista explícita de mensagens conhecidas; texto desconhecido vira UNCLASSIFIED.
+- Não registra nome, UID/GID, hostname, HOME, ambiente, processos, argumentos pessoais ou credenciais.
+
+SUÍTE DE TESTES
+unittest_result: FAIL
+unittest_count: 153
+unittest_exit_code: 1
+unittest_reason: TEST_FAILURES_PRESENT
+unittest_failure_or_error_headers: 14
+unittest_identifiers_parsed: 14
+unittest_issue_01: ERROR|test_core.TransactionTests.test_prepared_transaction_can_be_recovered_after_interruption|UNKNOWN
+unittest_issue_02: ERROR|test_phase01.Phase01Tests.test_existing_exact_legacy_file_is_kept_by_rollback|UNKNOWN
+unittest_issue_03: ERROR|test_phase01.Phase01Tests.test_status_accepts_exact_legacy_file_without_claiming_ownership|UNKNOWN
+unittest_issue_04: ERROR|test_phase01.Phase01Tests.test_status_rejects_effective_cgroup_mismatch|UNKNOWN
+unittest_issue_05: ERROR|test_phase05.LegacyPhase05ManifestTests.test_committed_legacy_manifest_is_parsed_against_current_payloads|NameError
+unittest_issue_06: ERROR|test_phase05.LegacyPhase05ManifestTests.test_inspect_plan_accepts_only_committed_legacy_journal_with_exact_targets|NameError
+unittest_issue_07: ERROR|test_phase05.LegacyPhase05ManifestTests.test_inspect_plan_rejects_legacy_transaction_that_is_not_committed|NameError
+unittest_issue_08: ERROR|test_phase05.LegacyPhase05ManifestTests.test_inspect_plan_rejects_missing_or_changed_legacy_targets|NameError
+unittest_issue_09: ERROR|test_phase05.LegacyPhase05ManifestTests.test_install_treats_committed_legacy_journal_as_no_op|NameError
+unittest_issue_10: ERROR|test_phase05.LegacyPhase05ManifestTests.test_legacy_manifest_from_different_payload_is_rejected|NameError
+unittest_issue_11: ERROR|test_phase05.LegacyPhase05ManifestTests.test_legacy_manifest_with_preexisting_targets_preserves_keep_flags|NameError
+unittest_issue_12: ERROR|test_phase05.LegacyPhase05ManifestTests.test_legacy_manifest_with_wrong_target_or_incomplete_fields_is_rejected|NameError
+unittest_issue_identifiers_truncated: YES
+
+JOURNAL ROOT — CLASSIFICAÇÃO ESTRUTURAL
+root_journal_format: LEGACY_FORMAT_2_VALID_COMMITTED
+- Nenhum valor, hash, caminho interno, conteúdo ou metadado bruto do journal é registrado.
+
+FASE 05 — STATUS
+phase05_status: PASS
+phase05_status_exit_code: 0
+phase05_status_reason_code: NONE
+
+FASE 05 — DRY-RUN
+phase05_dry_run: PASS
+phase05_dry_run_exit_code: 0
+phase05_dry_run_reason_code: NONE
+
+GARANTIAS DE ESCOPO
+persistent_system_configuration_write_attempted: NO
+runtime_sysctl_write_attempted: NO
+udev_event_trigger_attempted: NO
+udev_reload_attempted: NO
+active_zram_control_attempted: NO
+pkexec_invoked: NO
+install_or_rollback_attempted: NO
+systemd_reload_restart_or_reboot_attempted: NO
+
+RESULTADO_GLOBAL: FAIL
+
+INTERPRETAÇÃO
+- Nenhuma causa foi corrigida automaticamente.
+- Test IDs e códigos de causa servem para selecionar o trecho de código a revisar.
+- UNCLASSIFIED exige revisar localmente a causa sem publicar stdout/stderr bruto.
+- A fase 07 continua bloqueada até a revisão de um diagnóstico aprovado.
