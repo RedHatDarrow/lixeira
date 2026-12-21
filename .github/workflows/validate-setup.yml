@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate NEXT entrypoint syntax
+        run: bash -n NEXT.sh
       - name: Compile setup Python sources
         run: python3 -m compileall -q setup/src setup/tests setup/tools
       - name: Run complete test suite
