@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.16  
+**Versão:** 1.17  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -969,15 +969,16 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
-4. [ ] Executar `NEXT.sh`, que chama `tools/info/003_validar_fase01_session_slice.py`, para criar relatório sanitizado em `log/info/` com estado de runtime, testes, compilação em memória e `--status`/`--dry-run`; não executar `--install`, `--auto-install` ou `--rollback`.
-5. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
-5. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
-6. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
-7. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
-8. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-9. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
-10. Não introduzir rollback global sem journal coordenado de todas as etapas.
-11. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
+4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
+5. [ ] Inspecionar a origem dos valores efetivos da fase 01, distinguindo o drop-in persistente dos caminhos `user.control` persistente/runtime. O Bash legado usava `set-property --runtime`; não remover nem recriar overrides antes de identificar o estado e sua propriedade. O `NEXT.sh` atual chama o coletor sanitizado 004 e aguarda o relatório em `log/info/002_*.txt`.
+6. Migrar gradualmente as fases Bash restantes (04, 05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
+7. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
+8. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
+9. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
+10. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+11. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
+12. Não introduzir rollback global sem journal coordenado de todas as etapas.
+13. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
 
 ### 16.2 Saneamento dos runners
 
@@ -987,7 +988,7 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 
 ### 16.3 Migrações seguintes
 
-- A fase 01 (session responsiveness) foi migrada para Python; validar no host somente por testes, compilação, --status e --dry-run, sem executar --install ou --rollback para provar a migração.
+- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação somente leitura no host. O Bash legado também emitia `set-property --runtime session.slice`; a implementação Python não cria nem remove esses overrides porque não pertencem ao manifesto de arquivos. Identificar primeiro qualquer resíduo em `~/.config/systemd/user.control` ou `$XDG_RUNTIME_DIR/systemd/user.control`; não limpar nem recriar essa camada sem uma estratégia explícita de ownership e rollback.
 - Depois, migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
   - 04: zram;
   - 05: sysctl/Udev;
@@ -1065,5 +1066,6 @@ oomctl --no-pager dump
 | 1.14 | 20/12/2026 | Revoga a política de status consolidado único. Define docs/stats como diário técnico incremental, numerado e obrigatório; exige um registro completo a cada passo material, leitura integral em ordem numérica, preservação dos registros anteriores e inclusão do novo registro no mesmo commit. Corrige as instruções de retomada e inclui o registro 002 como atualização desta política. |
 | 1.15 | 21/12/2026 | Atualiza a representação da árvore documental para refletir a sequência incremental de docs/stats sem tratar os registros futuros como uma lista fechada; nenhuma política funcional ou de instalação foi alterada. |
 | 1.16 | 21/12/2026 | Separa os destinos: tools/migration/ grava em log/migration/ e tools/info/ grava em log/info/. Introduz coletor sanitizado para validação da fase 01 e faz NEXT.sh delegar a ele, registrando dados de runtime, testes e modos somente leitura em um relatório único. |
+| 1.17 | 21/12/2026 | Registra a validação somente leitura da fase 01 no host e a divergência histórica do set-property --runtime entre Bash e Python. Adiciona diagnóstico sanitizado dos DropInPaths e das camadas user.control, sem alterar ou remover overrides. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -14,3 +14,4 @@ Coletores numerados, de escopo mínimo e somente leitura em relação à configu
 - `001_estado_fase02.py`: classificação dos cinco drop-ins aprovados e valores MemoryLow efetivos. Grava em `log/info/`.
 - `002_hyprland_setup_autostart.py`: busca em allowlist por referências ao autostart legado; symlinks são ignorados. Grava em `log/info/`.
 - `003_validar_fase01_session_slice.py`: propriedades session.slice, drop-in sanitizado e valores cgroup; executa testes, compilação em memória e somente status/dry-run das fases 01/02. Não instala, reverte, recarrega/reinicia unidades nem usa set-property. Grava em `log/info/`.
+- `004_inspectar_fase01_runtime_user_control.py`: classifica os `DropInPaths` de `session.slice` em caminhos conhecidos e inspeciona apenas drop-ins `user.control` reportados pelo systemd, sem imprimir caminhos ou conteúdo. Distingue configuração persistente e runtime. Não altera arquivos, propriedades ou unidades. Grava em `log/info/`.

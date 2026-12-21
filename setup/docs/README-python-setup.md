@@ -96,17 +96,26 @@ The phase runs as the regular user and does not call Polkit. The persistent
 drop-in is the source of truth; the component reloads the user manager and
 checks the effective cgroup values rather than creating a separate
 `set-property --runtime` override outside its transaction journal. The old
+Bash implementation did issue that runtime command; its possible residue is
+being investigated read-only before any cleanup or compatibility change. The old
 `src/01_session_slice.sh` is a non-executing compatibility stub.
 
-The migration has automated tests but has not yet been validated on the host.
-The root-level `NEXT.sh` delegates to
-`tools/info/003_validar_fase01_session_slice.py`. The collector writes a
-sanitized report to `log/info/` with the session.slice drop-in classification,
-effective systemd/cgroup values, test results, in-memory syntax validation,
-and phase-01/phase-02 `--status`/`--dry-run` results. It never runs
-`--install`, `--auto-install`, `--rollback`, `daemon-reload`, `restart`
-or `set-property`. The diagnostic modes may write only their ordinary
-private logs and lock metadata.
+A validação somente leitura da fase 01 no host está registrada em
+`log/info/001_fase01_session_slice_20261221T033434_440441Z.txt`. O relatório
+registra systemd 262.2, propriedades efetivas de `session.slice`, 79 testes,
+32 arquivos Python compilados em memória e sucesso dos modos `--status` e
+`--dry-run` das fases 01/02 (`FINAL_RESULT=PASS`). Isso valida o estado
+observado e os caminhos de diagnóstico; não comprova a instalação/rollback
+em execução nem identifica a origem de cada propriedade efetiva.
+
+O Bash legado da fase 01 também chamava `set-property --runtime`. A migração
+Python não cria nem remove esses overrides: mantém o drop-in persistente sob
+`FileTransaction` e recarrega o gerenciador. Como `set-property --runtime`
+pode deixar configuração separada em `user.control`, o `NEXT.sh` agora
+chama `tools/info/004_inspectar_fase01_runtime_user_control.py`. Esse coletor
+classifica os `DropInPaths` informados pelo systemd e inspeciona somente
+drop-ins `user.control` carregados, sem alterar arquivos ou unidades. O novo
+relatório sanitizado será gravado em `log/info/002_fase01_runtime_user_control_*.txt`.
 
 ## Runner
 
@@ -169,10 +178,11 @@ The host startup configuration is outside the versioned project. The
 autostart collector did not inspect the user's symlinked Hyprland directory,
 so its empty result is not proof that no call exists. The user will remove
 that local call manually; this repository does not edit the host's Hyprland
-configuration. The root-level `NEXT.sh` is present temporarily and invokes the numbered
-collector in `tools/info/`; it writes a sanitized report to `log/info/` and
-runs only tests, in-memory compilation, and read-only status / dry-run checks.
-It must not run `--install` or `--rollback`. The earlier phase-02
+configuration. The root-level `NEXT.sh` is present temporarily and invokes
+`tools/info/004_inspectar_fase01_runtime_user_control.py`; it writes one
+sanitized report to `log/info/` and performs only the read-only
+`session.slice`/`DropInPaths` inspection described above. It must not run
+`--install`, `--rollback`, `daemon-reload` or `set-property`. The earlier phase-02
 recovery validation is recorded in
 `log/migration/008_validacao_fase02_recovery_20261221T021721Z.txt`.
 That report records 23 focused phase-02 tests, 66 tests in the full suite,
@@ -190,8 +200,9 @@ python -m compileall -q src
 
 The `PYTHONPATH=src` prefix makes `src/setup_core/` available to test modules.
 The helper tests use temporary directories and simulated failures; they do
-not alter the live systemd manager or the user's configuration. The host
-validation collector writes to `log/info/` and runs only the test suite,
-in-memory compilation, phase-01 and phase-02 `--status` and `--dry-run`.
-It must not be changed to run `--install`, `--auto-install` or
-`--rollback` for a language migration.
+not alter the live systemd manager or the user's configuration. The collector `003_validar_fase01_session_slice.py` is the host validation
+runner for tests, in-memory compilation, and phase-01/phase-02
+`--status`/`--dry-run`. The current root-level `NEXT.sh` is dedicated to
+the separate user.control provenance diagnostic in collector 004. Neither
+collector may run `--install`, `--auto-install`, `--rollback`,
+`daemon-reload` or `set-property`.
