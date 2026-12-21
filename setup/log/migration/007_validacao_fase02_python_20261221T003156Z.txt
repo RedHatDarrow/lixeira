@@ -1,0 +1,134 @@
+VALIDAÇÃO DA FASE 02 PYTHON
+Data UTC: 20261221T003156Z
+Escopo: testes isolados, compilação Python, status e dry-run da fase 02.
+Nenhuma opção --install, --auto-install ou --rollback será executada.
+Nenhum drop-in, serviço, cgroup ou política do sistema será alterado.
+Os modos status/dry-run podem atualizar somente logs e locks privados do usuário.
+
+test_modes_are_mutually_exclusive (test_core.CliTests.test_modes_are_mutually_exclusive) ... ok
+test_no_arguments_defaults_to_dry_run (test_core.CliTests.test_no_arguments_defaults_to_dry_run) ... ok
+test_auto_install_logger_has_no_console_handler (test_core.RuntimeContractTests.test_auto_install_logger_has_no_console_handler) ... ok
+test_auto_install_suppresses_stdout_stderr_and_stdin (test_core.RuntimeContractTests.test_auto_install_suppresses_stdout_stderr_and_stdin) ... ok
+test_file_lock_rejects_concurrent_instance (test_core.RuntimeContractTests.test_file_lock_rejects_concurrent_instance) ... ok
+test_read_only_modes_do_not_read_terminal_stdin (test_core.RuntimeContractTests.test_read_only_modes_do_not_read_terminal_stdin) ... Starting test-readonly-stdin (mode=dry-run)
+Completed test-readonly-stdin (mode=dry-run)
+Starting test-readonly-stdin (mode=status)
+Completed test-readonly-stdin (mode=status)
+ok
+test_systemctl_user_calls_always_include_no_pager (test_core.RuntimeContractTests.test_systemctl_user_calls_always_include_no_pager) ... ok
+test_unprivileged_auto_install_refuses_pkexec (test_core.RuntimeContractTests.test_unprivileged_auto_install_refuses_pkexec) ... ok
+test_allowed_root_must_already_exist (test_core.TransactionTests.test_allowed_root_must_already_exist) ... ok
+test_automatic_rollback_preserves_external_edit_made_during_validation (test_core.TransactionTests.test_automatic_rollback_preserves_external_edit_made_during_validation) ... ok
+test_create_and_rollback_restores_missing_state (test_core.TransactionTests.test_create_and_rollback_restores_missing_state) ... ok
+test_dry_run_does_not_create_files_or_manifest (test_core.TransactionTests.test_dry_run_does_not_create_files_or_manifest) ... ok
+test_existing_unknown_file_is_not_overwritten (test_core.TransactionTests.test_existing_unknown_file_is_not_overwritten) ... ok
+test_external_edit_blocks_rollback_without_deleting_user_data (test_core.TransactionTests.test_external_edit_blocks_rollback_without_deleting_user_data) ... ok
+test_failed_update_restores_previous_managed_generation (test_core.TransactionTests.test_failed_update_restores_previous_managed_generation) ... ok
+test_identical_preexisting_file_is_kept_and_not_removed_by_rollback (test_core.TransactionTests.test_identical_preexisting_file_is_kept_and_not_removed_by_rollback) ... ok
+test_manifest_cannot_escape_allowed_roots (test_core.TransactionTests.test_manifest_cannot_escape_allowed_roots) ... ok
+test_prepared_transaction_can_be_recovered_after_interruption (test_core.TransactionTests.test_prepared_transaction_can_be_recovered_after_interruption) ... ok
+test_rollback_does_not_remove_a_recreated_managed_directory (test_core.TransactionTests.test_rollback_does_not_remove_a_recreated_managed_directory) ... ok
+test_rollback_preserves_external_content_in_created_directory_and_can_retry (test_core.TransactionTests.test_rollback_preserves_external_content_in_created_directory_and_can_retry) ... ok
+test_snapshot_round_trip_and_metadata (test_core.TransactionTests.test_snapshot_round_trip_and_metadata) ... ok
+test_update_preserves_original_state_for_user_rollback (test_core.TransactionTests.test_update_preserves_original_state_for_user_rollback) ... ok
+test_validation_failure_rolls_back_files_and_manifest (test_core.TransactionTests.test_validation_failure_rolls_back_files_and_manifest) ... ok
+test_refuses_symlink_target (test_filesystem.FilesystemTests.test_refuses_symlink_target) ... ok
+test_restore_previous_contents_and_mode (test_filesystem.FilesystemTests.test_restore_previous_contents_and_mode) ... ok
+test_retry_skips_a_manager_rollback_that_already_succeeded (test_phase02.Phase02CoordinatorTests.test_retry_skips_a_manager_rollback_that_already_succeeded) ... ok
+test_rollback_effective_state_is_compared_with_the_preinstall_baseline (test_phase02.Phase02EffectiveRollbackTests.test_rollback_effective_state_is_compared_with_the_preinstall_baseline) ... ok
+test_apply_and_rollback_cover_only_three_fixed_dropins (test_phase02.Phase02HelperTests.test_apply_and_rollback_cover_only_three_fixed_dropins) ... ok
+test_auto_install_refuses_any_create_without_privilege (test_phase02.Phase02HelperTests.test_auto_install_refuses_any_create_without_privilege) ... ok
+test_committed_apply_refuses_to_recreate_a_removed_target (test_phase02.Phase02HelperTests.test_committed_apply_refuses_to_recreate_a_removed_target) ... ok
+test_conflicting_file_aborts_before_any_system_write (test_phase02.Phase02HelperTests.test_conflicting_file_aborts_before_any_system_write) ... ok
+test_exact_preexisting_files_are_kept_and_not_claimed (test_phase02.Phase02HelperTests.test_exact_preexisting_files_are_kept_and_not_claimed) ... ok
+test_helper_source_rejects_group_or_world_writable_source (test_phase02.Phase02HelperTests.test_helper_source_rejects_group_or_world_writable_source) ... ok
+test_missing_journal_with_remaining_dropins_is_not_rollback_success (test_phase02.Phase02HelperTests.test_missing_journal_with_remaining_dropins_is_not_rollback_success) ... ok
+test_nested_user_dropin_directory_rejects_group_writable_mode (test_phase02.Phase02HelperTests.test_nested_user_dropin_directory_rejects_group_writable_mode) ... ok
+test_preflight_is_read_only_and_reports_three_creates (test_phase02.Phase02HelperTests.test_preflight_is_read_only_and_reports_three_creates) ... ok
+test_privileged_helper_rejects_untrusted_parent (test_phase02.Phase02HelperTests.test_privileged_helper_rejects_untrusted_parent) ... ok
+test_rollback_preserves_an_external_edit_and_retains_recovery_journal (test_phase02.Phase02HelperTests.test_rollback_preserves_an_external_edit_and_retains_recovery_journal) ... ok
+test_rollback_retries_daemon_reload_after_files_were_removed (test_phase02.Phase02HelperTests.test_rollback_retries_daemon_reload_after_files_were_removed) ... ok
+test_rollback_without_journal_and_without_targets_still_reloads (test_phase02.Phase02HelperTests.test_rollback_without_journal_and_without_targets_still_reloads) ... ok
+test_root_helper_bootstrap_uses_a_verified_staging_payload (test_phase02.Phase02HelperTests.test_root_helper_bootstrap_uses_a_verified_staging_payload) ... ok
+test_symlinked_dropin_parent_is_rejected (test_phase02.Phase02HelperTests.test_symlinked_dropin_parent_is_rejected) ... ok
+test_system_transaction_lock_and_ownership_are_global_across_uids (test_phase02.Phase02HelperTests.test_system_transaction_lock_and_ownership_are_global_across_uids) ... ok
+test_manual_oomd_step_refuses_unattended_install_before_systemd_access (test_phase06.Phase06PolicyTests.test_manual_oomd_step_refuses_unattended_install_before_systemd_access) ... ok
+test_oomctl_parser_separates_memory_and_swap_sections (test_phase06.Phase06PolicyTests.test_oomctl_parser_separates_memory_and_swap_sections) ... ok
+test_policy_payloads_keep_the_approved_oomd_values (test_phase06.Phase06PolicyTests.test_policy_payloads_keep_the_approved_oomd_values) ... ok
+test_static_preflight_probes_user_root_without_dumping_environment (test_phase06.Phase06PolicyTests.test_static_preflight_probes_user_root_without_dumping_environment) ... ok
+test_runner_invokes_argument_vector_without_shell (test_process.ProcessTests.test_runner_invokes_argument_vector_without_shell) ... ok
+test_unattended_and_readonly_modes_reject_explicit_stdin (test_process.ProcessTests.test_unattended_and_readonly_modes_reject_explicit_stdin) ... ok
+test_unattended_and_readonly_subprocesses_have_no_terminal_stdin (test_process.ProcessTests.test_unattended_and_readonly_subprocesses_have_no_terminal_stdin) ... ok
+test_confirmation_requires_an_explicit_yes (test_runner.RunnerCliTests.test_confirmation_requires_an_explicit_yes) ... ok
+test_default_invocation_requires_interactive_terminal (test_runner.RunnerCliTests.test_default_invocation_requires_interactive_terminal) ... ok
+test_fingerprint_includes_project_data_outside_src (test_runner.RunnerCliTests.test_fingerprint_includes_project_data_outside_src) ... ok
+test_legacy_phase02_shell_installer_is_non_executing_stub (test_runner.RunnerCliTests.test_legacy_phase02_shell_installer_is_non_executing_stub) ... ok
+test_legacy_shell_runner_is_non_executing_stub (test_runner.RunnerCliTests.test_legacy_shell_runner_is_non_executing_stub) ... ok
+test_manual_install_requires_interactive_terminal (test_runner.RunnerCliTests.test_manual_install_requires_interactive_terminal) ... ok
+test_phase02_helper_is_included_in_its_fingerprint (test_runner.RunnerCliTests.test_phase02_helper_is_included_in_its_fingerprint) ... ok
+test_registry_contains_only_approved_installation_phases (test_runner.RunnerCliTests.test_registry_contains_only_approved_installation_phases) ... ok
+test_registry_uses_fixed_install_arguments_for_each_phase (test_runner.RunnerCliTests.test_registry_uses_fixed_install_arguments_for_each_phase) ... ok
+test_runner_does_not_expose_global_rollback_cli (test_runner.RunnerCliTests.test_runner_does_not_expose_global_rollback_cli) ... ok
+test_runner_does_not_expose_unattended_install (test_runner.RunnerCliTests.test_runner_does_not_expose_unattended_install) ... ok
+
+----------------------------------------------------------------------
+Ran 61 tests in 0.299s
+
+OK
+
+Unittest exit status: 0
+Compileall exit status: 0
+Starting 02_session_memory_low (mode=status)
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service
+[systemctl] ControlGroup=/user.slice
+[SYSTEM KEEP] /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
+[SYSTEM KEEP] /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
+[SYSTEM KEEP] /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
+[USER   KEEP] $HOME/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf
+[USER   KEEP] $HOME/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf
+[systemctl] ControlGroup=/user.slice
+[systemctl] MemoryLow=4294967296
+system user.slice                   MemoryLow=4294967296 bytes; memory.low=/sys/fs/cgroup/user.slice/memory.low
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice
+[systemctl] MemoryLow=4294967296
+system user-<UID>.slice              MemoryLow=4294967296 bytes; memory.low=/sys/fs/cgroup/user.slice/user-<UID>.slice/memory.low
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service
+[systemctl] MemoryLow=4294967296
+system user@<UID>.service            MemoryLow=4294967296 bytes; memory.low=/sys/fs/cgroup/user.slice/user-<UID>.slice/user@<UID>.service/memory.low
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service/session.slice
+[systemctl] MemoryLow=1073741824
+user session.slice                MemoryLow=1073741824 bytes; memory.low=/sys/fs/cgroup/user.slice/user-<UID>.slice/user@<UID>.service/session.slice/memory.low
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service/session.slice/session-graphical.slice
+[systemctl] MemoryLow=1073741824
+user session-graphical.slice      MemoryLow=1073741824 bytes; memory.low=/sys/fs/cgroup/user.slice/user-<UID>.slice/user@<UID>.service/session.slice/session-graphical.slice/memory.low
+SUCCESS: all five phase-02 drop-ins and effective MemoryLow values are exact.
+Completed 02_session_memory_low (mode=status)
+Phase-02 status exit status: 0
+Starting 02_session_memory_low (mode=dry-run)
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service
+[systemctl] ControlGroup=/user.slice
+[SYSTEM KEEP] /etc/systemd/system/user.slice.d/30-desktop-memory-low-4g-test.conf
+[SYSTEM KEEP] /etc/systemd/system/user-<UID>.slice.d/30-desktop-memory-low-4g-test.conf
+[SYSTEM KEEP] /etc/systemd/system/user@<UID>.service.d/30-desktop-memory-low-4g-test.conf
+[USER   KEEP] $HOME/.config/systemd/user/session-graphical.slice.d/30-desktop-memory-low-4g-test.conf
+[USER   KEEP] $HOME/.config/systemd/user/session.slice.d/30-desktop-memory-low-4g-test.conf
+DRY-RUN: no files, manifests, helpers, or systemd manager state were changed.
+[systemctl] ControlGroup=/user.slice
+[systemctl] MemoryLow=4294967296
+system user.slice                   MemoryLow=4294967296 bytes; cgroup memory.low=4294967296 bytes
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice
+[systemctl] MemoryLow=4294967296
+system user-<UID>.slice              MemoryLow=4294967296 bytes; cgroup memory.low=4294967296 bytes
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service
+[systemctl] MemoryLow=4294967296
+system user@<UID>.service            MemoryLow=4294967296 bytes; cgroup memory.low=4294967296 bytes
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service/session.slice
+[systemctl] MemoryLow=1073741824
+user session.slice                MemoryLow=1073741824 bytes; cgroup memory.low=1073741824 bytes
+[systemctl] ControlGroup=/user.slice/user-<UID>.slice/user@<UID>.service/session.slice/session-graphical.slice
+[systemctl] MemoryLow=1073741824
+user session-graphical.slice      MemoryLow=1073741824 bytes; cgroup memory.low=1073741824 bytes
+Completed 02_session_memory_low (mode=dry-run)
+Phase-02 dry-run exit status: 0
+
+RESULT=PASS
