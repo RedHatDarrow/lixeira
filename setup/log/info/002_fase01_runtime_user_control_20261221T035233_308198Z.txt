@@ -1,0 +1,38 @@
+DIAGNÓSTICO SANITIZADO — SESSION.SLICE / USER.CONTROL
+Coletado em UTC: 2026-12-21T03:52:33+00:00
+Modo: somente leitura; apenas este relatório é criado.
+
+PRIVACIDADE E ESCOPO
+- Não registra nome, UID/GID, hostname, HOME, XDG_RUNTIME_DIR ou caminhos completos.
+- Não enumera diretórios; classifica apenas DropInPaths retornados pelo systemd.
+- Lê somente arquivos listados em user.control, após validar caminho, tipo e symlinks.
+- Não executa set-property, daemon-reload, restart, install, rollback, sudo ou pkexec.
+
+ESTADO EFETIVO REPORTADO PELO SYSTEMD
+query_exit_status: 0
+LoadState: loaded
+ActiveState: active
+NeedDaemonReload: no
+MemorySwapMax: 0
+CPUWeight: 500
+
+CLASSIFICAÇÃO DOS DROP-INS CARREGADOS
+persistent_user_config_count: 3
+persistent_user_control_count: 0
+runtime_user_control_count: 0
+runtime_user_config_count: 0
+unknown_or_other_dropins_count: 3
+
+persistent_user_control_MemorySwapMax: ABSENT
+persistent_user_control_CPUWeight: ABSENT
+
+runtime_user_control_MemorySwapMax: ABSENT
+runtime_user_control_CPUWeight: ABSENT
+
+INTERPRETAÇÃO
+- EXPECTED indica que os valores encontrados nos arquivos dessa camada coincidem com a política aprovada.
+- ABSENT indica que essa camada não declara a propriedade consultada.
+- DIFFERENT indica ao menos uma declaração divergente; não foi alterada.
+- INCOMPLETE_UNSAFE_OR_UNREADABLE exige inspeção local; o conteúdo não foi incluído no relatório.
+- A presença de runtime_user_control pode explicar valores efetivos originados por set-property --runtime.
+- Este diagnóstico não conclui sozinho qual camada deve ser removida ou alterada.
