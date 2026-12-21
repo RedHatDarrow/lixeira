@@ -4,6 +4,8 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 PROJECT = Path(__file__).resolve().parents[1]
 COLLECTOR_PATH = PROJECT / "tools/info/008_diagnosticar_fase05.py"
@@ -75,6 +77,41 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
             MODULE.classify_phase_result(result),
             ("FAIL", "UNCLASSIFIED_FAILURE"),
         )
+
+    def test_symlink_component_scan_accepts_missing_regular_components(self):
+        with TemporaryDirectory() as temporary_directory:
+            report_dir = Path(temporary_directory) / "new" / "nested"
+            self.assertFalse(MODULE.has_symlink_component(report_dir))
+
+    def test_symlink_component_scan_rejects_symlink_parent(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target = root / "target"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            self.assertTrue(MODULE.has_symlink_component(link / "missing"))
+
+    def test_write_report_creates_private_report_in_safe_directory(self):
+        with TemporaryDirectory() as temporary_directory:
+            report_dir = Path(temporary_directory) / "reports"
+            with patch.object(MODULE, "REPORT_DIR", report_dir):
+                report = MODULE.write_report("sanitized report\\n")
+            self.assertEqual(report.read_text(encoding="utf-8"), "sanitized report\\n")
+            self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+
+    def test_write_report_refuses_symlinked_parent(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target = root / "target"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            report_dir = link / "reports"
+            with patch.object(MODULE, "REPORT_DIR", report_dir):
+                with self.assertRaisesRegex(OSError, "unsafe report path"):
+                    MODULE.write_report("must not be written\\n")
+            self.assertFalse((target / "reports").exists())
 
 
 if __name__ == "__main__":

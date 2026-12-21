@@ -89,6 +89,21 @@ SAFE_EXCEPTION_RE = re.compile(
 )
 
 
+def has_symlink_component(path: Path) -> bool:
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+        if stat.S_ISLNK(info.st_mode):
+            return True
+    return False
+
+
 def run_command(argv: list[str], *, env: dict[str, str], timeout: int) -> CommandResult:
     try:
         result = subprocess.run(

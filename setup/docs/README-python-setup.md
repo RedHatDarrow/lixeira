@@ -229,6 +229,8 @@ does not invoke Polkit, install, rollback, runtime sysctl writes, Udev
 reload/trigger, or active-zram controls. Test commands may create temporary
 files and the phase status modes may update private logs/locks.
 
+The first host run exposed a report-writer defect in collector 008: `write_report()` called a missing `has_symlink_component()` guard after collection had completed. The guard is now defined in the collector and checks every existing component of `log/info/`, rejecting symlinks and filesystem inspection errors before creating the report directory. Regression tests cover normal/missing path components, symlink rejection, successful report creation and refusal of a symlinked output path.
+
 ## Automated validation
 
 The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `c365c21` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **134 tests, OK** (workflow run `50921551198`). This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
