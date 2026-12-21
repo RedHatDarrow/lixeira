@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 import sys
 import tempfile
@@ -94,7 +95,7 @@ def make_legacy_phase05_manifest(
         values[f"BEFORE_{key}"] = "50"
         values[f"TARGET_{key}"] = str(PHASE05.TARGET_VALUES[key])
     values.update(overrides or {})
-    return ("\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n").encode("ascii")
+    return ("\n".join(f"{key}={value}" for key, value in values.items()) + "\n").encode("ascii")
 
 
 class LegacyPhase05ManifestTests(unittest.TestCase):
@@ -130,7 +131,7 @@ class LegacyPhase05ManifestTests(unittest.TestCase):
         wrong_target = make_legacy_phase05_manifest(
             overrides={"TARGET_vm.swappiness": "150"}
         )
-        incomplete = make_legacy_phase05_manifest().replace(b"UDEV_CREATED=1\\n", b"")
+        incomplete = make_legacy_phase05_manifest().replace(b"UDEV_CREATED=1\n", b"")
         with self.assertRaises(PHASE05.ConflictError):
             PHASE05._parse_legacy_manifest(wrong_target)
         with self.assertRaises(PHASE05.ConflictError):

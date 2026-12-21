@@ -218,7 +218,7 @@ Python phase now has a strict compatibility reader: it checks the exact
 field set, current payload hashes, approved target values and both target
 files; status/dry-run may validate and install is a no-op. Automatic rollback
 of this legacy journal is refused because it contains no inode identity.
-The retest of these new host code paths remains pending. The persistent
+The first CI attempt for the transition tests ran 153 tests but recorded 10 test setup errors: the new test fixture omitted `logging` and encoded literal backslash-n sequences instead of line separators. Both test-only defects were corrected and are recorded in `docs/stats/029_correcao_testes_compatibilidade_journal_2026-12-21.md`. The CI rerun is pending. The retest of these new host code paths remains pending. The persistent
 configuration and journal have not been modified.
 
 The first host report (`005_fase05_validacao_somente_leitura_*`) compiled 46
