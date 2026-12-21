@@ -448,7 +448,7 @@ Permanecem faltando testes explícitos de falhas em cada ponto da coordenação 
 
 O NEXT.sh temporário na raiz do repositório executou, nesta ordem: unittest, compileall, src/02_session_memory_low.py --status e --dry-run. O relatório final, log/migration/007_validacao_fase02_python_20261221T003156Z.txt, registra 61 testes aprovados, compilação aprovada, status aprovado e dry-run aprovado (RESULT=PASS). O status confirmou os cinco drop-ins em estado KEEP e os valores efetivos de MemoryLow: 4 GiB em user.slice, user-<UID>.slice e user@<UID>.service; 1 GiB em session.slice e session-graphical.slice. O dry-run confirmou que nenhum arquivo, manifesto, helper ou estado do systemd foi alterado. Não foram executados --install, --auto-install ou --rollback. O relatório sanitiza HOME e UID.
 
-Após a validação bem-sucedida, o NEXT.sh temporário será removido antes do commit, conforme o README da raiz: não há comandos pendentes para executar no host. Se uma etapa futura exigir nova coleta ou execução local, criar um novo NEXT.sh somente com os comandos necessários e removê-lo quando essa necessidade terminar.
+Após a validação bem-sucedida, o NEXT.sh temporário foi removido em commit posterior, conforme o README da raiz: não há comandos pendentes para executar no host. Se uma etapa futura exigir nova coleta ou execução local, criar um novo NEXT.sh somente com os comandos necessários e removê-lo quando essa necessidade terminar.
 
 ---
 
