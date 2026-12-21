@@ -18,7 +18,7 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
 14. Havendo necessidade de informações do sistema do usuário, crie um script dentro do diretório 'tools', dentro do subdiretório 'info', numerado, somente leitura, que não exponha de forma nenhuma informações privadas do usuário. Na dúvida, pergunte ao usuário. O script gerará informações para dentro da pasta 'log' que é subpasta de 'PROJETO'. Então a IA poderá acessar essas informações através do github.
 15. Na raiz do repositório, havendo a necessidade de executar algum script de coleta de dados, ou qualquer que seja a necessidade de execução de comandos no sistema do usuário, deverá ser criado um script chamado 'NEXT.sh' contento todos os comandos necessários. 
 16. Não havendo necessidade de executar comandos, o script 'NEXT.sh' deve, OBRIGATORIAMENTE, SER APAGADO antes do comite!
-17. Faça um comite sempre que algo mudar no repositório.
+17. Faça um comite sempre que algo mudar no repositório. USE SEMPRE o branch 'MAIN' o 'MASTER', ou seja o branch principal.
 18. NÃO ESQUEÇA! Sempre que necessário, atualize o arquio 'SPEC.md' se alguma mudança na especificação do projeto ocorreu, para que uma nova instância de IA leia e consiga implementa/seguir o projeto.
 19. TAMBÉM, ao passo que o projeto, avança, e novas fases/passos são feitos, adicione um arquivo de status em 'docs/stats' especificando o que foi feito, o compasso do projeto, para uma nova instância de IA.
 
