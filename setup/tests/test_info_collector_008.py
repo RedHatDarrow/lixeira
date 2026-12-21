@@ -96,8 +96,8 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
         with TemporaryDirectory() as temporary_directory:
             report_dir = Path(temporary_directory) / "reports"
             with patch.object(MODULE, "REPORT_DIR", report_dir):
-                report = MODULE.write_report("sanitized report\\n")
-            self.assertEqual(report.read_text(encoding="utf-8"), "sanitized report\\n")
+                report = MODULE.write_report("sanitized report\n")
+            self.assertEqual(report.read_text(encoding="utf-8"), "sanitized report\n")
             self.assertEqual(report.stat().st_mode & 0o777, 0o600)
 
     def test_write_report_refuses_symlinked_parent(self):
@@ -110,7 +110,7 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
             report_dir = link / "reports"
             with patch.object(MODULE, "REPORT_DIR", report_dir):
                 with self.assertRaisesRegex(OSError, "unsafe report path"):
-                    MODULE.write_report("must not be written\\n")
+                    MODULE.write_report("must not be written\n")
             self.assertFalse((target / "reports").exists())
 
     def legacy_manifest_text(self, *, state="COMMITTED"):
@@ -124,14 +124,14 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
         }
         values.update({f"BEFORE_{key}": "50" for key in MODULE.LEGACY_TARGET_VALUES})
         values.update({f"TARGET_{key}": str(value) for key, value in MODULE.LEGACY_TARGET_VALUES.items()})
-        return "\\n".join(f"{key}={value}" for key, value in values.items()) + "\\n"
+        return "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
 
     def test_legacy_format2_manifest_is_structurally_recognized(self):
         result = MODULE.classify_root_journal_bytes(self.legacy_manifest_text().encode("utf-8"))
         self.assertEqual(result, "LEGACY_FORMAT_2_VALID_COMMITTED")
 
     def test_incomplete_legacy_format2_manifest_is_not_accepted(self):
-        text = self.legacy_manifest_text().replace("UDEV_CREATED=1\\n", "")
+        text = self.legacy_manifest_text().replace("UDEV_CREATED=1\n", "")
         self.assertEqual(
             MODULE.classify_root_journal_bytes(text.encode("utf-8")),
             "LEGACY_FORMAT_2_INVALID",
@@ -149,9 +149,9 @@ class Phase05DiagnosticCollectorTests(unittest.TestCase):
 
     def test_exception_group_type_is_reduced_to_its_class_name(self):
         output = (
-            "ERROR: test_group (test_sample.SampleTests.test_group)\\n"
-            "Traceback (most recent call last):\\n"
-            "ExceptionGroup: sanitized synthetic failure\\n"
+            "ERROR: test_group (test_sample.SampleTests.test_group)\n"
+            "Traceback (most recent call last):\n"
+            "ExceptionGroup: sanitized synthetic failure\n"
         )
         issues = MODULE.parse_test_issues(output)
         self.assertEqual(len(issues), 1)

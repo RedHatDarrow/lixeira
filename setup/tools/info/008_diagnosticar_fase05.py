@@ -118,7 +118,7 @@ def has_symlink_component(path: Path) -> bool:
 
 
 def classify_legacy_manifest_text(text: str) -> str | None:
-    if not (text == "FORMAT=2" or text.startswith("FORMAT=2\\n") or text.startswith("FORMAT=2\\r\\n")):
+    if not (text == "FORMAT=2" or text.startswith("FORMAT=2\n") or text.startswith("FORMAT=2\r\n")):
         return None
     values: dict[str, str] = {}
     for line in text.splitlines():
