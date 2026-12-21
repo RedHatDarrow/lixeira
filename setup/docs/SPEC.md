@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.24  
+**Versão:** 1.25  
 **Data:** 21/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -117,6 +117,7 @@ setup/
 │       ├── 011_validacao_ci_fase04_zram_2026-12-21.md
 │       ├── 012_validacao_host_fase04_zram_2026-12-21.md
 │       ├── 013_validacao_ci_coletor006_fase04_2026-12-21.md
+│       ├── 014_fechamento_fase04_auditoria_fase05_2026-12-21.md
 │       └── NNN_<registro_incremental>.md (novos passos, em sequência)
 ├── log/
 │   ├── info/
@@ -709,8 +710,8 @@ A existência de um script não significa que o runner Python o execute. Também
 | 01 — session responsiveness | src/01_session_slice.py (+ Bash stub) | instalado: MemorySwapMax=0, CPUWeight=500 | Python implementado; testes/compilação/status/dry-run validados no host; coletor 005 confirmou zero DropInPaths user.control no instante observado; nenhuma limpeza/reinstalação executada |
 | 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
-| 04 — zram | src/04_zram_memory_tuning.py + src/04_zram_memory_tuning_helper.py (+ Bash stub) | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages; efeito no próximo boot | Python com helper root transacional, CLI status/dry-run/install/rollback, no-replace e journal por identidade; validação offline e host somente leitura pendente |
-| 05 — sysctl | src/05_memory_sysctl.sh | configuração persistente instalada/validada; runtime é aplicado conforme boot/Udev | Bash legado; ainda não migrado |
+| 04 — zram | src/04_zram_memory_tuning.py + src/04_zram_memory_tuning_helper.py (+ Bash stub) | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages; efeito no próximo boot | Python com helper root transacional, CLI status/dry-run/install/rollback, no-replace e journal por identidade; CI e validação somente leitura no CachyOS aprovadas (106 testes, status/dry-run PASS) |
+| 05 — sysctl/Udev | src/05_memory_sysctl.sh | política persistente com 7 sysctls, regra Udev de swappiness e vm.vfs_cache_pressure=50 preservado | Bash legado auditado; helper privilegiado é executado de staging gravável pelo usuário e journal não registra inode; migração Python é o próximo passo |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
@@ -788,24 +789,97 @@ execução; a alteração persistente é consumida no próximo boot. O runner
 registra a fase Python e inclui o helper no fingerprint, e a dependência da
 fase 05 aponta para a nova fase 04.
 
-A migração foi implementada. O GitHub Actions executou
-`python3 -m compileall -q setup/src setup/tests setup/tools` e a suíte
-completa com `PYTHONPATH=setup/src`: 106 testes passaram, incluindo os 10
-testes da fase 04 e os seis novos testes do coletor 006. O coletor `tools/info/006_validar_fase04_readonly.py`,
-chamado exclusivamente por `NEXT.sh`, está preparado para a validação
-somente leitura no host: compila fontes em memória, executa a suíte, chama
-`--status` e `--dry-run` e grava um relatório sanitizado em `log/info/`.
-Esses modos podem criar logs/locks locais e temporários, mas não alteram a
-configuração persistente do sistema. Não executar `--install`, `--rollback`,
-reboot ou qualquer ação que altere o zram ativo durante a validação.
+A migração foi implementada e validada no CI e no host. O GitHub Actions
+executou `python3 -m compileall -q setup/src setup/tests setup/tools` e a
+suíte com `PYTHONPATH=setup/src`: 106 testes passaram, incluindo os 10 testes
+da fase 04 e os seis do coletor 006. No CachyOS, os dois relatórios
+`log/info/004_fase04_validacao_somente_leitura_20261221T044633_930997Z.txt`
+e `log/info/004_fase04_validacao_somente_leitura_20261221T044833_912847Z.txt`
+registraram 41 fontes compiladas em memória, 106 testes, `--status PASS`,
+`--dry-run PASS` e resultado global `PASS`. São duas execuções equivalentes,
+preservadas separadamente no histórico. Nenhum install, rollback, pkexec,
+daemon-reload, controle runtime do zram ou alteração de configuração do
+sistema foi executado. O coletor terminou e o `NEXT.sh` foi removido antes
+do commit que encerra a coleta.
 
-### 11.4 Fase 06 — OOMD Python
+### 11.4 Fase 05 — sysctl e Udev (auditoria do Bash; migração pendente)
+
+A política funcional deve permanecer idêntica:
+- vm.swappiness=1;
+- vm.page-cluster=0;
+- vm.watermark_boost_factor=0;
+- vm.watermark_scale_factor=125;
+- vm.dirty_background_bytes=67108864;
+- vm.dirty_bytes=268435456;
+- vm.dirty_writeback_centisecs=1500;
+- vm.vfs_cache_pressure=50 permanece pertencente à configuração CachyOS e não deve ser reescrito.
+
+Os destinos fixos são /etc/sysctl.d/zz-cachyos-hypr-memory.conf e
+/etc/udev/rules.d/zz-cachyos-hypr-zram-swappiness.rules. A regra Udev
+reaplica apenas vm.swappiness=1 quando zram0 já está inicializado, depois
+da regra CachyOS /usr/lib/udev/rules.d/30-zram.rules, que define 150.
+Nunca editar o arquivo vendor, disparar eventos Udev artificialmente,
+executar sysctl --system ou escrever sysctls no caminho de instalação.
+A configuração persistente entra em vigor no boot; a regra Udev atua no
+evento natural de inicialização do zram. A instalação pode recarregar a
+configuração do daemon Udev com udevadm control --reload, mas não deve
+executar udevadm trigger nem modificar o zram ativo. O rollback conserva
+a semântica condicional legada: só restaura um sysctl runtime se seu valor
+ainda for exatamente o valor que a transação gerenciava.
+
+A auditoria do src/05_memory_sysctl.sh (911 linhas) encontrou estes
+bloqueios para simplesmente convertê-lo linha a linha:
+
+1. O helper root é escrito no diretório staging do usuário e executado
+   diretamente por pkexec /usr/bin/bash. Os payloads sysctl/Udev têm hashes
+   fixos, porém o próprio programa privilegiado não é instalado em caminho
+   root-owned nem autenticado antes da execução. Essa fronteira não deve ser
+   portada para Python.
+2. O script cria/chmod ~/.local/state/hypr-setup e abre o log com tee antes
+   de validar symlinks, owners, modos e todos os ancestrais. A migração deve
+   fazer essa validação antes de qualquer log, lock ou diretório.
+3. O helper valida o destino final de diretório, mas não faz uma validação
+   homogênea de toda a cadeia de ancestrais, especialmente para os destinos
+   fixos em /etc e /var/lib.
+4. O journal formato 2 armazena hash e metadados owner/mode, mas não
+   device/inode. Isso não prova que um arquivo com conteúdo idêntico é o
+   mesmo objeto criado pela transação; rollback pode confundir substituição
+   externa com ownership.
+5. A instalação já tem uma boa barreira no-replace (hard-link), hashes
+   fixos para os dois payloads, validação real com udevadm verify, inspeção
+   da ordem e conflitos de sysctl/Udev, validação do merged config com
+   systemd-analyze cat-config sysctl.d, snapshot dos sete sysctls e
+   comparação da identidade de /dev/zram0. Esses checks devem ser
+   preservados, não simplificados.
+
+O novo componente deve usar run_installer e oferecer --dry-run, --status,
+--install e --rollback. --auto-install deve ser recusado: uma mudança que
+requer Polkit e confirmação não pode ser automatizada. O processo principal
+executa como usuário normal; o helper root aceita somente ações e destinos
+fixos e não recebe comandos arbitrários. A validação offline deve cobrir
+CREATE/KEEP, conflito, symlinks/ancestrais, corrida no-replace, identidade
+do journal, rollback com substituição externa, recuperação PREPARED e
+restauração runtime condicional.
+
+O modo install deve criar apenas arquivos persistentes, preservar os sete
+valores runtime como estavam antes, verificar merged sysctl/Udev e
+confirmar que a identidade estável do zram ativo não mudou. Não usar
+sysctl -w, sysctl --system, udevadm trigger, swapoff, reset, restart, resize
+ou reboot durante instalação/validação da migração. udevadm control --reload
+é permitido somente na aplicação real/rollback quando a regra foi criada
+ou removida; status e dry-run não recarregam o daemon.
+
+Estado: Bash legado ainda está no registry. A migração Python é o próximo
+passo de implementação; nenhuma instalação/rollback será executada para
+validar a migração. A configuração persistente existente deve ser tratada
+como KEEP, nunca recriada apenas por causa da troca de linguagem.
+### 11.5 Fase 06 — OOMD Python
 
 O componente Python usa run_installer e setup_core. Faz dry-run por padrão, oferece status/install/auto-install/rollback individual e recusa auto-install por ser uma etapa explicitamente manual. Não necessita de root. A política gerenciada são os três drop-ins definidos na seção 7. A instalação do host foi confirmada anteriormente e os relatórios de 19/12 confirmaram status e dry-run com exit 0.
 
 Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
 
-### 11.5 Fase 07 — app subtree
+### 11.6 Fase 07 — app subtree
 
 O script é manual e não classifica nem move aplicações. Ele prepara:
 - app.slice MemoryLow=2G;
@@ -814,7 +888,7 @@ O script é manual e não classifica nem move aplicações. Ele prepara:
 
 Verifica a fase 06 e os controladores cgroup antes de instalar. A auditoria confirmou valores efetivos de CPUWeight e IOWeight. Comentários e mensagens existentes no script ainda classificam Kando em app-graphical.slice; isso é obsoleto e não representa a decisão atual. Kando pertence a app-interactive.slice.
 
-### 11.6 Fase 08 — catálogo especializado
+### 11.7 Fase 08 — catálogo especializado
 
 O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/transação própria e sincronização dos drop-ins. O runner central chama somente sync --install; os comandos CRUD, list/groups/validate/units e status/dry-run/rollback permanecem disponíveis diretamente e não são substituídos pelo runner.
 
@@ -1045,15 +1119,16 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
 4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
 5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
-6. [x] Migrar a fase 04 para Python, helper root transacional, CLI somente leitura e rollback por identidade; preservar a política e a configuração legada; atualizar o runner e executar os testes isolados. A validação somente leitura no host permanece pendente.
-7. Migrar gradualmente as fases Bash restantes (05 e 07), uma por vez, preservando políticas instaladas e validando paridade antes de avançar.
-8. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
-9. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
-10. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
-11. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-12. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
-13. Não introduzir rollback global sem journal coordenado de todas as etapas.
-14. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
+6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada. O NEXT.sh foi removido após a revisão dos relatórios 004.
+7. [ ] Migrar a fase 05 sysctl/Udev para Python. A auditoria identificou helper privilegiado executado de staging gravável, falta de inode no journal e validação incompleta dos ancestrais. Preservar sete sysctls, vfs_cache_pressure=50, ordem Udev, zram intacto e rollback runtime condicional.
+8. Migrar a fase 07 depois da fase 05, uma etapa por vez, preservando políticas instaladas e validando paridade.
+9. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
+10. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
+11. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
+12. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+13. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
+14. Não introduzir rollback global sem journal coordenado de todas as etapas.
+15. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
 
 ### 16.2 Saneamento dos runners
 
@@ -1064,9 +1139,10 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 ### 16.3 Migrações seguintes
 
 - A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência user.control foi examinada pelo coletor 005: o relatório 003 não encontrou DropInPaths dessa classe em `session.slice` no instante da consulta. A camada não foi removida/recriada e não se presume ausência histórica ou futura.
-- A fase 04 foi migrada para Python com helper root transacional e CLI `--dry-run`, `--status`, `--install` e `--rollback`. Seu helper usa criação atômica no-replace e journal root-owned com identidade do arquivo; a reversão preserva qualquer arquivo substituído/divergente. A configuração legada é tratada como KEEP sem reivindicação retroativa. A migração não reinicia ou altera o zram ativo. A validação local/host deve comprovar paridade do gerador e status/dry-run sem instalação.
+- A fase 04 foi migrada para Python com helper root transacional e CLI `--dry-run`, `--status`, `--install` e `--rollback`. CI e host passaram: 106 testes, 41 fontes compiladas em memória, `--status PASS` e `--dry-run PASS` em duas coletas. A política permaneceu intacta; não houve install, rollback, reload ou alteração do zram ativo. O NEXT.sh foi removido antes do commit de fechamento.
+- A fase 05 sysctl/Udev foi auditada. Antes da migração, corrigir a fronteira privilegiada: o helper deve estar root-owned e autenticado; o journal deve vincular rollback à identidade do inode, não somente hash. Preservar comportamento de próximo boot, a validação do vendor Udev, os valores runtime sem alteração durante install e a restauração condicional no rollback.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
-  - 05: sysctl/Udev;
+  - 05: sysctl/Udev (próximo passo);
   - 07: app subtree.
 - Não alterar valores da configuração ao migrar implementação.
 - Fase 08 permanece ferramenta especializada Python; não forçar sua integração universal sem preservar seu CLI.
@@ -1090,7 +1166,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Os registros 001–008 compõem o histórico atual; novos passos devem acrescentar 009 e seguintes. Ler também os relatórios pertinentes em log/.
+3. Ler **todos** os arquivos de docs/stats/, em ordem crescente do prefixo numérico, começando por 001 e seguindo até o maior prefixo existente. Não pular registros, não ler somente o mais recente e não tratar o histórico Git como substituto. Os registros 001–014 compõem o histórico atual; novos passos devem acrescentar 015 e seguintes. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -1149,5 +1225,6 @@ oomctl --no-pager dump
 | 1.22 | 21/12/2026 | Registra a validação automatizada no GitHub Actions: compileall aprovado e 100 testes aprovados após corrigir PYTHONPATH da descoberta; atualiza a tabela do registry e a referência ao workflow permanente. A validação somente leitura no host permanece pendente. |
 | 1.23 | 21/12/2026 | Cria o coletor 006 e NEXT.sh para validar no CachyOS a compilação, suíte, --status e --dry-run da fase 04; relatório sanitizado 004 pendente. Nenhuma instalação ou alteração do zram ativo será executada. |
 | 1.24 | 21/12/2026 | Confirma no GitHub Actions a compilação e 106 testes, incluindo os seis testes do coletor 006; registra a atualização sem antecipar a validação real no host. |
+| 1.25 | 21/12/2026 | Fecha a validação de leitura da fase 04 com dois relatórios host idênticos: 41 fontes compiladas, 106 testes, status/dry-run PASS. Remove NEXT.sh e registra a auditoria da fase 05, incluindo a correção necessária da fronteira privilegiada e do journal antes da migração Python. |
 
 **Fim da especificação mestre do projeto setup.**

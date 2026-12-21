@@ -151,11 +151,43 @@ rollback, symlinks, no-replace races and staging recovery. GitHub Actions valida
 10 phase-04 transaction tests and six collector tests. The initial CI attempt
 exposed a discovery-path issue in two existing test modules (`setup_core` was
 not on `PYTHONPATH`); the workflow now sets `PYTHONPATH=setup/src`. Host
-validation with read-only modes remains pending. Run `git pull --ff-only` and
-then `./NEXT.sh` from the repository root as the regular user. Review and
-publish the generated
-`setup/log/info/004_fase04_validacao_somente_leitura_*.txt` report. Do not run
-install/rollback or reboot as part of migration validation.
+validation also passed in two separate sanitized runs: 41 Python sources
+compiled in memory, all 106 tests passed, and phase-04 `--status` and
+`--dry-run` both returned PASS. Neither run invoked install, rollback,
+`pkexec`, daemon reload or active-zram controls. Both reports are preserved in
+`log/info/`; the temporary `NEXT.sh` was removed after review.
+
+## Phase 05 — sysctl and Udev audit (Python migration pending)
+
+The approved values remain `vm.swappiness=1`, `vm.page-cluster=0`,
+`vm.watermark_boost_factor=0`, `vm.watermark_scale_factor=125`,
+`vm.dirty_background_bytes=67108864`, `vm.dirty_bytes=268435456`, and
+`vm.dirty_writeback_centisecs=1500`. Preserve `vm.vfs_cache_pressure=50`.
+The Udev rule reapplies swappiness only on the natural zram0 initialized
+event, after the vendor `30-zram.rules` sets 150. Never modify vendor files,
+run `sysctl --system`, write sysctls during install, or trigger Udev events.
+
+The Bash audit identified a privileged-boundary problem: its inline helper
+is created in a user-writable staging directory and executed directly by
+`pkexec /usr/bin/bash`. The configuration payloads are checked by fixed
+SHA-256, but the privileged program itself is not installed/authenticated in
+a root-owned path. It also creates/chmods the user state directory and opens
+the log before validating the complete path ancestry. Finally, the root
+journal records hashes and owner/mode but not device/inode, so rollback
+cannot distinguish an identical-content inode replacement.
+
+The Python migration must use a fixed root-owned helper with verified
+owner/mode/path ancestry and fixed `apply`/`rollback` actions. Its journal
+must record device/inode, uid/gid, mode, size and SHA-256 for every CREATE
+file, retain PREPARED/COMMITTED recovery state, and never claim KEEP files.
+Rollback must preserve modified/replaced files and restore runtime sysctls
+only if their current values still equal the managed targets. Preserve
+merged `sysctl.d` and vendor Udev ordering checks, `udevadm verify`, staged
+payload hashes, and stable `/dev/zram0` identity checks. Install is persistent
+for next boot: no `sysctl -w`, `sysctl --system`, `udevadm trigger`, swapoff,
+reset or restart of the live zram. `udevadm control --reload` may be retained
+only when the managed Udev file is actually created/removed. Existing exact
+configuration must be KEEP and never rewritten during migration.
 
 ## Automated validation
 
