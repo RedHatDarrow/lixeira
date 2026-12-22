@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.52  
+**Versão:** 1.53  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -571,7 +571,7 @@ Depois da limpeza, a geração atual mantém seus próprios backups e é o únic
 
 Na limpeza de geração anterior, diretórios criados por ela não são removidos: podem ainda conter saídas utilizadas pela nova geração. Isso pode deixar diretórios vazios antigos, uma escolha conservadora para não remover diretórios ativos. O rollback da geração atual ainda remove, por identidade e apenas se vazios, os diretórios criados pela própria transação.
 
-A implementação e a matriz de testes estão em stats/068. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
+A implementação e a matriz de testes estão em stats/068. A CI do commit `527804c` passou no workflow `50990943808`, com jobs Python 3.12 e 3.14, compileall, Bash e suíte completa PASS; o registro de aprovação é stats/069. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
 
 
 ## 9. zram e parâmetros de memória do kernel
@@ -1307,7 +1307,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos compartilhados; CI do commit 829e08e aprovada em Python 3.12/3.14 (workflow 50987718803; stats/066).
 14. [x] Implementar e aprovar na CI o ciclo de vida identity-safe dos diretórios-pai; workflow 50989733333, Python 3.12/3.14, compileall e sintaxe Bash PASS (stats/067).
 15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
-16. [ ] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído.
+16. [x] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído; workflow 50990943808 PASS (stats/069).
 17. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar compatibilidade legada estrita sem conversão ou adoção automática.
 18. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
 19. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
@@ -1440,5 +1440,6 @@ oomctl --no-pager dump
 | 1.50 | 22/12/2026 | Adiciona o primeiro núcleo file-level IdentityMutationTransaction e 34 testes locais em harness isolado; CI real, ciclo de diretórios, rotação de backups e integração à fase 08 continuam pendentes. |
 | 1.51 | 22/12/2026 | Avança a transação para journal v2 e adiciona diretórios-pai via stage dirfd/no-follow, rename no-replace, rollback por identidade e 47 testes locais; CI da revisão e rotação de gerações/backups pendentes. |
 | 1.52 | 22/12/2026 | Adiciona journal v3 com generation_id/previous_generation, handoff atômico, cleanup idempotente por identidade e recuperação da geração anterior; 53 testes na suíte, CI v3 pendente. |
+| 1.53 | 22/12/2026 | Registra CI aprovada do journal v3/handoff de gerações em Python 3.12/3.14, compileall, sintaxe Bash e suíte completa (workflow 50990943808). |
 
 **Fim da especificação mestre do projeto setup.**

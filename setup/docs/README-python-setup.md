@@ -353,10 +353,11 @@ generations are not kept as an unlimited rollback chain.
 
 The suite now contains 53 tests, including sequential generations, prepared
 generation recovery, interrupted cleanup, same-bytes/new-inode backup
-replacement, and read-only dry-run with a committed generation. CI for the v3
-handoff is pending. The directory-lifecycle commit `d5113e7` passed both
-Python 3.12 and 3.14 jobs (workflow `50989733333`), including `compileall`,
-Bash syntax checks and the complete suite under restrictive umask.
+replacement, and read-only dry-run with a committed generation. The v3
+handoff passed both Python 3.12 and 3.14 jobs (workflow `50990943808`),
+including `compileall`, Bash syntax checks and the complete suite under
+restrictive umask. See docs/stats/069. The preceding directory-lifecycle
+commit `d5113e7` was also approved in workflow `50989733333`.
 
 The v1/v2 journal formats are not converted automatically. Superseded
 generation directories are deliberately not pruned during backup cleanup,
