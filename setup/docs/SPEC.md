@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.39  
+**Versão:** 1.40  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -511,7 +511,7 @@ Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro
 
 ### 8.6 Auditoria inicial do contrato transacional da fase 08
 
-A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. Ainda não cobre o ciclo completo de escrita, journal, recovery e rollback.
+A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. A primeira matriz CI encontrou dois erros de fixture: os padrões de prefixo dos testes estavam sem o sufixo obrigatório `.service`. A correção foi limitada aos dados de teste; nenhuma lógica de produção foi alterada. O ciclo completo de escrita, journal, recovery e rollback continua sem cobertura.
 
 O fluxo de leitura cria o diretório privado de estado e o lock antes de despachar `sync --status` ou `sync --dry-run`. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
 
@@ -1363,5 +1363,6 @@ oomctl --no-pager dump
 | 1.37 | 22/12/2026 | Registra CI da fase 07/coletor 009 aprovada: 209 testes em Python 3.12 e 3.14, compileall e Bash syntax PASS; próxima ação é coleta host somente leitura via NEXT.sh. |
 | 1.38 | 22/12/2026 | Fecha a validação host da fase 07 com o relatório 007 (209 testes, status/dry-run e snapshot PASS), registra a auditoria estática inicial da fase 08 e especifica a necessidade de testes e transação identidade-safe que preserve UPDATE/REMOVE sem quebrar o CLI especializado. |
 | 1.39 | 22/12/2026 | Adiciona a primeira suíte isolada `tests/test_phase08.py` para catálogo, validação, precedência, geração de regras, paths e migração legada do Kando; mantém transação completa e modos somente leitura como pendências. |
+| 1.40 | 22/12/2026 | Corrige fixtures da suíte inicial da fase 08: padrões de prefixo systemd agora usam o sufixo completo `.service`, conforme o contrato do catálogo; nenhuma lógica de produção foi modificada. |
 
 **Fim da especificação mestre do projeto setup.**

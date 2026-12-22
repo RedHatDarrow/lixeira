@@ -60,6 +60,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [053_preparacao_coleta_host_fase07_ci_aprovada_2026-12-22.md](stats/053_preparacao_coleta_host_fase07_ci_aprovada_2026-12-22.md): registra a CI 209/209 em Python 3.12/3.14 e a preparação final do NEXT.sh somente leitura.
   - [054_fechamento_fase07_auditoria_inicial_fase08_2026-12-22.md](stats/054_fechamento_fase07_auditoria_inicial_fase08_2026-12-22.md): fecha a fase 07 com relatório host PASS (209 testes, status/dry-run e snapshots inalterados), remove NEXT.sh e registra a auditoria inicial e os bloqueios transacionais da fase 08.
   - [055_testes_iniciais_fase08_catalogo_e_precedencia_2026-12-22.md](stats/055_testes_iniciais_fase08_catalogo_e_precedencia_2026-12-22.md): adiciona a primeira suíte isolada de testes para catálogo, padrões, precedência, geração de regras, validação de paths e compatibilidade do Kando.
+  - [056_correcao_fixtures_prefixo_fase08_ci_2026-12-22.md](stats/056_correcao_fixtures_prefixo_fase08_ci_2026-12-22.md): registra as duas falhas iniciais da CI causadas por fixtures sem o sufixo systemd `.service` e corrige os padrões de teste, sem mudar produção.
 
 
 

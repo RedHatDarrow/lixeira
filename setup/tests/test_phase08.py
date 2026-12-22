@@ -95,14 +95,14 @@ class Phase08CatalogueTests(unittest.TestCase):
                 "id": "desktop",
                 "name": "Desktop",
                 "group": "interactive",
-                "service_units": ["app-kde-"],
+                "service_units": ["app-kde-.service"],
                 "scope_units": [],
             },
             {
                 "id": "dolphin",
                 "name": "Dolphin",
                 "group": "graphical",
-                "service_units": ["app-kde-dolphin-"],
+                "service_units": ["app-kde-dolphin-.service"],
                 "scope_units": [],
             },
         ]
@@ -115,7 +115,7 @@ class Phase08CatalogueTests(unittest.TestCase):
                 "id": "desktop",
                 "name": "Desktop",
                 "group": "interactive",
-                "service_units": ["app-hypr-"],
+                "service_units": ["app-hypr-.service"],
                 "scope_units": [],
             },
             {
@@ -138,7 +138,7 @@ class Phase08CatalogueTests(unittest.TestCase):
     def test_specificity_prefers_exact_then_template_then_prefix(self) -> None:
         unit = "app-hypr-kitty@work.service"
         patterns = [
-            ("service", "app-hypr-", "graphical"),
+            ("service", "app-hypr-.service", "graphical"),
             ("service", "app-hypr-kitty@.service", "interactive"),
             ("service", unit, "session_graphical"),
         ]
