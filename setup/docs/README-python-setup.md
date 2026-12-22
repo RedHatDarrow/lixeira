@@ -261,11 +261,52 @@ phase 02 and phase 06 before phase 07; phase 08 depends on phase 07.
 
 Automated validation passed in GitHub Actions run `50966482678`: 209 tests
 passed under Python 3.12 and 209 under Python 3.14; `compileall` and Bash
-syntax validation also passed. The updated collector 009 invokes only this
-component's `--status` and `--dry-run`, reads the identity manifest without
-exposing content, and compares metadata snapshots before/after to detect
-writes. A fresh host-side read-only collection remains pending; do not run
-`--install`, `--rollback` or the central runner for this validation.
+syntax validation also passed. The host-side collection
+`log/info/007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`
+then reported `RESULTADO_GLOBAL: PASS`: 54 Python sources compiled, 209 tests
+passed under Python 3.14.10, all three phase-07 drop-ins were exact, the
+legacy manifest was `VALID_COMMITTED`, `--status` and `--dry-run` passed,
+the read-only snapshot was unchanged, and OOMD/cgroup preconditions passed.
+No install, rollback, Polkit, sudo, systemd reload/start or runtime-control
+write was executed. The legacy FORMAT=2 rollback remains blocked because it
+does not record inode identity. The temporary root `NEXT.sh` was removed
+after reviewing this report.
+
+## Phase 08 — application catalogue (specialized utility)
+
+`src/08_app_policy.py` remains a specialized tool rather than a generic
+installer wrapper. Its TOML catalogue in `data/app-policy.toml` is the
+single source of truth. The CLI includes catalogue operations
+(`list`, `groups`, `validate`, `units`, `add`, `remove`,
+`set-group`, `rename`, `add-unit`, `remove-unit`) and synchronization
+modes (`sync --dry-run`, `sync --status`, `sync --install`,
+`sync --rollback`). The runner registers `sync --install` after phase 07.
+
+The initial static review found that the custom synchronization path is not
+yet aligned with the shared filesystem/transaction guarantees:
+- `main()` creates the private state directory and lock before dispatch,
+  including for status/dry-run;
+- its transaction journal stores before/after content snapshots, while
+  rollback verifies content rather than the identity (device/inode) of each
+  created, updated or removed object;
+- filesystem access has no uniform no-follow and ancestry/identity protocol
+  across reads, writes, lock and state paths;
+- there is no dedicated `tests/test_phase08.py`; current runner tests cover
+  registry wiring/fingerprint but not catalogue/sync/rollback behavior.
+
+`IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
+replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized
+catalogue CLI while designing a transaction that supports the complete
+operation set with identity-safe recovery. The host report at
+`log/info/007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`
+observed the legacy Kando scope override as missing and the service/scope
+drop-ins as exact. Do not recreate the missing legacy override or change the
+catalogue without new evidence and an explicit policy requirement.
+
+No phase-08 code, catalogue entry, installed drop-in or host configuration was
+changed during this audit. The next step is to add dedicated isolated tests
+and design the transaction/readonly-path integration before changing the
+implementation or preparing a host collector.
 
 ## Runner
 
@@ -295,7 +336,7 @@ The explicit installation registry currently contains:
 3. `04_zram_memory_tuning.py --install` — persistent zram settings (privileged helper is fingerprinted, not a separate phase).
 4. `05_memory_sysctl.py --install` — sysctl and Udev settings (fixed helper is fingerprinted, not a separate phase).
 5. `06_oomd_tuning.py --install` — OOMD policy.
-6. `07_app_memory_slices.sh --install` — application slices and weights.
+6. `07_app_memory_slices.py --install` — application slices and weights.
 7. `08_app_policy.py sync --install` — synchronize the application catalogue.
 
 The registry is an allowlist, not filesystem discovery. It excludes the

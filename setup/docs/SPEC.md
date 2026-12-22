@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.37  
+**Versão:** 1.38  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -475,6 +475,8 @@ Cada grupo pode conter aplicações com vários templates, serviços e scopes. U
 
 O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback da transação se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
 
+A revisão estática registrada em stats/054 identificou que essa transação customizada ainda não satisfaz integralmente o contrato compartilhado de identidade: o journal guarda snapshots de conteúdo antes/depois, e a verificação de rollback não distingue uma substituição externa por inode diferente com bytes idênticos. Os modos sync --status e sync --dry-run também criam o diretório de estado e o arquivo de lock no fluxo atual. Até a revisão ser concluída, a fase 08 deve ser tratada como uma exceção especializada, sem declarar seu rollback seguro por identidade nem chamar esses modos de estritamente livres de escrita no filesystem. A IdentityFileTransaction atual é CREATE/KEEP-only e não pode ser usada sozinha para substituir a sincronização que também requer UPDATE/REMOVE.
+
 ### 8.4 Limites e pendências de scopes
 
 Drop-ins systemd classificam unidades systemd, não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Não se pode assumir que uma política da janela principal cubra workers, processos auxiliares e scopes transitórios.
@@ -506,6 +508,14 @@ Os launchers devem continuar usando seus mecanismos nativos. O systemd classific
 - Noctalia e Quickshell ficam na árvore de sessão por serem componentes do shell, não no grupo de aplicativos comuns.
 
 Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro gerenciador de aplicativos. A classificação central deve permanecer no TOML + drop-ins systemd.
+
+### 8.6 Auditoria inicial do contrato transacional da fase 08
+
+A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. Não há ainda uma suíte dedicada `tests/test_phase08.py`; os testes atuais de runner cobrem somente o registry e o fingerprint da ferramenta.
+
+O fluxo de leitura cria o diretório privado de estado e o lock antes de despachar `sync --status` ou `sync --dry-run`. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
+
+A próxima integração deve preservar os comandos de catálogo e implementar suporte transacional completo a CREATE/KEEP/UPDATE/REMOVE, incluindo identidade, snapshots anteriores, rollback condicional e recuperação. `IdentityFileTransaction` sozinha não atende UPDATE/REMOVE. Nenhuma correção da fase 08 ou alteração de política/catalogue está autorizada apenas por esta auditoria. O relatório host 007 mais recente observou o override legado do scope Kando como ausente e os drop-ins service/scope gerados como exatos; não criar ou remover regras com base somente nessa observação.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1229,17 +1239,19 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
 4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
-5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
-6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada. O NEXT.sh foi removido após a revisão dos relatórios 004.
-7. [x] Migrar o código da fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; atualizar runner, stub e testes. CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode. Nenhum install/rollback foi executado no host.
-8. [x] Concluir a auditoria somente leitura, migrar a fase 07 para Python e aprovar a matriz CI: preservar a política aplicada, registrar CREATE por identidade, manter KEEP preexistente sem ownership, reconhecer FORMAT=2 apenas em leitura/install no-op e bloquear rollback legado. A CI `50966482678` passou com 209 testes em Python 3.12 e 3.14. [ ] Executar a nova coleta host somente leitura de `--status`/`--dry-run`, sem instalar ou reverter.
-9. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
-10. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
-11. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
-12. Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-13. Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
-14. Não introduzir rollback global sem journal coordenado de todas as etapas.
-15. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
+5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` no instante observado. Nenhum override foi removido/recriado e nenhum install/rollback foi executado.
+6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada.
+7. [x] Migrar a fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode.
+8. [x] Concluir a migração Python da fase 07 e aprovar a CI: 209 testes em Python 3.12 e 209 em Python 3.14. O relatório host `007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`, coletado às 03:54:53 UTC, registra 54 fontes compiladas, 209 testes PASS em Python 3.14.10, os três drop-ins EXACT, manifesto legado VALID_COMMITTED, status/dry-run PASS, snapshot inalterado e OOMD/cgroups PASS. Nenhuma instalação, reversão ou alteração do host foi executada. O rollback do formato legado continua bloqueado por ausência de identidade inode. `NEXT.sh` foi removido após a revisão.
+9. [x] Fazer auditoria estática inicial da fase 08 e registrar as lacunas em stats/054. A ferramenta permanece especializada e o catálogo não foi alterado. **Integração da transação com o contrato comum permanece pendente.**
+10. [ ] Adicionar testes dedicados da fase 08 e projetar uma transação que suporte CREATE/KEEP/UPDATE/REMOVE com identidade por objeto, preservação de snapshots e recuperação segura. Não substituir a transação atual por `IdentityFileTransaction` isoladamente.
+11. [ ] Tornar `sync --status` e `sync --dry-run` estritamente sem escrita privada ou validar uma estratégia de lock somente leitura sem criação de diretório/arquivo.
+12. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho. Fazer as alterações do catálogo somente com evidência de unidades reais.
+13. [ ] Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
+14. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+15. [ ] Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
+16. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+17. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
 
 ### 16.2 Saneamento dos runners
 
@@ -1252,10 +1264,10 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência user.control foi examinada pelo coletor 005: o relatório 003 não encontrou DropInPaths dessa classe em `session.slice` no instante da consulta. A camada não foi removida/recriada e não se presume ausência histórica ou futura.
 - A fase 04 foi migrada para Python com helper root transacional e CLI `--dry-run`, `--status`, `--install` e `--rollback`. CI e host passaram: 106 testes, 41 fontes compiladas em memória, `--status PASS` e `--dry-run PASS` em duas coletas. A política permaneceu intacta; não houve install, rollback, reload ou alteração do zram ativo. O NEXT.sh foi removido antes do commit de fechamento.
 - A fase 05 sysctl/Udev foi migrada para Python; o helper fixo root-owned é autenticado por payload imutável/SHA-256, a promoção usa no-replace e o journal root-owned registra inode, owner, modo, tamanho e hash. CI (153 testes) e validação somente leitura no CachyOS passaram. O journal Bash legado é reconhecido sem conversão; rollback desse formato continua bloqueado por falta de inode. Nenhuma instalação/rollback foi executada no host.
-- A fase 07 (app subtree) já foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI `50966482678` passou com 209 testes em Python 3.12 e 3.14; aguarda somente a coleta host read-only do coletor 009. Não reinstalar a política já aplicada.
+- A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- Fase 08 permanece ferramenta especializada Python; não forçar sua integração universal sem preservar seu CLI.
+- Fase 08 permanece ferramenta especializada Python. A auditoria estática inicial (stats/054) encontrou efeitos privados em status/dry-run, journal sem identidade por objeto, validação de filesystem incompleta e ausência de testes dedicados. Preservar o CLI de catálogo; projetar transação CREATE/KEEP/UPDATE/REMOVE e testes antes de integrar a fundação compartilhada. Não usar IdentityFileTransaction isoladamente para UPDATE/REMOVE.
 - Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
@@ -1348,5 +1360,6 @@ oomctl --no-pager dump
 | 1.35 | 22/12/2026 | Infere activation_required quando a transação recebe callback de ativação, preservando o contrato existente e permitindo recuperação persistente de falhas em reload/start. |
 | 1.36 | 22/12/2026 | Migra a fase 07 para Python com IdentityFileTransaction, compatibilidade FORMAT=2 sem rollback, baseline para recuperação e status/dry-run sem escrita privada; CI e validação host pendentes. |
 | 1.37 | 22/12/2026 | Registra CI da fase 07/coletor 009 aprovada: 209 testes em Python 3.12 e 3.14, compileall e Bash syntax PASS; próxima ação é coleta host somente leitura via NEXT.sh. |
+| 1.38 | 22/12/2026 | Fecha a validação host da fase 07 com o relatório 007 (209 testes, status/dry-run e snapshot PASS), registra a auditoria estática inicial da fase 08 e especifica a necessidade de testes e transação identidade-safe que preserve UPDATE/REMOVE sem quebrar o CLI especializado. |
 
 **Fim da especificação mestre do projeto setup.**
