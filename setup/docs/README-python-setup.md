@@ -357,6 +357,8 @@ in `docs/stats/001_...` and a separate sequential status document for each
 material step in `docs/stats/002_...`, `003_...`, and onward. Read every
 status file in numeric order; never overwrite an earlier snapshot.
 
+The status for this second host handoff is `docs/stats/003_status_handoff_coleta_fase08_2026-12-22.md`. The final handoff commit includes executable root-level `NEXT.sh`; run `./NEXT.sh` from the repository root as the regular user. No install or rollback mode is part of this collection.
+
 The root-level `NEXT.sh` is added only as the final commit before each host collection. After CI approval, run `./NEXT.sh` from the repository root as the regular user; it changes into `setup/` and invokes only collector 010. The collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
 
 ## Runner

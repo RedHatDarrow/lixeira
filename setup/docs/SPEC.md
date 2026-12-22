@@ -104,7 +104,9 @@ setup/
 │   ├── README-python-setup.md
 │   ├── SPEC.md
 │   └── stats/
-│       └── 001_sintese_consolidada_estado_projeto_2026-12-20.md (diário técnico único)
+│       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md (diário histórico consolidado)
+│       ├── 002_status_fase08_preflight_2026-12-22.md (primeiro preflight host)
+│       └── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -570,7 +572,7 @@ Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes.
 
 A correção do harness foi validada no workflow #80 (51144945374), com 307 testes em Python 3.12 e 3.14. A verificação de identidade do manifesto foi validada no workflow #82 (51147113070), com 308 testes em cada versão, e os commits documentais correspondentes passaram nos workflows #83 (51147525524) e #85 (51149647252), com 308 e 309 testes em cada versão, respectivamente. A correção de durabilidade da reancoragem descrita em 8.13 foi validada no workflow #84 (51148893380), com 309 testes em Python 3.12 e 309 em Python 3.14. O coletor da fase 08, seus testes e a documentação passaram no workflow #86 (51150931196), com 319 testes em Python 3.12 e 319 em Python 3.14. Nenhuma dessas execuções constitui validação host. Não executar install/rollback no CachyOS para testar.
 
-A revisão de diagnóstico do coletor host — separação owner/mode e estado `NOT_RUN` para comandos bloqueados — passou no workflow #90 (`51156753406`), com 321 testes em Python 3.12 e 321 testes em Python 3.14. A coleta host aguarda nova execução; nenhuma permissão/ownership foi alterada e nenhuma instalação foi executada.
+A revisão de diagnóstico do coletor host — separação owner/mode e estado `NOT_RUN` para comandos bloqueados — passou no workflow #90 (`51156753406`), com 321 testes em Python 3.12 e 321 testes em Python 3.14. A coleta host aguarda nova execução; nenhuma permissão/ownership foi alterada e nenhuma instalação foi executada. A adoção da documentação de status numerados passou no workflow #91 (`51158280084`), com 321 testes em Python 3.12 e 321 em Python 3.14.
 
 ### 8.15 Coleta host somente leitura da fase 08
 
