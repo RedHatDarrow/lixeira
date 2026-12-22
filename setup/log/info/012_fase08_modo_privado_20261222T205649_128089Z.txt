@@ -1,0 +1,30 @@
+MANUTENÇÃO RESTRITA — DIRETÓRIO PRIVADO DA FASE 08
+Coletado em UTC: 2026-12-22T20:56:49+00:00
+Escopo: correção condicional do modo do diretório de estado privado.
+
+PRÉ-CONDIÇÕES
+phase08_state_directory_before: UNSAFE_MODE
+phase08_state_directory_owner: EXPECTED
+phase08_state_directory_mode_before: OTHER
+phase08_manifest_metadata_before: PASS
+phase08_identity_journal_metadata_before: ABSENT
+phase08_legacy_journal_metadata_before: PASS
+
+AÇÃO LIMITADA
+phase08_directory_mode_action: APPLIED
+phase08_state_directory_after: PASS
+phase08_state_directory_mode_after: EXACT_0700
+phase08_directory_identity_preserved: PASS
+phase08_private_file_metadata_unchanged: PASS
+
+GARANTIAS
+directory_owner_or_group_changed: NO
+private_file_contents_or_hashes_read: NO
+private_file_contents_or_metadata_changed: NO
+systemd_configuration_or_runtime_changed: NO
+phase08_status_or_dry_run_attempted: NO
+phase08_install_or_rollback_attempted: NO
+systemd_polkit_or_sudo_invoked: NO
+recursive_permission_change_attempted: NO
+
+RESULTADO: PASS
