@@ -305,6 +305,10 @@ The first read-only lifecycle CI `50971440033` compiled production sources but
 reported three test-harness NameErrors because `unittest.mock.patch` was not
 imported. The test-only correction is recorded in stats/059; no production
 logic was changed by that fix.
+The corrected run `50972022290` passed **232 tests under Python 3.12 and 232
+under Python 3.14**, with `compileall` and Bash syntax validation. Read-only
+state/lock behavior is now CI-validated; transaction identity and rollback
+coverage remain pending.
 
 `IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
 replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized
