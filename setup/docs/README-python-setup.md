@@ -343,6 +343,8 @@ tests passed workflow #86 with 319 tests in both Python 3.12 and 3.14.
 It refuses root execution and unsafe private state ancestry. It never calls
 install, rollback, systemctl, Polkit or sudo. Host collection has not yet run.
 
+The root-level `NEXT.sh` is the final handoff for this host collection. From the repository root, run `./NEXT.sh` as the regular user. It changes into `setup/` and invokes only collector 010; the collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

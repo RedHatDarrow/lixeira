@@ -750,3 +750,12 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Limite:** o coletor ainda não foi executado no CachyOS. Nenhum install/rollback, systemctl, Polkit ou sudo foi chamado. `NEXT.sh` continua ausente.
 - **Próximo passo:** após a CI documental, criar `NEXT.sh` como último commit e solicitar a execução da coleta somente leitura.
 
+## 1.66 — Preparar a coleta host read-only da fase 08 (22/12/2026)
+
+- **Base documental:** commit `39bfe750bbf884043c71dca53d5358dd4d50fd8f`; workflow #87 (`51151588909`) passou com 319 testes em Python 3.12 e 319 em Python 3.14.
+- **Coletor aprovado:** `setup/tools/info/010_auditar_fase08_readonly.py`, CI #86 aprovada (319 testes em cada versão).
+- **Último commit antes da execução:** inclui o `NEXT.sh` da raiz, com modo executável. O script muda para `setup/` e chama somente `python3 tools/info/010_auditar_fase08_readonly.py`.
+- **Execução solicitada:** no diretório raiz do repositório, como usuário normal, executar `./NEXT.sh`. O coletor compila fontes em memória, executa unittest e chama apenas `08_app_policy.py sync --status` e `sync --dry-run`; cria relatório sanitizado em `setup/log/info/`.
+- **Limites:** não executa install/rollback, systemctl, daemon-reload, Polkit, sudo ou o runner central. A coleta ainda não ocorreu. Nenhum dado do host foi presumido.
+- **Protocolo:** este é o último commit antes de solicitar a execução. Não haverá commits posteriores enquanto o resultado da coleta estiver pendente.
+
