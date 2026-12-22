@@ -167,6 +167,34 @@ class IdentityFileTransactionTests(unittest.TestCase):
         self.assertEqual(self.target.read_text(encoding="utf-8"), self.content)
         self.assertTrue(self.manifest.exists())
 
+    def test_failed_rollback_activation_is_retried_from_manifest(self) -> None:
+        rollback_calls: list[int] = []
+
+        def reject_apply() -> None:
+            raise RuntimeError("simulated apply activation failure")
+
+        def fail_first_rollback() -> None:
+            rollback_calls.append(1)
+            if len(rollback_calls) == 1:
+                raise RuntimeError("simulated rollback activation failure")
+
+        with self.assertRaises(Exception):
+            self.tx.install(
+                [FileChange.text(self.target, self.content)],
+                metadata={"activation_required": True},
+                activate=reject_apply,
+                rollback_activate=fail_first_rollback,
+            )
+
+        pending = self.tx.status()
+        self.assertIsNotNone(pending)
+        self.assertTrue(pending["activation_pending"])
+        self.assertFalse(self.target.exists())
+
+        self.assertTrue(self.tx.rollback(activate=fail_first_rollback))
+        self.assertEqual(len(rollback_calls), 2)
+        self.assertFalse(self.manifest.exists())
+
     def test_symlinked_target_is_rejected_without_following_it(self) -> None:
         self.target.parent.mkdir(parents=True)
         outside = self.root / "outside"

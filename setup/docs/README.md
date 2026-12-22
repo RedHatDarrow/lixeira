@@ -53,6 +53,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [046_endurecimento_transacao_identidade_2026-12-22.md](stats/046_endurecimento_transacao_identidade_2026-12-22.md): exige paridade do payload desejado em transação COMMITTED, preserva o modo efetivo dos diretórios e cobre rollback com validação e umask restritivo.
   - [047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md](stats/047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md): valida o manifesto privado sem seguir symlinks, exige link count e detecta hardlinks externos nos arquivos gerenciados.
   - [048_correcao_keep_transacao_identidade_2026-12-22.md](stats/048_correcao_keep_transacao_identidade_2026-12-22.md): substitui a referência residual a FileSnapshot por ObjectIdentity na captura de KEEP após a primeira matriz CI.
+  - [049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md](stats/049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md): mantém no manifesto a ativação systemd pendente e repete o callback no rollback seguinte mesmo após remover os drop-ins.
 
 
 

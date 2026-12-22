@@ -616,9 +616,18 @@ class IdentityFileTransaction:
                         "Rollback refused because directory identity is unknown or changed."
                     )
 
+        metadata = data.get("metadata", {})
+        activation_required = (
+            isinstance(metadata, dict)
+            and metadata.get("activation_required") is True
+        )
         rolling = dict(data)
         rolling["state"] = "rollback_failed"
         rolling["rollback_started_at"] = datetime.now(timezone.utc).isoformat()
+        rolling["activation_pending"] = bool(
+            (target_effect_present and activation_required)
+            or data.get("activation_pending", False)
+        )
         self._write(rolling)
         failures: list[str] = []
 
@@ -655,11 +664,16 @@ class IdentityFileTransaction:
             except OSError as exc:
                 failures.append(f"could not remove managed directory {directory}: {exc}")
 
-        if activate is not None and target_effect_present:
-            try:
-                activate()
-            except Exception as exc:
-                failures.append(f"activation after rollback: {exc}")
+        if rolling["activation_pending"]:
+            if activate is None:
+                failures.append("activation is pending but no recovery callback was supplied")
+            else:
+                try:
+                    activate()
+                    rolling["activation_pending"] = False
+                    self._write(rolling)
+                except Exception as exc:
+                    failures.append(f"activation after rollback: {exc}")
         if validate is not None:
             try:
                 validate()
