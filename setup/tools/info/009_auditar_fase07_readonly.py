@@ -110,7 +110,7 @@ SAFE_TEST_HEADER_RE = re.compile(
     r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)"
 )
 SAFE_EXCEPTION_RE = re.compile(
-    r"(?m)^[ \\t]*(?:[A-Za-z_][A-Za-z0-9_]*\\.)*"
+    r"(?m)^[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*\.)*"
     r"([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
 )
 

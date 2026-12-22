@@ -291,6 +291,12 @@ syntax checks and Python compileall passed, and the complete suite reported
 the host audit. The next diagnostic pass adds module-qualified exception
 class recognition and records the Python version. GitHub Actions now runs the
 suite under Python 3.12 and 3.14 to check the host's runtime generation.
+The first matrix run for commit `65f6a05` (workflow `50943211114`) installed
+both versions successfully, but both jobs failed only in the two newly added
+collector parser tests. The four transaction/phase-01 tests named in the host
+report passed (`ok`) in both matrix jobs. The parser/fixture failure came
+from doubled backslashes in the generated regular expressions; the next
+commit corrects those literals and reruns the matrix.
 A final `NEXT.sh` entrypoint will be restored only after that matrix passes.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.

@@ -105,7 +105,7 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         )
         report = MODULE.render_report(**common)
         self.assertIn("unittest_issue_count: 13", report)
-        self.assertRegex(report, r"python_runtime: \\d+\\.\\d+\\.\\d+")
+        self.assertRegex(report, r"python_runtime: \d+\.\d+\.\d+")
         self.assertIn("unittest_issue_01: FAIL test_sample.SampleTests.test_case_0 AssertionError", report)
         self.assertIn("unittest_issues_omitted: 1", report)
         self.assertNotIn("/home/private", report)

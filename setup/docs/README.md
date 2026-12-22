@@ -43,6 +43,8 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [036_correcao_escapes_diagnostico_coletor009_2026-12-22.md](stats/036_correcao_escapes_diagnostico_coletor009_2026-12-22.md): registra a falha de dois testes na primeira CI da instrumentação diagnóstica e corrige os escapes da regex e das fixtures unittest.
   - [037_validacao_ci_diagnostico_coletor009_fase07_2026-12-22.md](stats/037_validacao_ci_diagnostico_coletor009_fase07_2026-12-22.md): confirma a CI aprovada da instrumentação sanitizada, com 176 testes, compileall e verificações Bash concluídos, e prepara a nova coleta host.
   - [038_diagnostico_python314_fase01_e_matriz_ci_2026-12-22.md](stats/038_diagnostico_python314_fase01_e_matriz_ci_2026-12-22.md): registra os quatro erros da suíte host, corrige a extração sanitizada das classes de exceção qualificadas e amplia a CI para Python 3.12/3.14.
+  - [039_correcao_escapes_regex_python314_ci_2026-12-22.md](stats/039_correcao_escapes_regex_python314_ci_2026-12-22.md): corrige escapes duplicados na regex e na asserção do relatório; registra que os quatro testes problemáticos do host passaram nos jobs Python 3.12 e 3.14.
+
 
 
 
