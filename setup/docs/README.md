@@ -66,6 +66,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [059_correcao_import_patch_testes_readonly_fase08_2026-12-22.md](stats/059_correcao_import_patch_testes_readonly_fase08_2026-12-22.md): registra os três erros de harness da primeira CI read-only e adiciona o import ausente, sem alterar produção.
   - [060_validacao_ci_modos_readonly_fase08_2026-12-22.md](stats/060_validacao_ci_modos_readonly_fase08_2026-12-22.md): confirma a CI aprovada com 232 testes em Python 3.12 e 3.14, compileall e sintaxe Bash para os modos de leitura sem estado/lock persistente.
   - [061_decisao_arquitetura_transacao_identity_fase08_2026-12-22.md](stats/061_decisao_arquitetura_transacao_identity_fase08_2026-12-22.md): compara as primitivas existentes e especifica a nova transação identity-safe para CREATE/KEEP/UPDATE/REMOVE, rollback e crash recovery.
+  - [062_primitivas_dirfd_e_renameat2_fase08_2026-12-22.md](stats/062_primitivas_dirfd_e_renameat2_fase08_2026-12-22.md): adiciona a primeira camada fd-relative, captura de identidade e operações no-replace/exchange, com 14 testes isolados.
 
 
 

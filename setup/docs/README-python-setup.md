@@ -327,8 +327,11 @@ same-directory stages/backups, hard-link no-replace for CREATE,
 `renameat2(RENAME_EXCHANGE)` for UPDATE, and `renameat2(RENAME_NOREPLACE)` for
 REMOVE, with object identities and a recoverable journal. The design and
 acceptance criteria are in docs/stats/061. This is a design decision only;
-production transaction code is not yet implemented. The next work is
-implementation plus isolated crash/recovery/rollback tests.
+only the low-level filesystem primitives are now implemented: `DirectoryChain`,
+`MutationObjectIdentity`, fd-relative capture/staging, hard-link no-replace, and
+`renameat2` exchange/no-replace. Fourteen primitive tests were added; see
+stats/062. The high-level transaction class, journal, recovery, rollback and
+phase-08 integration remain pending.
 
 ## Runner
 

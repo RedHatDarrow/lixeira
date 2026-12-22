@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.45  
+**Versão:** 1.46  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -534,6 +534,12 @@ A implementação proposta é uma terceira abstração, `IdentityMutationTransac
 O formato legado da fase 08 não contém inode: leitura/status pode reconhecê-lo estritamente, rollback é recusado e uma nova instalação só pode ser no-op após validação exata de todos os arquivos e do estado efetivo. UPDATE/REMOVE sobre estado legado falha fechado; nenhuma adoção/conversão automática.
 
 A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` foi testado somente como primitiva no ambiente Linux de desenvolvimento; nenhuma transação completa foi implementada ou executada no CachyOS. A fase 08 não deve ser instalada/revertida até que a suíte de crash/recovery/rollback esteja aprovada.
+
+### 8.8 Primitivas de filesystem para a transação
+
+A primeira camada de implementação foi adicionada em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`, `MutationObjectIdentity` captura e valida identidade por dirfd, e os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`.
+
+Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1264,15 +1270,17 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 9. [x] Criar a primeira suíte isolada de catálogo/padrões/precedência/geração/Kando; CI aprovada com 228 testes em Python 3.12/3.14.
 10. [x] Tornar status/dry-run/validação do catálogo livres de criação de diretório privado e lock file; flock compartilhado/exclusivo no diretório de catálogo; CI aprovada com 232 testes em Python 3.12/3.14.
 11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
-12. [ ] Implementar a nova primitiva e integrar a fase 08 com journal versionado, preservando a compatibilidade legada estrita. Não modificar os contratos existentes de `FileTransaction`/`IdentityFileTransaction`.
-13. [ ] Adicionar testes isolados completos de crash/recovery/rollback, substituição externa por inode diferente e igual conteúdo, symlinks/ancestrais, hardlinks, concorrência e activation_pending; aprovar matriz Python 3.12/3.14.
-14. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run` da fase 08; não instalar nem reverter.
-15. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
-16. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-17. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-18. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-19. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-20. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material, sem editar registros históricos.
+12. [x] Implementar as primeiras primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062. A classe transacional ainda não existe.
+13. [ ] Implementar a classe de transação completa com journal versionado, PREPARED/COMMITTED/rollback_failed, backups persistentes, recovery e activation_pending. Não modificar os contratos existentes de `FileTransaction`/`IdentityFileTransaction`.
+14. [ ] Cobrir CREATE/KEEP/UPDATE/REMOVE, rollback, crashes em cada fronteira, substituição externa com bytes idênticos, symlinks/ancestrais, hardlinks, concorrência e legado; aprovar CI Python 3.12/3.14.
+15. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar a compatibilidade legada sem conversão ou adoção automática.
+16. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
+17. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+18. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+19. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+20. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+21. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+22. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material, sem editar registros históricos.
 
 ### 16.2 Saneamento dos runners
 
@@ -1389,5 +1397,6 @@ oomctl --no-pager dump
 | 1.43 | 22/12/2026 | Corrige o import de `unittest.mock.patch` ausente no novo harness de testes read-only da fase 08 após a primeira CI; implementação de produção não foi alterada. |
 | 1.44 | 22/12/2026 | Registra a CI aprovada da refatoração read-only da fase 08: 232 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; transação identity-safe permanece pendente. |
 | 1.45 | 22/12/2026 | Define a arquitetura IdentityMutationTransaction para CREATE/KEEP/UPDATE/REMOVE, renameat2, backups por inode, journal PREPARED/COMMITTED e recuperação; implementação e testes completos ficam como próximas etapas. |
+| 1.46 | 22/12/2026 | Adiciona primitivas Linux fd-relative para captura de identidade, staging, hard link no-replace e renameat2 exchange/no-replace, com 14 testes isolados; a classe transacional ainda não foi implementada. |
 
 **Fim da especificação mestre do projeto setup.**
