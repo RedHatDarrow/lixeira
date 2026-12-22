@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.63  
+**Versão:** 1.64  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -108,7 +108,8 @@ setup/
 │       ├── 002_status_fase08_preflight_2026-12-22.md (primeiro preflight host)
 │       ├── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
 │       ├── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
-│       └── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
+│       ├── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
+│       └── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -612,6 +613,10 @@ O coletor também compila fontes em memória, executa a suíte completa, verific
 ### 8.19 Revisão da janela de snapshot do coletor 011
 
 A revisão estática encontrou que a primeira implementação capturava os snapshots antes/depois em sequência, após as inspeções, sem envolver nenhuma operação. O coletor foi corrigido para capturar o estado inicial antes da compilação/testes e o estado final após as inspeções de ancestry e dos arquivos privados. Um teste de regressão verifica explicitamente essa ordem. A CI anterior do coletor 011, workflow #94 (`51161461603`), passou com 324 testes em Python 3.12 e 324 em Python 3.14; a correção e o novo teste dependem da CI deste commit.
+
+### 8.20 Handoff da coleta de metadados privados da fase 08
+
+A janela de snapshot do coletor 011 foi corrigida e validada no workflow #95 (`51162193457`): 325 testes PASS em Python 3.12 e 325 em Python 3.14, com compilação e verificações de sintaxe também aprovadas. O commit de handoff acrescenta o `NEXT.sh` raiz como último commit antes da coleta. Sua única ação é mudar para `setup/` e executar `tools/info/011_inspecionar_metadados_fase08_readonly.py` como usuário normal. O coletor usa `lstat` para classificar manifesto e journals, não lê seus conteúdos, não executa comandos da fase 08 e não altera owner/modo. Depois deste commit, não criar novos commits até a revisão do relatório enviado pelo usuário. Não executar `chmod`, `chown`, `sync --install`, `sync --rollback`, systemctl, Polkit, sudo ou o runner central.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1491,5 +1496,6 @@ oomctl --no-pager dump
 | 1.61 | 22/12/2026 | Alinha a governança documental ao protocolo atualizado: diário histórico 001 mais arquivos de status numerados por etapa, todos preservados e lidos em ordem. |
 | 1.62 | 22/12/2026 | Registra a segunda coleta host da fase 08 e adiciona inspeção independente, somente por metadados, dos arquivos privados quando o modo do diretório bloqueia o preflight. |
 | 1.63 | 22/12/2026 | Corrige a janela dos snapshots do coletor 011 para abranger a coleta inteira e adiciona teste que verifica a ordem das verificações. |
+| 1.64 | 22/12/2026 | Aprova a CI #95 da janela de snapshot corrigida e registra o handoff final da coleta de metadados privados com NEXT.sh como último commit antes da execução host. |
 
 **Fim da especificação mestre do projeto setup.**

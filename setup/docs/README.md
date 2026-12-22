@@ -9,6 +9,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/003_status_handoff_coleta_fase08_2026-12-22.md](stats/003_status_handoff_coleta_fase08_2026-12-22.md): aprovação documental do protocolo e instruções para a segunda coleta read-only.
 - [stats/004_status_metadados_fase08_2026-12-22.md](stats/004_status_metadados_fase08_2026-12-22.md): resultado da segunda coleta host e justificativa da inspeção independente dos metadados privados.
 - [stats/005_status_snapshot_coletor_2026-12-22.md](stats/005_status_snapshot_coletor_2026-12-22.md): revisão da janela de snapshot do coletor 011 e teste de ordenação.
+- [stats/006_status_handoff_metadados_fase08_2026-12-22.md](stats/006_status_handoff_metadados_fase08_2026-12-22.md): instruções da coleta final somente leitura dos metadados privados.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 
