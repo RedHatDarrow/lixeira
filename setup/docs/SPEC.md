@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.30  
-**Data:** 21/12/2026  
+**Versão:** 1.31  
+**Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -720,7 +720,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
-| 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Bash legado; ainda não migrado |
+| 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | auditoria host somente leitura aprovada; migração Python e identidade de arquivos pendentes |
 | 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | CLI especializado; sync --install incluído no registry |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
@@ -950,7 +950,7 @@ O componente Python usa run_installer e setup_core. Faz dry-run por padrão, ofe
 
 Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
 
-### 11.6 Fase 07 — app subtree (Bash legado; auditoria somente leitura em andamento)
+### 11.6 Fase 07 — app subtree (Bash legado; auditoria somente leitura aprovada; migração pendente)
 
 A política aprovada permanece:
 - app.slice MemoryLow=2G;
@@ -962,32 +962,53 @@ move aplicações. Ele valida cgroup v2/controladores, os ancestrais de 4 GiB
 e a ramificação de sessão de 1 GiB da fase 02, e a topologia OOMD da fase 06.
 Não habilitar BFQ/IOCost nem alterar scheduler; preservar IOWeight=300.
 
-A revisão estática encontrou bloqueios que precisam ser resolvidos antes da
-migração:
-- O manifesto Bash FORMAT=2 registra estado, flags CREATE/KEEP e hashes dos
-  três payloads, mas não registra device/inode. Os caminhos de limpeza e
-  rollback comparam conteúdo; um arquivo externo substituído por outro com
-  bytes idênticos pode ser confundido com o objeto originalmente criado.
-  Não executar --rollback nem usar install para validar essa implementação.
-- O --dry-run cria o diretório privado de estado, aplica chmod 0700,
-  grava o log e abre/trunca o arquivo de lock. O coletor 009 inspeciona
-  previamente symlinks, ownership e modos desses destinos e não invoca o
-  script quando detecta estado local inseguro.
-- O caminho --status pode retornar código zero mesmo quando a exibição/
-  verificação efetiva falha; não tratá-lo isoladamente como prova de sucesso.
-- Comentários e mensagens do Bash ainda colocam Kando em
-  app-graphical.slice. Isso está obsoleto: data/app-policy.toml é a fonte
-  de verdade atual e classifica Kando em app-interactive.slice. Não
-  duplicar nem alterar a política da fase 08 durante esta migração.
+### Auditoria somente leitura concluída
 
-O coletor tools/info/009_auditar_fase07_readonly.py reúne testes,
-compilação em memória, bash -n, catálogo Kando, manifesto e drop-ins
-sanitizados, propriedades systemd e valores reais de memory.low/io.weight
-nos cgroups ativos. Seu dry-run só é executado após o preflight do estado
-privado local. A coleta host permanece pendente; não executar --install ou
---rollback. A migração Python deverá usar a transação compartilhada com
-identidade de objeto, reconhecer o manifesto legado sem inventar inode e
-manter a política acima sem reinstalá-la.
+O relatório mais recente do coletor 009 é
+`log/info/007_fase07_auditoria_somente_leitura_20261222T013332_679100Z.txt`,
+coletado em 22/12/2026 às 01:33:32 UTC. Ele registra Python 3.14.10,
+50 fontes Python compiladas sem falhas, Bash syntax PASS e **176 testes,
+PASS**, sem classes de erro ou testes omitidos. O catálogo Kando aponta para
+o grupo `interactive` e `app-interactive.slice`.
+
+Os três drop-ins de app slices estão EXACT; o manifesto Bash FORMAT=2 está
+VALID_COMMITTED; o dry-run legado, preflight privado, user manager,
+pré-condição OOMD, `memory.low` e `io.weight` efetivos estão PASS. Os
+drop-ins de serviço/scope do Kando continuam EXACT e o override legado
+continua ausente. O relatório confirma que nenhuma instalação, reversão,
+chamada sudo/pkexec, alteração persistente, controle runtime ou reload/start
+do systemd foi executado.
+
+Os quatro erros `ConflictError` da coleta anterior foram corrigidos nos
+fixtures dos testes, que agora fixam explicitamente modo `0644`. A CI
+executou os 176 testes em Python 3.12 e 3.14 sob `umask 077`, e ambos os
+jobs passaram. O valor efetivo do umask do host não foi coletado; não se
+atribui a ele um valor específico.
+
+### Requisitos ainda obrigatórios para a migração Python
+
+- O manifesto Bash FORMAT=2 registra estado, flags CREATE/KEEP e hashes,
+  mas não device/inode. É evidência do estado legado, não prova de
+  identidade de objeto. Status/dry-run podem reconhecê-lo estritamente;
+  install só pode ser um no-op após confirmar arquivos e estado efetivo;
+  rollback legado deve continuar recusado. Não converter nem regravar
+  automaticamente esse manifesto.
+- A nova transação deve registrar identidade de objeto para todo arquivo
+  que a implementação Python criar e preservar substituições externas,
+  inclusive quando tiverem bytes idênticos. Não reivindicar arquivos
+  KEEP preexistentes.
+- Status e dry-run Python devem ser realmente somente leitura: sem mkdir,
+  chmod, log persistente, lock criado/truncado, reload ou start.
+- Status deve retornar falha sempre que arquivos, metadados, propriedades
+  systemd ou cgroups efetivos divergirem; não repetir a falha de status
+  silencioso do Bash legado.
+- A política de Kando continua pertencendo exclusivamente a
+  data/app-policy.toml; não duplicá-la ou alterá-la nesta migração.
+
+A auditoria host está encerrada. A fase continua no runner como Bash até
+que a implementação Python, sua cobertura transacional, a CI e uma nova
+validação host somente leitura estejam aprovadas. Nenhum install ou
+rollback da fase 07 foi executado.
 
 ### 11.7 Fase 08 — catálogo especializado
 
@@ -1222,7 +1243,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
 6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada. O NEXT.sh foi removido após a revisão dos relatórios 004.
 7. [x] Migrar o código da fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; atualizar runner, stub e testes. CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode. Nenhum install/rollback foi executado no host.
-8. [ ] Auditar somente leitura e migrar a fase 07 para Python, preservando a política instalada. Resolver a falta de identidade inode no journal Bash, a limpeza/rollback por conteúdo e as escritas privadas de status/dry-run antes de autorizar qualquer instalação.
+8. [x] Concluir a auditoria somente leitura da fase 07 no host: relatório 007 de 22/12/2026 01:33:32 UTC registra 176 testes PASS, três drop-ins EXACT, manifesto legado VALID_COMMITTED, dry-run/preflights, OOMD e cgroups PASS, sem install/rollback ou escritas de configuração. [ ] Migrar a fase 07 para Python, preservando a política instalada; implementar journal com identidade inode para arquivos novos, compatibilidade legada estrita, status/dry-run sem escritas privadas e rollback que preserve substituições externas.
 9. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 10. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 11. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
@@ -1331,5 +1352,6 @@ oomctl --no-pager dump
 | 1.28 | 21/12/2026 | Registra o CI rerun da fase 05 aprovado no commit a1b4540: compileall PASS e 121 testes OK; validação host somente leitura continua pendente. |
 | 1.29 | 21/12/2026 | Define compatibilidade restrita para o journal Bash formato 2: leitura/status/dry-run e install no-op somente após validar os 20 campos, hashes, alvos e metadados; bloqueia rollback legado por ausência de identidade inode. |
 | 1.30 | 21/12/2026 | Registra a validação host final da fase 05 (153 testes, status/dry-run PASS) e os bloqueios de segurança encontrados na auditoria estática da fase 07; especifica a coleta sanitizada antes da migração Python. |
+| 1.31 | 22/12/2026 | Fecha a auditoria somente leitura da fase 07 após 176 testes e todas as verificações de política/runtime PASS no CachyOS; registra a correção dos fixtures dependentes de umask e mantém a migração Python, identidade de arquivos e compatibilidade legada como pendências. |
 
 **Fim da especificação mestre do projeto setup.**
