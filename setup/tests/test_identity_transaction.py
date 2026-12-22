@@ -64,6 +64,46 @@ class IdentityFileTransactionTests(unittest.TestCase):
         self.assertFalse(self.tx.rollback())
         self.assertEqual(self.target.read_text(encoding="utf-8"), self.content)
 
+    def test_committed_transaction_rejects_a_changed_desired_payload(self) -> None:
+        self.tx.install([FileChange.text(self.target, self.content)])
+        with self.assertRaises(ConflictError):
+            self.tx.install([FileChange.text(self.target, "[Slice]\nMemoryLow=2G\n")])
+        self.assertEqual(self.target.read_text(encoding="utf-8"), self.content)
+        self.assertTrue(self.manifest.exists())
+
+    def test_directory_creation_respects_restrictive_umask_and_is_journaled(self) -> None:
+        previous_umask = os.umask(0o077)
+        try:
+            self.tx.install([FileChange.text(self.target, self.content)])
+        finally:
+            os.umask(previous_umask)
+        directory_info = self.target.parent.stat()
+        manifest = self.tx.status()
+        self.assertEqual(directory_info.st_mode & 0o777, 0o700)
+        self.assertEqual(
+            manifest["managed_directory_identities"][str(self.target.parent)]["mode"],
+            0o700,
+        )
+        self.assertTrue(self.tx.rollback())
+        self.assertFalse(self.target.parent.exists())
+
+    def test_validation_failure_activates_rollback_only_after_a_file_is_created(self) -> None:
+        calls: list[str] = []
+
+        def reject() -> None:
+            raise RuntimeError("simulated validation failure")
+
+        with self.assertRaises(Exception):
+            self.tx.install(
+                [FileChange.text(self.target, self.content)],
+                activate=lambda: calls.append("activate"),
+                validate=reject,
+                rollback_validate=lambda: calls.append("rollback-validate"),
+            )
+        self.assertEqual(calls, ["activate", "activate", "rollback-validate"])
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.manifest.exists())
+
     def test_identical_external_replacement_is_not_removed_by_rollback(self) -> None:
         self.tx.install([FileChange.text(self.target, self.content)])
         held = self.target.with_name("held-original")

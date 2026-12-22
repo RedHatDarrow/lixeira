@@ -320,9 +320,25 @@ class IdentityFileTransaction:
         self.verify_managed(data)
         for path, expected in data["kept_files"].items():
             _verify_keep(Path(path), expected)
-        requested = {str(self._validate_target(change.path)) for change in changes}
-        if requested != set(data["files"]) | set(data["kept_files"]):
+        requested_changes = {
+            str(self._validate_target(change.path)): change
+            for change in changes
+        }
+        if set(requested_changes) != set(data["files"]) | set(data["kept_files"]):
             raise ConflictError("Desired files do not match the committed identity transaction.")
+        for key, change in requested_changes.items():
+            expected = (
+                ObjectIdentity.from_json(data["files"][key]["identity"]).to_json()
+                if key in data["files"]
+                else data["kept_files"][key]
+            )
+            desired_hash = hashlib.sha256(change.content).hexdigest()
+            if (
+                desired_hash != expected["sha256"]
+                or len(change.content) != expected["size"]
+                or change.mode != expected["mode"]
+            ):
+                raise ConflictError(f"Desired payload changed for committed target: {key}")
 
     def dry_run(self, changes: Iterable[FileChange]) -> list[tuple[Path, str]]:
         data = self._load()
@@ -398,6 +414,7 @@ class IdentityFileTransaction:
             "managed_directory_identities": {},
         }
         self._write(manifest)
+        applied = False
         try:
             for directory in planned_directories:
                 if directory.exists():
@@ -414,7 +431,6 @@ class IdentityFileTransaction:
                     manifest["managed_directories"].remove(str(directory))
                     self._write(manifest)
                     continue
-                os.chmod(directory, 0o755)
                 fsync_directory(directory.parent)
                 manifest["managed_directory_identities"][str(directory)] = _directory_identity(directory)
                 self._write(manifest)
@@ -438,6 +454,7 @@ class IdentityFileTransaction:
                 entry = manifest["files"][str(path)]
                 stage = Path(entry["staged_path"])
                 try:
+                    applied = True
                     os.link(stage, path, follow_symlinks=False)
                 except FileExistsError as exc:
                     raise ConflictError(f"Target appeared during CREATE; preserving it: {path}") from exc
@@ -462,8 +479,10 @@ class IdentityFileTransaction:
         except Exception as exc:
             try:
                 self.rollback(
-                    activate=rollback_activate if rollback_activate is not None else activate,
-                    validate=rollback_validate,
+                    activate=(
+                        rollback_activate if rollback_activate is not None else activate
+                    ) if applied else None,
+                    validate=rollback_validate if applied else None,
                 )
             except Exception as rollback_exc:
                 raise TransactionError(
