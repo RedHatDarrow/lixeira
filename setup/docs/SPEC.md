@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.48  
+**Versão:** 1.49  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -539,7 +539,7 @@ A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` 
 
 A primeira camada de implementação foi adicionada em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`, `MutationObjectIdentity` captura e valida identidade por dirfd, e os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`.
 
-Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A primeira matriz `50974173750` encontrou uma expectativa de modo incorreta no fixture sob `umask 077`; stats/063 registra a correção explícita com `chmod(0o644)`, sem alteração das primitivas. A execução `50974647916` depois da correção encontrou `ModuleNotFoundError` porque o commit de fixture foi montado sobre uma árvore-base antiga e omitiu o arquivo do módulo; a correção de árvore está registrada em stats/064. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
+Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A primeira matriz `50974173750` encontrou uma expectativa de modo incorreta no fixture sob `umask 077`; stats/063 registra a correção explícita com `chmod(0o644)`, sem alteração das primitivas. A CI final `50975055713` passou com 246 testes em Python 3.12 e 246 em Python 3.14, compileall e sintaxe Bash PASS. A omissão temporária do módulo na árvore intermediária e sua restauração estão registradas em stats/064. A execução `50974647916` depois da correção encontrou `ModuleNotFoundError` porque o commit de fixture foi montado sobre uma árvore-base antiga e omitiu o arquivo do módulo; a correção de árvore está registrada em stats/064. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1400,5 +1400,6 @@ oomctl --no-pager dump
 | 1.46 | 22/12/2026 | Adiciona primitivas Linux fd-relative para captura de identidade, staging, hard link no-replace e renameat2 exchange/no-replace, com 14 testes isolados; a classe transacional ainda não foi implementada. |
 | 1.47 | 22/12/2026 | Corrige o fixture do teste de captura de identidade para aplicar explicitamente modo 0644 sob umask 077; somente testes/documentação alterados, sem mudança de produção. |
 | 1.48 | 22/12/2026 | Corrige a árvore Git que omitiu `setup_core/identity_mutation.py` durante a correção do fixture; restaura o módulo e registra a causa na CI 50974647916, sem alterar a implementação. |
+| 1.49 | 22/12/2026 | Registra a CI aprovada das primitivas identity mutation: 246 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; classe transacional ainda pendente. |
 
 **Fim da especificação mestre do projeto setup.**

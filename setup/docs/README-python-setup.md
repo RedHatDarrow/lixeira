@@ -334,8 +334,10 @@ stats/062. The first CI run `50974173750` found one fixture mode mismatch under
 `umask 077`; stats/063 records an explicit `chmod(0o644)` test-only fix. The
 next run `50974647916` caught that the follow-up Git tree had accidentally
 omitted the new module path; stats/064 records the tree correction. The
-high-level transaction class, journal, recovery, rollback and
-phase-08 integration remain pending.
+The CI run `50975055713` passed **246 tests under Python 3.12 and 246 under
+Python 3.14**, with `compileall` and Bash syntax validation. The high-level
+transaction class, journal, recovery, rollback and phase-08 integration remain
+pending.
 
 ## Runner
 
