@@ -369,6 +369,12 @@ The subsequent read-only report `log/info/010_fase08_auditoria_somente_leitura_2
 
 The host remains in the legacy content-only state: `last-transaction.json` is retained read-only and the identity-v3 journal was absent during the maintenance preflight. The exact legacy no-op result does not mean that this run installed the policy or converted legacy state. No `sync --install`, `sync --rollback`, systemd reload/start, Polkit, or sudo was run. The next planned task is an evidence-based review of transient application scopes before changing the catalogue.
 
+## Transição explícita do estado legado da fase 08
+
+Foi preparada uma operação distinta de instalação: `python src/08_app_policy.py sync --migrate-legacy`. Ela só aceita um estado legado content-only completamente exato e requer terminal interativo. O risco histórico não pode ser eliminado: como o journal antigo não guardava inode, não há prova de que arquivos com bytes idênticos nunca tenham sido substituídos. Depois de ler o aviso, a pessoa precisa digitar exatamente `REANCORAR FASE08 LEGADO`.
+
+A transação limita-se a `KEEP` de todos os drop-ins (sem reescrita), `UPDATE` do manifesto para identity-v3 e `REMOVE` do `last-transaction.json`, cujo objeto fica em backup identity-v3. Não recarrega systemd, não instala novas regras e não altera o TOML. O rollback da geração inicial de migração restaura o manifesto/journal legados; divergência, falta de TTY, arquivo inseguro ou backup alterado abortam sem adoção automática. O mecanismo e os testes temporários estão registrados em stats/016; CI ainda pendente. Não executar no host até CI aprovada e publicação de um handoff separado.
+
 ## Auditoria de scopes transitórios — coleta host pendente
 
 O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` foi preparado para fotografar scopes e serviços carregados no `systemd --user`. Ele filtra famílias allowlisted, consulta apenas `Id`, `LoadState`, `ActiveState`, `Slice` e `ManagedOOMPreference`, e grava agregados sem nomes dinâmicos/PIDs. O matcher de `08_app_policy.py` é reutilizado para verificar o grupo esperado do catálogo. Scopes sem regra explícita permanecem `UNDECLARED`; não se infere regra genérica.

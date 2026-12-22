@@ -19,6 +19,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/013_status_ci_auditoria_scopes_2026-12-22.md](stats/013_status_ci_auditoria_scopes_2026-12-22.md): CI #105 aprovada em Python 3.12/3.14; handoff host preparado, auditoria pendente.
 - [stats/014_status_handoff_auditoria_scopes_2026-12-22.md](stats/014_status_handoff_auditoria_scopes_2026-12-22.md): CI #105/#106 aprovadas e instrução final para coleta read-only via NEXT.sh.
 - [stats/015_status_resultado_auditoria_scopes_2026-12-22.md](stats/015_status_resultado_auditoria_scopes_2026-12-22.md): fotografia host de scopes/serviços, candidatos de política e bloqueio de transição do estado legado.
+- [stats/016_status_preparacao_migracao_legacy_identity_2026-12-22.md](stats/016_status_preparacao_migracao_legacy_identity_2026-12-22.md): mecanismo opt-in de reancoragem do estado legado, confirmação literal, rollback especial e testes; CI pendente.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 

@@ -396,6 +396,55 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
             self.data, self.catalog, self.systemd, self.state, "install", no_reload=True
         )
 
+    def make_exact_legacy_state(self):
+        desired = self.desired()
+        for rel, content in desired.items():
+            target = self.systemd / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            target.chmod(0o644)
+        self.state.mkdir(mode=0o700)
+        os.chmod(self.state, 0o700)
+        legacy_manifest = {
+            "format": 1,
+            "catalog_sha256": self.phase.sha256_bytes(self.catalog.read_bytes()),
+            "dropin_basename": self.phase.DROPIN_BASENAME,
+            "default_group": self.data["default_group"],
+            "files": {
+                rel: {"sha256": self.phase.sha256_text(content), "content": content}
+                for rel, content in desired.items()
+            },
+            "legacy_removed": {},
+        }
+        manifest_path = self.state / "manifest.json"
+        manifest_path.write_text(self.phase.manifest_text(legacy_manifest), encoding="utf-8")
+        manifest_path.chmod(0o600)
+        after_files = dict(desired)
+        after_files[self.phase.LEGACY_KANDO_SCOPE_REL] = None
+        legacy_transaction = {
+            "format": 1,
+            "committed": True,
+            "before_files": {key: None for key in after_files},
+            "after_files": after_files,
+            "previous_manifest_raw": None,
+        }
+        transaction_path = self.state / self.phase.TRANSACTION_NAME
+        transaction_path.write_text(self.phase.transaction_text(legacy_transaction), encoding="utf-8")
+        transaction_path.chmod(0o600)
+        inodes = {
+            rel: (self.systemd / rel).stat().st_ino
+            for rel in desired
+        }
+        return desired, inodes
+
+    def test_sync_parser_exposes_explicit_legacy_migration_mode(self) -> None:
+        args = self.phase.build_parser().parse_args(["sync", "--migrate-legacy"])
+        self.assertTrue(args.migrate_legacy)
+        self.assertFalse(args.install)
+        self.assertFalse(args.rollback)
+        self.assertFalse(args.dry_run)
+        self.assertFalse(args.status)
+
     def test_new_install_and_manifest_are_managed_by_identity_v3(self) -> None:
         self.install()
         manifest = self.phase.load_manifest(self.state / "manifest.json")
@@ -493,6 +542,163 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         self.assertTrue(recovered["operations"])
         self.assertTrue(all(item["operation"] == "KEEP" for item in recovered["operations"]))
         self.assertEqual(target.read_text(encoding="utf-8"), original_content)
+
+    def test_explicit_legacy_migration_creates_identity_v3_and_is_reversible(self) -> None:
+        desired, inode_snapshot = self.make_exact_legacy_state()
+        with patch.object(self.phase, "_confirm_legacy_migration"):
+            result = self.phase.sync_catalogue(
+                self.data,
+                self.catalog,
+                self.systemd,
+                self.state,
+                "migrate-legacy",
+                no_reload=True,
+            )
+        self.assertEqual(result, 0)
+        manifest = self.phase.load_manifest(self.state / "manifest.json")
+        self.assertEqual(manifest["transaction_kind"], self.phase.IDENTITY_TRANSACTION_KIND)
+        self.assertFalse((self.state / self.phase.TRANSACTION_NAME).exists())
+        journal = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertEqual(journal["state"], "committed")
+        self.assertEqual(
+            {rel: (self.systemd / rel).stat().st_ino for rel in desired},
+            inode_snapshot,
+        )
+        self.phase.sync_catalogue(
+            self.data, self.catalog, self.systemd, self.state, "status", no_reload=True
+        )
+        self.phase.sync_catalogue(
+            self.data, self.catalog, self.systemd, self.state, "dry-run", no_reload=True
+        )
+
+        self.assertEqual(
+            self.phase.run_rollback(self.systemd, self.state, no_reload=True),
+            0,
+        )
+        restored_manifest = self.phase.load_manifest(self.state / "manifest.json")
+        self.assertNotIn("transaction_kind", restored_manifest)
+        self.assertTrue((self.state / self.phase.TRANSACTION_NAME).is_file())
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertEqual(
+            {rel: (self.systemd / rel).stat().st_ino for rel in desired},
+            inode_snapshot,
+        )
+
+    def test_legacy_migration_refuses_catalogue_or_dropin_drift_before_confirmation(self) -> None:
+        desired, _ = self.make_exact_legacy_state()
+        target = self.systemd / next(iter(desired))
+        target.write_text("external drift\n", encoding="utf-8")
+        target.chmod(0o644)
+        with patch.object(self.phase, "_confirm_legacy_migration") as confirm:
+            with self.assertRaises(self.phase.PolicyError):
+                self.phase.sync_catalogue(
+                    self.data,
+                    self.catalog,
+                    self.systemd,
+                    self.state,
+                    "migrate-legacy",
+                    no_reload=True,
+                )
+            confirm.assert_not_called()
+        self.assertTrue((self.state / self.phase.TRANSACTION_NAME).is_file())
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertEqual(target.read_text(encoding="utf-8"), "external drift\n")
+
+    def test_legacy_migration_refuses_catalogue_drift_before_confirmation(self) -> None:
+        self.make_exact_legacy_state()
+        self.catalog.write_text("catalog changed outside the legacy transaction\n", encoding="utf-8")
+        with patch.object(self.phase, "_confirm_legacy_migration") as confirm:
+            with self.assertRaises(self.phase.PolicyError):
+                self.phase.sync_catalogue(
+                    self.data,
+                    self.catalog,
+                    self.systemd,
+                    self.state,
+                    "migrate-legacy",
+                    no_reload=True,
+                )
+            confirm.assert_not_called()
+        self.assertTrue((self.state / self.phase.TRANSACTION_NAME).is_file())
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertEqual(
+            (self.state / self.phase.TRANSACTION_NAME).read_text(encoding="utf-8").count("committed"),
+            1,
+        )
+
+    def test_legacy_migration_refuses_private_files_without_exact_metadata(self) -> None:
+        self.make_exact_legacy_state()
+        (self.state / self.phase.TRANSACTION_NAME).chmod(0o644)
+        with patch.object(self.phase, "_confirm_legacy_migration") as confirm:
+            with self.assertRaises(self.phase.PolicyError):
+                self.phase.sync_catalogue(
+                    self.data,
+                    self.catalog,
+                    self.systemd,
+                    self.state,
+                    "migrate-legacy",
+                    no_reload=True,
+                )
+            confirm.assert_not_called()
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertTrue((self.state / self.phase.TRANSACTION_NAME).exists())
+
+    def test_migration_confirmation_requires_tty_and_exact_phrase(self) -> None:
+        class TerminalInput(io.StringIO):
+            def isatty(self):
+                return True
+
+        class TerminalOutput(io.StringIO):
+            def isatty(self):
+                return True
+
+        with (
+            patch.object(sys, "stdin", io.StringIO(self.phase.LEGACY_MIGRATION_CONFIRMATION + "\n")),
+            patch.object(sys, "stdout", io.StringIO()),
+        ):
+            with self.assertRaises(self.phase.PolicyError):
+                self.phase._confirm_legacy_migration()
+        with (
+            patch.object(sys, "stdin", TerminalInput("no\n")),
+            patch.object(sys, "stdout", TerminalOutput()),
+        ):
+            with self.assertRaises(self.phase.PolicyError):
+                self.phase._confirm_legacy_migration()
+        with (
+            patch.object(sys, "stdin", TerminalInput(self.phase.LEGACY_MIGRATION_CONFIRMATION + "\n")),
+            patch.object(sys, "stdout", TerminalOutput()),
+        ):
+            self.phase._confirm_legacy_migration()
+
+    def test_identity_status_rejects_replaced_legacy_journal_backup(self) -> None:
+        self.make_exact_legacy_state()
+        with patch.object(self.phase, "_confirm_legacy_migration"):
+            self.phase.sync_catalogue(
+                self.data,
+                self.catalog,
+                self.systemd,
+                self.state,
+                "migrate-legacy",
+                no_reload=True,
+            )
+        journal = self.phase._identity_transaction(self.systemd, self.state).status()
+        operation = next(
+            item for item in journal["operations"]
+            if item["path"] == str((self.state / self.phase.TRANSACTION_NAME).absolute())
+        )
+        backup = self.state / operation["backup_name"]
+        replacement = self.state / "backup-replacement"
+        replacement.write_bytes(backup.read_bytes())
+        replacement.chmod(0o600)
+        os.replace(replacement, backup)
+        with self.assertRaises(self.phase.PolicyError):
+            self.phase.sync_catalogue(
+                self.data,
+                self.catalog,
+                self.systemd,
+                self.state,
+                "status",
+                no_reload=True,
+            )
 
     def test_legacy_exact_state_is_noop_and_is_not_converted(self) -> None:
         desired = self.desired()

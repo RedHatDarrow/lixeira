@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.73  
+**Versão:** 1.74  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -118,7 +118,8 @@ setup/
 │       ├── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
 │       ├── 013_status_ci_auditoria_scopes_2026-12-22.md (CI #105 aprovada em Python 3.12/3.14; handoff host pronto)
 │       ├── 014_status_handoff_auditoria_scopes_2026-12-22.md (handoff final com NEXT.sh para coleta host read-only)
-│       └── 015_status_resultado_auditoria_scopes_2026-12-22.md (fotografia host de scopes/serviços e bloqueio de transição do estado legado)
+│       ├── 015_status_resultado_auditoria_scopes_2026-12-22.md (fotografia host de scopes/serviços e bloqueio de transição do estado legado)
+│       └── 016_status_preparacao_migracao_legacy_identity_2026-12-22.md (implementação opt-in da transição legacy→identity-v3; CI pendente e sem execução host)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -713,6 +714,27 @@ Não foram encontrados scopes ou serviços allowlisted de Dolphin, Ghostty ou Fi
 **Bloqueio para qualquer mudança do TOML:** o host permanece no estado legado content-only da fase 08: `last-transaction.json` existe e o journal identity-v3 está ausente. O caminho atual aceita esse estado somente como no-op exato, exigindo o mesmo hash do catálogo, o mesmo conjunto de arquivos e conteúdo idêntico. Qualquer alteração no `app-policy.toml` faz `sync --dry-run` e `sync --install` recusarem a migração/update porque os arquivos legados não possuem identidades inode registradas. Rollback legado continua recusado. Portanto o catálogo e os drop-ins ficam inalterados até existir um procedimento de transição explicitamente aprovado, testado e recuperável; nenhuma adoção automática por igualdade de conteúdo é permitida.
 
 A auditoria não executou instalação, rollback, daemon-reload, start/stop/restart, set-property, Polkit ou sudo.
+
+### 8.28 Transição explícita do estado legado content-only para identity-v3
+
+A transição é uma ação especializada e opt-in. O estado legado não contém device/inode; portanto, mesmo um arquivo de conteúdo idêntico pode ter sido substituído desde a criação do journal antigo. O código não pode provar a identidade histórica. A transição só pode ancorar as identidades observadas no momento da execução depois que a pessoa aceitar explicitamente esse risco. Nunca inferir adoção a partir de conteúdo por conta própria.
+
+A CLI adiciona `sync --migrate-legacy`, distinta de `--install`. Ela exige terminal interativo e a frase exata `REANCORAR FASE08 LEGADO`. Antes do prompt e novamente após a confirmação, verifica:
+- manifesto e `last-transaction.json` presentes, privados (owner/group atuais, modo 0600, arquivo regular sem hardlinks), com schema reconhecido;
+- estado legado content-only exato para o hash atual do catálogo, o conjunto completo dos caminhos gerenciados, os conteúdos/metadata e a ausência do override legado Kando;
+- cada drop-in desejado com conteúdo exato, owner/group atuais, modo 0644, inode capturado por no-follow e link count 1;
+- ausência do journal identity-v3 e diretório privado com owner atual e modo 0700.
+
+A única transação permitida contém:
+- `KEEP` para cada drop-in já existente; não reescreve nenhum drop-in;
+- `UPDATE` somente do manifesto, adicionando `transaction_kind=identity-mutation-v3`;
+- `REMOVE` somente do `last-transaction.json`, mantendo seu objeto em backup identity-v3 dentro do mesmo diretório privado.
+
+O transactor registra as identidades atuais e usa backup/rename por inode. Não há daemon-reload, start/stop, set-property, Polkit, sudo, instalação da política ou mudança de slice/propriedade. O catálogo TOML não muda. O `--status` e o `--dry-run` reconhecem o registro REMOVE e verificam o backup privado, sem exibir seu nome dinâmico.
+
+**Reversibilidade:** se a geração de migração ainda for a geração ativa, `sync --rollback` reconhece sua forma exata e desfaz a transição sem reancorar uma geração KEEP, restaurando o manifesto e `last-transaction.json` legados e removendo o journal identity-v3. Depois de uma geração normal subsequente ser COMMITTED, a retenção do transactor finaliza o backup da geração anterior; o rollback passa então a seguir o contrato identity-v3 normal.
+
+A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. Nenhuma migração foi executada no host nesta etapa; até CI aprovada e um handoff posterior, o estado real continua legado e o TOML não pode mudar.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1454,7 +1476,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
 20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
-21. [ ] Projetar e testar uma transição explícita, identity-safe e recuperável do estado legado content-only da fase 08 para identity-v3. A transição deve preservar o princípio de não adotar arquivos automaticamente; exige revisão de risco e aprovação explícita antes de qualquer execução host. Só depois desbloquear mudanças em `app-policy.toml`.
+21. [ ] Aprovar na CI e revisar o mecanismo opt-in `sync --migrate-legacy`: `KEEP` dos drop-ins, `UPDATE` do manifesto, `REMOVE` transacional do journal antigo, confirmação literal, verificação do backup e rollback especial para restaurar o legado. O código/testes foram preparados em stats/016; a CI ainda está pendente. A migração host exigirá um handoff separado e a frase exata `REANCORAR FASE08 LEGADO`. Só depois desbloquear mudanças em `app-policy.toml`.
 22. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
 23. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser aprovada e validada; manter o TOML atual enquanto o host estiver em legado estrito.
 24. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
@@ -1478,8 +1500,8 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; o caminho de sincronização identity-v3 está integrado e a suíte automatizada inclui install/update/rollback temporários, recuperação KEEP, estado legado no-op/recusa e Kando exato. A validação host read-only passou: diretório privado em 0700, nove drop-ins EXACT, `sync --status`, `sync --dry-run` e snapshot PASS; CI #103 aprovada. A auditoria posterior de scopes (relatório 013, CI #105–#108) encontrou scopes Kitty/Vivaldi/Chromium sem regra explícita, Kando alinhado e quatro scopes desconhecidos descartados; Dolphin/Ghostty/Firefox não estavam carregados e KIO não foi confirmado. O host permanece legado content-only, com journal identity-v3 ausente. Qualquer mudança no catálogo está bloqueada até projetar/testar uma transição explícita e recuperável que não faça adoção automática.
-- Aplicar os mapeamentos de scopes apenas após a transição legacy→identity-v3 ser aprovada; identificar antes a variante Chromium observada e manter Dolphin/KIO/Ghostty como pendências de evidência.
+- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; o caminho de sincronização identity-v3 está integrado e a suíte automatizada inclui install/update/rollback temporários, recuperação KEEP, estado legado no-op/recusa e Kando exato. A validação host read-only passou: diretório privado em 0700, nove drop-ins EXACT, `sync --status`, `sync --dry-run` e snapshot PASS; CI #103 aprovada. A auditoria posterior de scopes (relatório 013, CI #105–#108) encontrou scopes Kitty/Vivaldi/Chromium sem regra explícita, Kando alinhado e quatro scopes desconhecidos descartados; Dolphin/Ghostty/Firefox não estavam carregados e KIO não foi confirmado. O host permanece legado content-only, com journal identity-v3 ausente. A CLI opt-in `sync --migrate-legacy` e seus testes foram preparados para ancorar os inodes atuais apenas após confirmação literal, sem tocar drop-ins; a CI está pendente e nada foi executado no host.
+- Aplicar os mapeamentos de scopes apenas após a transição legacy→identity-v3 ser aprovada e validada; identificar antes a variante Chromium observada e manter Dolphin/KIO/Ghostty como pendências de evidência.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
 
@@ -1607,5 +1629,6 @@ oomctl --no-pager dump
 | 1.71 | 22/12/2026 | Registra aprovação da CI #105 em Python 3.12/3.14 para o coletor read-only de scopes transitórios e confirma que a coleta host está pronta para handoff; nenhuma política do catálogo foi alterada. |
 | 1.72 | 22/12/2026 | Publica o handoff host final do coletor de scopes após as CI #105/#106 PASS em Python 3.12/3.14; NEXT.sh executa somente a auditoria sanitizada e fica como último commit antes da coleta. |
 | 1.73 | 22/12/2026 | Registra o resultado host da auditoria de scopes: 3 Kitty sem avoid, 1 Vivaldi e 1 Chromium não gerenciados, Kando alinhado e quatro scopes não classificados descartados. Bloqueia mudanças no TOML até existir transição explícita e identity-safe do journal legado; remove NEXT.sh após a coleta. |
+| 1.74 | 22/12/2026 | Especifica a transição opt-in legacy→identity-v3, limitada a KEEP dos drop-ins, UPDATE do manifesto e REMOVE/backup do journal legado; exige confirmação TTY literal e inclui rollback especial reversível. Código/testes preparados, CI pendente e nenhuma execução host. |
 
 **Fim da especificação mestre do projeto setup.**

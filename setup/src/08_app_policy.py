@@ -38,6 +38,7 @@ TRANSACTION_NAME = "last-transaction.json"  # legacy content-only transaction; n
 IDENTITY_TRANSACTION_NAME = "identity-transaction.json"
 IDENTITY_TRANSACTION_KIND = "identity-mutation-v3"
 IDENTITY_COMPONENT = "phase08-app-policy"
+LEGACY_MIGRATION_CONFIRMATION = "REANCORAR FASE08 LEGADO"
 CATALOG_VERSION = 1
 MANIFEST_VERSION = 1
 
@@ -1016,6 +1017,230 @@ def _legacy_status(
         info(f"Transação legada: committed={transaction.get('committed')}; rollback recusado por falta de inode.")
 
 
+def _capture_private_state_identity(
+    state_dir: Path,
+    filename: str,
+    expected_content: str,
+) -> MutationObjectIdentity:
+    """Capture one exact legacy state file without following links or accepting aliases."""
+    try:
+        with DirectoryChain(state_dir.expanduser().absolute()) as directory:
+            identity = capture_object_at(directory.fd, filename)
+    except Exception as exc:
+        fail(f"Cannot capture private legacy state identity safely ({filename}): {type(exc).__name__}")
+    if (
+        identity.uid != os.getuid()
+        or identity.gid != os.getgid()
+        or identity.mode != 0o600
+        or identity.size != len(expected_content.encode("utf-8"))
+        or identity.sha256 != sha256_text(expected_content)
+    ):
+        fail(f"Private legacy state metadata or content differs from the approved contract ({filename}).")
+    return identity
+
+
+def _directory_identity_value(path: Path) -> dict[str, int]:
+    try:
+        with DirectoryChain(path.expanduser().absolute()) as directory:
+            value = os.fstat(directory.fd)
+    except Exception as exc:
+        fail(f"Cannot verify private state directory identity: {type(exc).__name__}")
+    return {
+        "device": value.st_dev,
+        "inode": value.st_ino,
+        "uid": value.st_uid,
+        "gid": value.st_gid,
+        "mode": stat.S_IMODE(value.st_mode),
+    }
+
+
+def _validate_legacy_journal_remove(
+    state_dir: Path,
+    operation: dict[str, Any],
+) -> MutationObjectIdentity:
+    """Accept only the exact identity-v3 REMOVE record for the old private journal."""
+    state_root = state_dir.expanduser().absolute()
+    expected_path = str((state_root / TRANSACTION_NAME).absolute())
+    if (
+        operation.get("path") != expected_path
+        or operation.get("operation") != "REMOVE"
+        or operation.get("after") is not None
+        or operation.get("stage_name") is not None
+    ):
+        fail("Identity journal contains an invalid legacy-state removal record.")
+    backup_name = operation.get("backup_name")
+    if not isinstance(backup_name, str) or not re.fullmatch(
+        r"\.last-transaction\.json\.identity-backup-[0-9a-f]{16}",
+        backup_name,
+    ):
+        fail("Identity journal contains an invalid legacy journal backup name.")
+    try:
+        before = MutationObjectIdentity.from_json(operation.get("before"))
+    except ConflictError as exc:
+        fail(f"Identity journal contains an invalid legacy journal identity: {exc}")
+    if operation.get("parent_identity") != _directory_identity_value(state_root):
+        fail("Legacy journal backup belongs to a different private state directory.")
+    try:
+        with DirectoryChain(state_root) as directory:
+            try:
+                capture_object_at(directory.fd, TRANSACTION_NAME)
+            except FileNotFoundError:
+                pass
+            else:
+                fail("Legacy journal reappeared outside the identity transaction.")
+            backup = capture_object_at(directory.fd, backup_name)
+    except PolicyError:
+        raise
+    except Exception as exc:
+        fail(f"Cannot verify the identity-backed legacy journal backup: {type(exc).__name__}")
+    if backup != before:
+        fail("Identity-backed legacy journal backup identity changed.")
+    return before
+
+
+def _confirm_legacy_migration() -> None:
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        fail("Legacy identity re-anchoring requires an interactive terminal.")
+    info("")
+    info("ATENÇÃO: o journal legado não registra inode. Não é possível provar historicamente")
+    info("que um arquivo com conteúdo idêntico não foi substituído desde a criação do legado.")
+    info("Esta operação vai ancorar as identidades atuais somente após verificar novamente")
+    info("o conteúdo exato do catálogo legado, do manifesto, dos drop-ins e do journal.")
+    info("Ela preserva o journal antigo como backup transacional e pode ser revertida.")
+    try:
+        answer = input(f"Para aceitar explicitamente esse risco, digite {LEGACY_MIGRATION_CONFIRMATION}: ")
+    except EOFError:
+        fail("Confirmação ausente; nenhum estado foi alterado.")
+    if answer != LEGACY_MIGRATION_CONFIRMATION:
+        fail("Confirmação literal não corresponde; nenhum estado foi alterado.")
+
+
+def _build_legacy_migration_requests(
+    manifest: dict[str, Any],
+    data: dict[str, Any],
+    catalog_path: Path,
+    desired: dict[str, str],
+    systemd_dir: Path,
+    state_dir: Path,
+) -> list[IdentityMutationRequest]:
+    state_root = state_dir.expanduser().absolute()
+    systemd_root = systemd_dir.expanduser().absolute()
+    manifest_path = state_root / MANIFEST_NAME
+    manifest_raw = safe_read_file(manifest_path)
+    legacy_raw = safe_read_file(state_root / TRANSACTION_NAME)
+    if manifest_raw is None or legacy_raw is None:
+        fail("Both legacy manifest and transaction must exist for explicit migration.")
+    manifest_identity = _capture_private_state_identity(state_root, MANIFEST_NAME, manifest_raw)
+    legacy_identity = _capture_private_state_identity(state_root, TRANSACTION_NAME, legacy_raw)
+
+    requests: list[IdentityMutationRequest] = []
+    for rel, content in sorted(desired.items()):
+        target = target_path(systemd_root, rel).absolute()
+        identity = _capture_target_identity(systemd_root, target)
+        if identity is None or not _identity_matches_text(identity, content, 0o644):
+            fail(f"Managed drop-in changed during legacy migration preflight ({rel}).")
+        requests.append(
+            IdentityMutationRequest(
+                target,
+                "KEEP",
+                expected_before=identity,
+            )
+        )
+
+    identity_manifest = {
+        "format": MANIFEST_VERSION,
+        "transaction_kind": IDENTITY_TRANSACTION_KIND,
+        "catalog_sha256": sha256_bytes(catalog_path.read_bytes()),
+        "dropin_basename": DROPIN_BASENAME,
+        "default_group": data["default_group"],
+        "files": {
+            rel: {"sha256": sha256_text(content), "content": content}
+            for rel, content in sorted(desired.items())
+        },
+        "legacy_removed": dict(manifest.get("legacy_removed", {})),
+    }
+    requests.append(
+        IdentityMutationRequest(
+            manifest_path,
+            "UPDATE",
+            expected_before=manifest_identity,
+            content=manifest_text(identity_manifest).encode("utf-8"),
+            mode=0o600,
+        )
+    )
+    requests.append(
+        IdentityMutationRequest(
+            state_root / TRANSACTION_NAME,
+            "REMOVE",
+            expected_before=legacy_identity,
+        )
+    )
+    return requests
+
+
+def _migrate_exact_legacy_state(
+    data: dict[str, Any],
+    catalog_path: Path,
+    systemd_dir: Path,
+    state_dir: Path,
+    manifest: dict[str, Any],
+    legacy_transaction: dict[str, Any],
+    desired: dict[str, str],
+) -> int:
+    if not _legacy_state_is_exact(
+        manifest, legacy_transaction, catalog_path, systemd_dir, data, desired
+    ):
+        fail("Legacy state is not an exact no-op; migration refused without changing files.")
+    expected_manifest_keys = {
+        "format", "catalog_sha256", "dropin_basename", "default_group", "files"
+    }
+    if "legacy_removed" in manifest:
+        expected_manifest_keys.add("legacy_removed")
+    if set(manifest) != expected_manifest_keys:
+        fail("Legacy manifest contains unknown fields; explicit migration is refused.")
+    requests = _build_legacy_migration_requests(
+        manifest, data, catalog_path, desired, systemd_dir, state_dir
+    )
+    transaction = _identity_transaction(systemd_dir, state_dir)
+    plan = transaction.dry_run(requests)
+    if len(plan) != len(desired) + 2 or any(
+        action != ("UPDATE" if path == state_dir.expanduser().absolute() / MANIFEST_NAME else
+                   "REMOVE" if path == state_dir.expanduser().absolute() / TRANSACTION_NAME else "KEEP")
+        for path, action in plan
+    ):
+        fail("Legacy migration plan differs from the exact KEEP/manifest-UPDATE/journal-REMOVE contract.")
+    info("Plano de migração identity-v3: drop-ins KEEP, manifesto UPDATE e journal legado REMOVE.")
+    info(f"Drop-ins preservados por identidade: {len(desired)}.")
+    info("Nenhum drop-in, slice ou propriedade systemd será alterado; não haverá daemon-reload.")
+    _confirm_legacy_migration()
+
+    # Revalidate all content-based legacy conditions after the human confirmation.
+    current_manifest = load_manifest(state_dir.expanduser().absolute() / MANIFEST_NAME)
+    current_transaction = _read_legacy_transaction(state_dir.expanduser().absolute() / TRANSACTION_NAME)
+    if current_manifest is None or current_transaction is None or not _legacy_state_is_exact(
+        current_manifest, current_transaction, catalog_path, systemd_dir, data, desired
+    ):
+        fail("Legacy state changed after confirmation; migration refused.")
+    requests = _build_legacy_migration_requests(
+        current_manifest, data, catalog_path, desired, systemd_dir, state_dir
+    )
+    try:
+        transaction.dry_run(requests)
+        transaction.apply(requests)
+    except Exception as exc:
+        fail(f"Identity-v3 legacy migration failed safely: {type(exc).__name__}")
+    journal = transaction.status()
+    migrated_manifest = load_manifest(state_dir.expanduser().absolute() / MANIFEST_NAME)
+    if journal is None or migrated_manifest is None:
+        fail("Migration transaction completed without its identity journal or manifest.")
+    _assert_identity_manifest_consistency(
+        migrated_manifest, journal, state_dir.expanduser().absolute() / MANIFEST_NAME, systemd_dir
+    )
+    info("Transição legacy→identity-v3 concluída: journal COMMITTED e drop-ins preservados.")
+    info("O journal legado foi preservado no backup identity-v3; rollback desta geração restaura o estado legado.")
+    return 0
+
+
 def _assert_identity_manifest_consistency(
     manifest: dict[str, Any] | None,
     journal: dict[str, Any],
@@ -1049,9 +1274,13 @@ def _assert_identity_manifest_consistency(
     if actual_manifest_identity != manifest_identity:
         fail("The identity-managed app-policy manifest changed outside the transaction.")
     systemd_root = systemd_dir.expanduser().absolute()
+    legacy_transaction_key = str((manifest_path.parent / TRANSACTION_NAME).absolute())
     recorded_files: set[str] = set()
     for path_key, operation in operations.items():
         if path_key == manifest_key:
+            continue
+        if path_key == legacy_transaction_key:
+            _validate_legacy_journal_remove(manifest_path.parent, operation)
             continue
         path = Path(path_key)
         try:
@@ -1109,8 +1338,12 @@ def _requests_for_identity_sync(
         )
 
     desired_keys = {str(target_path(systemd_root, rel).absolute()) for rel in desired}
-    for path_key in operations:
+    legacy_transaction_key = str((state_root / TRANSACTION_NAME).absolute())
+    for path_key, operation in operations.items():
         if path_key == manifest_key or path_key in desired_keys:
+            continue
+        if path_key == legacy_transaction_key:
+            _validate_legacy_journal_remove(state_root, operation)
             continue
         target = Path(path_key)
         try:
@@ -1250,6 +1483,15 @@ def sync_catalogue(
         old_manifest = None
         old_transaction = None
         journal_exists = False
+
+    if mode == "migrate-legacy":
+        if journal_exists:
+            fail("Identity-v3 journal already exists; explicit legacy migration is not applicable.")
+        if old_manifest is None or old_transaction is None:
+            fail("Both legacy manifest and legacy transaction are required for migration.")
+        return _migrate_exact_legacy_state(
+            data, catalog_path, systemd_dir, state_dir, old_manifest, old_transaction, desired
+        )
 
     if journal_exists:
         if old_transaction is not None:
@@ -1417,6 +1659,32 @@ def run_rollback(systemd_dir: Path, state_dir: Path, no_reload: bool = False) ->
             if manifest is None or manifest.get("transaction_kind") != IDENTITY_TRANSACTION_KIND:
                 fail("Committed identity journal has no matching identity-v3 manifest; rollback refused.")
             journal_operations = journal.get("operations", [])
+            legacy_transaction_key = str((state_dir / TRANSACTION_NAME).absolute())
+            operation_map = _journal_operations_by_path(journal)
+            if legacy_transaction_key in operation_map:
+                _assert_identity_manifest_consistency(
+                    manifest, journal, manifest_path, systemd_dir
+                )
+                expected_paths = {
+                    str(target_path(systemd_dir, rel).absolute())
+                    for rel in manifest["files"]
+                } | {str(manifest_path.absolute()), legacy_transaction_key}
+                if (
+                    journal.get("previous_generation") is not None
+                    or journal.get("directories")
+                    or journal.get("activation_required")
+                    or set(operation_map) != expected_paths
+                    or any(
+                        operation_map[str(target_path(systemd_dir, rel).absolute())].get("operation") != "KEEP"
+                        for rel in manifest["files"]
+                    )
+                    or operation_map[str(manifest_path.absolute())].get("operation") != "UPDATE"
+                    or operation_map[legacy_transaction_key].get("operation") != "REMOVE"
+                ):
+                    fail("Legacy migration journal differs from its reversible baseline; rollback refused.")
+                transaction.rollback()
+                info("Transição identity-v3 revertida; manifesto e journal legados foram restaurados.")
+                return 0
             if (
                 journal_operations
                 and not journal.get("directories")
@@ -1593,6 +1861,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  app-policy.py set-group nautilus graphical\n"
             "  app-policy.py remove nautilus --yes\n"
             "  app-policy.py sync --dry-run\n"
+            "  app-policy.py sync --migrate-legacy  # opt-in, requires exact interactive confirmation\n"
             "  app-policy.py sync --install\n"
             "  app-policy.py units\n"
         ),
@@ -1642,6 +1911,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--install", action="store_true")
     mode.add_argument("--status", action="store_true")
     mode.add_argument("--rollback", action="store_true")
+    mode.add_argument("--migrate-legacy", action="store_true", help="Reancora explicitamente um estado legado exato em identity-v3; exige confirmação interativa.")
     sync.add_argument("--systemd-dir", type=Path, default=DEFAULT_SYSTEMD_DIR)
     sync.add_argument("--no-reload", action="store_true", help=argparse.SUPPRESS)
 
@@ -1658,7 +1928,7 @@ def main() -> int:
     try:
         if args.command != "units":
             if args.command == "sync":
-                exclusive = bool(args.install or args.rollback)
+                exclusive = bool(args.install or args.rollback or args.migrate_legacy)
             else:
                 exclusive = args.command in {"add", "remove", "set-group", "rename", "add-unit", "remove-unit"}
             lock_fd = acquire_catalogue_lock(catalog_path, exclusive=exclusive)
@@ -1672,7 +1942,12 @@ def main() -> int:
         if args.rollback:
             return run_rollback(systemd_dir, state_dir, no_reload=args.no_reload)
         data = load_catalog(catalog_path)
-        mode = "dry-run" if args.dry_run else "install" if args.install else "status"
+        mode = (
+            "migrate-legacy" if args.migrate_legacy
+            else "dry-run" if args.dry_run
+            else "install" if args.install
+            else "status"
+        )
         return sync_catalogue(data, catalog_path, systemd_dir, state_dir, mode, no_reload=args.no_reload)
     except PolicyError as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
