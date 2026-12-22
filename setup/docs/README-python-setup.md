@@ -324,6 +324,9 @@ The follow-up environment correction in commit `a50ffa66` passed GitHub Actions 
 
 The 22/12/2026 host report identified four `ConflictError` test failures while Python 3.14.10 and all phase-07 runtime checks passed. Source review found that the failing recovery/phase-01 fixtures relied on the process umask when creating files, although the scenarios require mode `0644`; the production checks correctly reject different metadata. Those fixtures now set `0644` explicitly. The CI suite is also run with `umask 077` so file-mode assumptions are exercised under a restrictive environment. No production transaction or phase-01 code is changed.
 
+
+The follow-up host-validation cycle for the four `ConflictError` cases is documented in stats 042–043. Commit `ba8134e` fixes only the file-mode assumptions in the test fixtures and changes CI to run the suite under `umask 077`. Workflow `50945429959` passed on both Python 3.12 (job `157271574644`) and Python 3.14 (job `157271575082`): each completed compileall, both Bash syntax checks and **176 tests, OK**. The actual host umask was not recorded; the CI result proves the tests no longer depend on it. The final commit restores the diagnostic-only `NEXT.sh`; the next read-only host collection is still pending.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

@@ -47,6 +47,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [040_validacao_matriz_python312_314_preparacao_host_2026-12-22.md](stats/040_validacao_matriz_python312_314_preparacao_host_2026-12-22.md): confirma 176 testes aprovados em Python 3.12 e 3.14, incluindo os quatro testes que falharam somente no CachyOS, e prepara coleta final das classes de exceção no host.
   - [041_ci_documentacao_e_preparacao_coleta_host_fase07_2026-12-22.md](stats/041_ci_documentacao_e_preparacao_coleta_host_fase07_2026-12-22.md): confirma a CI da documentação em Python 3.12/3.14 e prepara o NEXT.sh final para uma coleta que identifique as classes de exceção no CachyOS.
   - [042_correcao_testes_umask_restritivo_2026-12-22.md](stats/042_correcao_testes_umask_restritivo_2026-12-22.md): identifica a dependência dos fixtures em permissões implícitas do umask, fixa os modos esperados e torna a CI restritiva para validar os testes sem alterar código de produção.
+  - [043_ci_restritiva_aprovada_e_nova_coleta_host_2026-12-22.md](stats/043_ci_restritiva_aprovada_e_nova_coleta_host_2026-12-22.md): registra a aprovação dos 176 testes em Python 3.12/3.14 sob umask 077 e prepara o NEXT.sh final para a revalidação somente leitura no host.
 
 
 
