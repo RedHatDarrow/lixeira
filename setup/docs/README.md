@@ -63,6 +63,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [056_correcao_fixtures_prefixo_fase08_ci_2026-12-22.md](stats/056_correcao_fixtures_prefixo_fase08_ci_2026-12-22.md): registra as duas falhas iniciais da CI causadas por fixtures sem o sufixo systemd `.service` e corrige os padrões de teste, sem mudar produção.
   - [057_validacao_ci_testes_iniciais_fase08_2026-12-22.md](stats/057_validacao_ci_testes_iniciais_fase08_2026-12-22.md): confirma 228 testes PASS em Python 3.12 e 3.14, compileall e sintaxe Bash para a primeira suíte dedicada da fase 08.
   - [058_fase08_modos_somente_leitura_sem_estado_persistente_2026-12-22.md](stats/058_fase08_modos_somente_leitura_sem_estado_persistente_2026-12-22.md): elimina criação de estado/lock persistente em status/dry-run/validação do catálogo e adiciona quatro testes de regressão.
+  - [059_correcao_import_patch_testes_readonly_fase08_2026-12-22.md](stats/059_correcao_import_patch_testes_readonly_fase08_2026-12-22.md): registra os três erros de harness da primeira CI read-only e adiciona o import ausente, sem alterar produção.
 
 
 

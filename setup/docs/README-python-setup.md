@@ -301,6 +301,11 @@ yet aligned with the shared filesystem/transaction guarantees:
   together with `compileall` and Bash syntax validation. Transaction and
   rollback coverage remains pending.
 
+The first read-only lifecycle CI `50971440033` compiled production sources but
+reported three test-harness NameErrors because `unittest.mock.patch` was not
+imported. The test-only correction is recorded in stats/059; no production
+logic was changed by that fix.
+
 `IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
 replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized
 catalogue CLI while designing a transaction that supports the complete
