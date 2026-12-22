@@ -1,0 +1,55 @@
+AUDITORIA SANITIZADA — FASE 07 / APP SLICES
+Coletado em UTC: 2026-12-22T00:14:37+00:00
+Escopo: compilação em memória, unittest, bash -n, catálogo Kando, inspeção limitada de arquivos/manifesto, systemd e dry-run da fase 07.
+
+VALIDAÇÃO DE CÓDIGO
+python_compile: PASS
+python_sources_compiled: 50
+python_compile_failures: 0
+unittest_result: PASS
+unittest_count: 172
+unittest_exit_code: 0
+bash_phase07_syntax: PASS
+
+POLÍTICA DO CATÁLOGO
+catalogue_kando_policy: PASS
+catalogue_kando_expected_group: interactive
+catalogue_kando_expected_slice: app-interactive.slice
+
+FASE 07 — ARQUIVOS GERENCIADOS
+phase07_file_app_graphical: EXACT
+phase07_file_app_interactive: EXACT
+phase07_file_app_parent: EXACT
+phase07_manifest: VALID_COMMITTED
+phase07_manifest_records_device_inode: NO
+phase07_dry_run: FAIL
+phase07_dry_run_reason_code: USER_MANAGER_UNAVAILABLE
+phase07_private_state_preflight: PASS
+phase07_runtime_preflight: UNAVAILABLE
+phase06_oomd_precondition: UNAVAILABLE
+phase07_cgroup_memory_low: UNAVAILABLE
+phase07_cgroup_io_weight: UNAVAILABLE
+
+FASE 08 — DROP-INS DO KANDO
+kando_legacy_scope_override: MISSING
+kando_scope_dropin: EXACT
+kando_service_dropin: EXACT
+Nota: ausência de drop-in é distinguida de divergência; nenhuma regra do catálogo foi criada ou removida.
+
+GARANTIAS DE ESCOPO
+persistent_system_configuration_write_attempted: NO
+runtime_resource_control_write_attempted: NO
+systemd_daemon_reload_or_unit_start_attempted: NO
+install_or_rollback_attempted: NO
+pkexec_or_sudo_invoked: NO
+phase07_dry_run_private_log_lock_state_write_possible: YES
+report_contains_host_paths_or_raw_command_output: NO
+
+RESULTADO_GLOBAL: FAIL
+
+INTERPRETAÇÃO
+- O dry-run pode criar o diretório privado de estado, gravar o log e truncar/recriar o lock local; não aplica drop-ins nem inicia/recarrega unidades.
+- A presença de conteúdo exato sem manifesto significa configuração preexistente não reivindicada pela fase 07.
+- O manifesto Bash atual não registra device/inode; rollback por conteúdo apenas não é prova suficiente de identidade.
+- A auditoria não testa enforcement de IOWeight no scheduler do dispositivo e não recomenda BFQ/IOCost.
+- Nenhum resultado autoriza --install ou --rollback. A migração Python deve corrigir os bloqueios registrados antes de qualquer mudança.
