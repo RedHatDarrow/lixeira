@@ -619,9 +619,9 @@ Esta seção integra a sequência de todos os registros separados. A ordem é pr
 
 ## 17. Estado atual e plano de continuidade
 
-### 17.1 CI da revisão imediatamente anterior à correção
+### 17.1 CI da correção do harness da fase 08
 
-Parent HEAD auditado: ee06789086fbb8f3544897cfab820ace65d50436. Workflow #79 (51132829011) falhou nos dois jobs: Python 3.12 (157907796596) e Python 3.14 (157907795613). Em ambos, NEXT.sh check, compileall e Bash syntax PASS; a suíte executou 307 testes e teve dois errors: test_legacy_drift_is_refused_without_rewrite e test_legacy_exact_state_is_noop_and_is_not_converted. Ambos chamam os.chmod em tests/test_phase08.py sem import os, causando NameError. A correção do harness está registrada na entrada 1.58; a CI do commit corretivo ainda precisa passar nos dois ambientes. Não houve coleta host fase 08.
+Commit validado: 94cedd533ed2bcd5307ec0c82933630c42bdd0e8. Workflow #80 (51144945374) passou nos dois jobs. Python 3.12 executou 307 testes em 0.993 s; Python 3.14 executou 307 testes em 1.780 s. Em ambos passaram a verificação de sintaxe do NEXT.sh quando presente, sintaxe Bash da fase 07, compileall e a suíte completa com umask restritivo. A falha anterior do workflow #79, causada pelo import os ausente no harness, está resolvida pela entrada 1.58. A fase 08 está aprovada na CI, mas ainda não houve coleta/validação no host.
 
 ### 17.2 Salvaguardas
 
@@ -636,8 +636,8 @@ Parent HEAD auditado: ee06789086fbb8f3544897cfab820ace65d50436. Workflow #79 (51
 
 ### 17.3 Próximas etapas
 
-1. Confirmar a CI do commit corretivo em Python 3.12 e 3.14; analisar qualquer falha nova.
-2. Auditar setup/src/08_app_policy.py: helpers Path-based, _ensure_private_state_directory, ancestry/TOCTOU, manifesto-journal consistency, callbacks, recovery/cleanup e preservação de objetos externos.
+1. Auditar setup/src/08_app_policy.py: helpers Path-based, _ensure_private_state_directory, ancestry/TOCTOU, manifesto-journal consistency, callbacks, recovery/cleanup e preservação de objetos externos.
+2. Acrescentar testes isolados para qualquer lacuna confirmada, sem alterar a política do catálogo nem adotar arquivos preexistentes.
 3. Preparar coletor host sanitizado que execute apenas sync --status e sync --dry-run, capturando snapshots antes/depois.
 4. Revisar o relatório antes de discutir qualquer install. sync --install e sync --rollback não devem ser usados para testar.
 
@@ -670,3 +670,16 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Escopo:** `src/`, `data/` e `docs/SPEC.md` não foram alterados; não houve instalação, rollback, Polkit, sudo, daemon-reload, coleta ou execução no host. `NEXT.sh` permanece ausente.
 - **Validação:** a suíte completa não foi executada neste ambiente de desenvolvimento; a validação automatizada definitiva será a matriz GitHub Actions Python 3.12/3.14 acionada pelo commit. Não declarar a fase 08 aprovada antes dos dois resultados PASS.
 - **Próximo passo:** verificar a nova execução da CI; somente após ambos os jobs passarem, prosseguir com a auditoria estática dos helpers path-based e preparar a coleta host sanitizada de `sync --status`/ `sync --dry-run`. `sync --install` e `sync --rollback` continuam proibidos como testes.
+
+
+---
+
+## 1.59 — CI da correção do harness da fase 08 aprovada (22/12/2026)
+
+- **Commit validado:** `94cedd533ed2bcd5307ec0c82933630c42bdd0e8`, branch `main`.
+- **GitHub Actions:** workflow #80 (`51144945374`) concluído com sucesso nos dois jobs.
+- **Python 3.12:** 307 testes aprovados (0.993 s); `NEXT.sh` syntax check quando presente, `bash -n` da fase 07 e `compileall` também passaram.
+- **Python 3.14:** 307 testes aprovados (1.780 s); as mesmas verificações passaram.
+- **Resultado:** a falha do workflow #79 foi isolada ao import `os` ausente no harness e está corrigida. A fase 08 possui aprovação automatizada nos dois ambientes.
+- **Limite da evidência:** CI não valida o estado real do CachyOS. Nenhuma coleta host, instalação, rollback, chamada Polkit, reload ou alteração de configuração foi realizada; `NEXT.sh` continua ausente.
+- **Próximo passo:** auditoria estática dos helpers path-based, ancestry/TOCTOU, consistência manifesto/journal, callbacks e recuperação da fase 08. Depois, preparar somente a coleta host sanitizada de `sync --status` e `sync --dry-run`, com snapshots antes/depois.

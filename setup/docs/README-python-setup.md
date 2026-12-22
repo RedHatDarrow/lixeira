@@ -312,22 +312,20 @@ catalogue directory; mutations use exclusive lock. No persistent lock file
 is created. Read-only modes do not create the private state directory when
 it is absent; first install creates it with mode 0700.
 
-The latest completed CI before this correction was workflow run #79
-(51132829011) on parent HEAD ee06789086fbb8f3544897cfab820ace65d50436.
-Both Python 3.12 and 3.14 jobs ran 307 tests and failed with two errors:
-test_legacy_drift_is_refused_without_rewrite and
-test_legacy_exact_state_is_noop_and_is_not_converted called os.chmod without
-importing os, causing NameError. compileall and Bash syntax passed.
+The test-harness correction was committed to main as
+94cedd533ed2bcd5307ec0c82933630c42bdd0e8. GitHub Actions workflow #80
+(51144945374) passed both jobs: Python 3.12 ran 307 tests in 0.993 s and
+Python 3.14 ran 307 tests in 1.780 s. The NEXT entrypoint syntax check,
+legacy phase-07 Bash syntax check, Python compileall and complete unittest
+suite all passed in both jobs. The missing os import was the only reported
+failure in the previous run; the correction is now CI-validated.
 
-This revision adds the missing standard-library import to the test harness.
-The GitHub Actions matrix triggered by this commit is pending; phase 08 is
-not approved until both Python 3.12 and 3.14 jobs pass. No phase-08 host
-collection has been performed.
-
+Phase 08 has CI approval, but no phase-08 host collection has been performed.
 Do not run sync --install or sync --rollback on the host. Next steps are:
-confirm both CI jobs pass, statically audit remaining path-based helpers
-and private-state ancestry/races, then prepare a sanitized read-only host
-collector for status/dry-run.
+statically audit the remaining path-based helpers, private-state ancestry
+and TOCTOU boundaries, manifest/journal consistency, callbacks and recovery;
+then prepare a sanitized read-only host collector for sync --status and
+sync --dry-run, with before/after snapshots.
 
 ## Runner
 
