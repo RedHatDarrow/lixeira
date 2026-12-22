@@ -110,6 +110,40 @@ def verify_migration_plan(
     return "PASS" if actual == expected and len(plan) == len(expected) else "CONTRACT_MISMATCH"
 
 
+
+def inspect_private_files(state_dir: Path, *, uid: int) -> dict[str, str]:
+    """Classify the three private state files by lstat metadata only."""
+    paths = {
+        "manifest": state_dir / PHASE.MANIFEST_NAME,
+        "legacy_journal": state_dir / PHASE.TRANSACTION_NAME,
+        "identity_journal": state_dir / PHASE.IDENTITY_TRANSACTION_NAME,
+    }
+    states: dict[str, str] = {}
+    for label, path in paths.items():
+        if BASE.has_symlink_component(path):
+            states[label] = "UNSAFE_SYMLINK"
+            continue
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            states[label] = "ABSENT"
+            continue
+        except OSError:
+            states[label] = "UNREADABLE"
+            continue
+
+        safe = (
+            stat.S_ISREG(info.st_mode)
+            and info.st_uid == uid
+            and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_nlink == 1
+            and info.st_size <= BASE.MAX_PRIVATE_FILE_BYTES
+        )
+        states[label] = "PASS" if safe else "UNSAFE_METADATA"
+    return states
+
+
+
 def run_readonly_cli(mode: str, catalog: Path, state_dir: Path, systemd_dir: Path) -> str:
     if mode not in {"status", "dry-run"}:
         return "NOT_PERMITTED"
@@ -253,7 +287,7 @@ def collect() -> str:
     checks["private_state"] = private
     checks["state_directory_owner"] = owner
     checks["state_directory_mode"] = mode
-    file_states = BASE.inspect_private_files(state_dir, uid=os.getuid())
+    file_states = inspect_private_files(state_dir, uid=os.getuid())
     checks["private_manifest_metadata"] = file_states.get("manifest", "UNKNOWN")
     checks["legacy_journal_metadata"] = file_states.get("legacy_journal", "UNKNOWN")
     checks["identity_journal_metadata"] = file_states.get("identity_journal", "UNKNOWN")

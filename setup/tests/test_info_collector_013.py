@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 PROJECT = Path(__file__).resolve().parents[1]
 SCRIPT = PROJECT / "tools" / "info" / "013_diagnosticar_falha_migracao_legacy_readonly.py"
@@ -109,6 +111,72 @@ class Phase08MigrationFailureProbeTests(unittest.TestCase):
         self.assertIn("RESULTADO_GLOBAL: REVIEW_REQUIRED", report)
         self.assertNotIn("/home/", report)
         self.assertNotIn("sha256", report)
+
+
+    def test_private_file_metadata_classifier_reports_only_static_states(self) -> None:
+        with TemporaryDirectory() as temporary:
+            state_dir = Path(temporary) / "app-policy"
+            state_dir.mkdir(mode=0o700)
+            state_dir.chmod(0o700)
+            states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(
+                states,
+                {
+                    "manifest": "ABSENT",
+                    "legacy_journal": "ABSENT",
+                    "identity_journal": "ABSENT",
+                },
+            )
+
+            marker = "private-content-must-not-escape"
+            manifest = state_dir / MODULE.PHASE.MANIFEST_NAME
+            manifest.write_text(marker, encoding="utf-8")
+            manifest.chmod(0o600)
+            states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(states["manifest"], "PASS")
+            self.assertNotIn(marker, str(states))
+
+            manifest.chmod(0o644)
+            states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(states["manifest"], "UNSAFE_METADATA")
+
+    def test_private_file_metadata_classifier_rejects_symlinks(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state_dir = root / "app-policy"
+            state_dir.mkdir(mode=0o700)
+            state_dir.chmod(0o700)
+            outside = root / "outside"
+            outside.write_text("private", encoding="utf-8")
+            (state_dir / MODULE.PHASE.MANIFEST_NAME).symlink_to(outside)
+            states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(states["manifest"], "UNSAFE_SYMLINK")
+
+    def test_private_file_metadata_classifier_rejects_hardlinks(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state_dir = root / "app-policy"
+            state_dir.mkdir(mode=0o700)
+            state_dir.chmod(0o700)
+            journal = state_dir / MODULE.PHASE.TRANSACTION_NAME
+            journal.write_text("private", encoding="utf-8")
+            journal.chmod(0o600)
+            os.link(journal, root / "external-link")
+            states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(states["legacy_journal"], "UNSAFE_METADATA")
+
+    def test_baseline_collector_dependencies_match_available_api(self) -> None:
+        required = (
+            "has_symlink_component",
+            "inspect_state_ancestry",
+            "inspect_private_state_details",
+            "snapshot_paths",
+        )
+        for name in required:
+            with self.subTest(name=name):
+                self.assertTrue(callable(getattr(MODULE.BASE, name, None)))
+
+
 
 
 if __name__ == "__main__":
