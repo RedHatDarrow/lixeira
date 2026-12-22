@@ -212,6 +212,7 @@ def collect() -> str:
         raise RuntimeError("home directory unavailable or unsafe")
 
     state_dir = home / ".local" / "state" / "hypr-setup" / "app-policy"
+    before = snapshot_state_paths(state_dir)
     compiled = BASE.compile_python_sources()
     tests = BASE.run_command(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
@@ -228,7 +229,6 @@ def collect() -> str:
         state_dir, uid=os.getuid()
     )
     file_states = inspect_private_files(state_dir, uid=os.getuid())
-    before = snapshot_state_paths(state_dir)
     after = snapshot_state_paths(state_dir)
     snapshot_state = "PASS" if before == after else "CHANGED"
     return render_report(

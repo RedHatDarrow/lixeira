@@ -359,7 +359,7 @@ status file in numeric order; never overwrite an earlier snapshot.
 
 The second host collection is recorded in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt` and `docs/stats/004_status_metadados_fase08_2026-12-22.md`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
 
-Collector 011 independently inspects the metadata of the manifest and both journal filenames using `lstat` only. The next handoff will call only `tools/info/011_inspecionar_metadados_fase08_readonly.py`; it will not read file contents or change any host metadata. Do not run chmod/chown, phase-08 install/rollback, systemctl, or the central runner until the new report is reviewed.
+Collector 011 independently inspects the metadata of the manifest and both journal filenames using `lstat` only. Static review corrected its snapshot window to bracket the full read-only collection and added a regression test for the order. Workflow #94 passed 324 tests in Python 3.12 and 324 in Python 3.14 before this correction; the new CI run must pass before the host handoff. The next handoff will call only `tools/info/011_inspecionar_metadados_fase08_readonly.py`; it will not read file contents or change any host metadata. Do not run chmod/chown, phase-08 install/rollback, systemctl, or the central runner until the new report is reviewed.
 
 ## Runner
 

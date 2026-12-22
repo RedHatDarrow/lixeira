@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.62  
+**Versão:** 1.63  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -107,7 +107,8 @@ setup/
 │       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md (diário histórico consolidado)
 │       ├── 002_status_fase08_preflight_2026-12-22.md (primeiro preflight host)
 │       ├── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
-│       └── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
+│       ├── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
+│       └── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -606,7 +607,11 @@ O relatório `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_3321
 
 O coletor `tools/info/011_inspecionar_metadados_fase08_readonly.py` complementa a auditoria 010 sem tentar contornar o gate. Ele inspeciona separadamente, por `lstat`, o tipo, owner, modo, link count e tamanho dos três registros privados conhecidos: manifesto identity-v3, journal identity-v3 e journal legado. A inspeção dos arquivos continua mesmo quando o modo do diretório pai não é `0700`, desde que a estrutura possa ser percorrida com segurança. Nenhum conteúdo, hash ou identificador é lido ou reportado.
 
-O coletor também compila fontes em memória, executa a suíte completa, verifica a ancestry e compara snapshots de metadados antes/depois. Seu relatório distingue a integridade da coleta da conformidade dos metadados privados. Ele não executa `sync --status`, `sync --dry-run`, install, rollback, systemctl ou Polkit; não altera owner/permissões e não autoriza correção automática. A decisão sobre qualquer ajuste depende do relatório e deve preservar manifesto, journals e objetos existentes.
+O coletor também compila fontes em memória, executa a suíte completa, verifica a ancestry e compara snapshots de metadados antes/depois. O snapshot inicial deve ser capturado antes da compilação/testes e o final depois de todas as inspeções, abrangendo a janela completa; snapshots consecutivos sem operações intermediárias não constituem evidência válida. Seu relatório distingue a integridade da coleta da conformidade dos metadados privados. Ele não executa `sync --status`, `sync --dry-run`, install, rollback, systemctl ou Polkit; não altera owner/permissões e não autoriza correção automática. A decisão sobre qualquer ajuste depende do relatório e deve preservar manifesto, journals e objetos existentes.
+
+### 8.19 Revisão da janela de snapshot do coletor 011
+
+A revisão estática encontrou que a primeira implementação capturava os snapshots antes/depois em sequência, após as inspeções, sem envolver nenhuma operação. O coletor foi corrigido para capturar o estado inicial antes da compilação/testes e o estado final após as inspeções de ancestry e dos arquivos privados. Um teste de regressão verifica explicitamente essa ordem. A CI anterior do coletor 011, workflow #94 (`51161461603`), passou com 324 testes em Python 3.12 e 324 em Python 3.14; a correção e o novo teste dependem da CI deste commit.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1485,5 +1490,6 @@ oomctl --no-pager dump
 | 1.60 | 22/12/2026 | Detalha o diagnóstico do diretório privado da fase 08 e distingue comandos bloqueados no preflight (`NOT_RUN`) de falhas de subprocessos. |
 | 1.61 | 22/12/2026 | Alinha a governança documental ao protocolo atualizado: diário histórico 001 mais arquivos de status numerados por etapa, todos preservados e lidos em ordem. |
 | 1.62 | 22/12/2026 | Registra a segunda coleta host da fase 08 e adiciona inspeção independente, somente por metadados, dos arquivos privados quando o modo do diretório bloqueia o preflight. |
+| 1.63 | 22/12/2026 | Corrige a janela dos snapshots do coletor 011 para abranger a coleta inteira e adiciona teste que verifica a ordem das verificações. |
 
 **Fim da especificação mestre do projeto setup.**

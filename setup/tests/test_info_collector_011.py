@@ -4,6 +4,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -59,6 +60,58 @@ class Phase08PrivateMetadataCollectorTests(unittest.TestCase):
             self.assertEqual(
                 MODULE.inspect_private_files(state, uid=os.getuid())["identity_journal"],
                 "UNSAFE_LINK_COUNT",
+            )
+
+
+    @unittest.skipIf(os.getuid() == 0, "collector requires a regular user")
+    def test_collection_snapshot_brackets_all_readonly_checks(self) -> None:
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            events: list[str] = []
+            snapshots = iter((("snapshot",), ("snapshot",)))
+
+            def snapshot(_state_dir: Path) -> tuple:
+                events.append("snapshot")
+                return next(snapshots)
+
+            def compile_sources() -> tuple[str, int, int]:
+                events.append("compile")
+                return ("PASS", 1, 0)
+
+            def run_tests(*_args, **_kwargs):
+                events.append("tests")
+                return MODULE.BASE.CommandResult(0, "Ran 1 test in 0.1s\\nOK\\n")
+
+            def inspect_ancestry(*_args, **_kwargs) -> str:
+                events.append("ancestry")
+                return "PASS"
+
+            def inspect_directory(*_args, **_kwargs) -> tuple[str, str, str]:
+                events.append("directory")
+                return ("UNSAFE_MODE", "EXPECTED", "OTHER")
+
+            def inspect_files(*_args, **_kwargs) -> dict[str, str]:
+                events.append("files")
+                return {
+                    "manifest": "PASS",
+                    "identity_journal": "PASS",
+                    "legacy_journal": "ABSENT",
+                }
+
+            with (
+                patch.dict(os.environ, {"HOME": str(home)}),
+                patch.object(MODULE.BASE, "compile_python_sources", side_effect=compile_sources),
+                patch.object(MODULE.BASE, "run_command", side_effect=run_tests),
+                patch.object(MODULE.BASE, "inspect_state_ancestry", side_effect=inspect_ancestry),
+                patch.object(MODULE.BASE, "inspect_private_state_details", side_effect=inspect_directory),
+                patch.object(MODULE, "inspect_private_files", side_effect=inspect_files),
+                patch.object(MODULE, "snapshot_state_paths", side_effect=snapshot),
+            ):
+                MODULE.collect()
+
+            self.assertEqual(
+                events,
+                ["snapshot", "compile", "tests", "ancestry", "directory", "files", "snapshot"],
             )
 
     def test_absent_private_directory_reports_absent_files(self) -> None:
