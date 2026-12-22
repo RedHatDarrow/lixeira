@@ -48,6 +48,7 @@ class CommandResult:
     output: str = ""
     timed_out: bool = False
     spawn_error: bool = False
+    skipped: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,30 +98,40 @@ def inspect_state_ancestry(state_dir: Path, *, uid: int) -> str:
     return "PASS"
 
 
-def inspect_private_state(state_dir: Path, *, uid: int) -> str:
+def inspect_private_state_details(
+    state_dir: Path, *, uid: int
+) -> tuple[str, str, str]:
+    """Return a safe status plus owner/mode classifications, never numeric metadata."""
     if has_symlink_component(state_dir):
-        return "UNSAFE_SYMLINK"
+        return "UNSAFE_SYMLINK", "UNKNOWN", "UNKNOWN"
     try:
         directory = state_dir.lstat()
     except FileNotFoundError:
-        return "ABSENT"
+        return "ABSENT", "ABSENT", "ABSENT"
     except OSError:
-        return "UNREADABLE"
+        return "UNREADABLE", "UNKNOWN", "UNKNOWN"
     if not stat.S_ISDIR(directory.st_mode):
-        return "UNSAFE_TYPE"
-    if directory.st_uid != uid or stat.S_IMODE(directory.st_mode) != 0o700:
-        return "UNSAFE_METADATA"
+        return "UNSAFE_TYPE", "UNKNOWN", "UNKNOWN"
+
+    owner_state = "EXPECTED" if directory.st_uid == uid else "OTHER"
+    mode_state = "EXACT_0700" if stat.S_IMODE(directory.st_mode) == 0o700 else "OTHER"
+    if owner_state != "EXPECTED" and mode_state != "EXACT_0700":
+        return "UNSAFE_OWNER_AND_MODE", owner_state, mode_state
+    if owner_state != "EXPECTED":
+        return "UNSAFE_OWNER", owner_state, mode_state
+    if mode_state != "EXACT_0700":
+        return "UNSAFE_MODE", owner_state, mode_state
 
     for name in PRIVATE_FILES:
         path = state_dir / name
         if has_symlink_component(path):
-            return "UNSAFE_SYMLINK"
+            return "UNSAFE_SYMLINK", owner_state, mode_state
         try:
             info = path.lstat()
         except FileNotFoundError:
             continue
         except OSError:
-            return "UNREADABLE_PRIVATE_FILE"
+            return "UNREADABLE_PRIVATE_FILE", owner_state, mode_state
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != uid
@@ -128,8 +139,12 @@ def inspect_private_state(state_dir: Path, *, uid: int) -> str:
             or info.st_nlink != 1
             or info.st_size > MAX_PRIVATE_FILE_BYTES
         ):
-            return "UNSAFE_PRIVATE_FILE"
-    return "PASS"
+            return "UNSAFE_PRIVATE_FILE", owner_state, mode_state
+    return "PASS", owner_state, mode_state
+
+
+def inspect_private_state(state_dir: Path, *, uid: int) -> str:
+    return inspect_private_state_details(state_dir, uid=uid)[0]
 
 
 def build_snapshot_paths(
@@ -236,6 +251,8 @@ def run_command(argv: list[str], *, env: dict[str, str], timeout: int) -> Comman
 
 
 def result_state(result: CommandResult) -> str:
+    if result.skipped:
+        return "NOT_RUN"
     if result.timed_out:
         return "TIMEOUT"
     if result.spawn_error:
@@ -324,7 +341,10 @@ def render_report(
     status: CommandResult,
     dry_run: CommandResult,
     private_state: str,
+    state_owner: str,
+    state_mode: str,
     state_ancestry: str,
+    readonly_gate: str,
     manifest_present: bool,
     snapshot_state: str,
     changed_labels: tuple[str, ...],
@@ -389,18 +409,21 @@ def render_report(
         "",
         "FASE 08 — ESTADO PRIVADO",
         f"phase08_state_directory: {private_state}",
+        f"phase08_state_directory_owner: {state_owner}",
+        f"phase08_state_directory_mode: {state_mode}",
         f"phase08_state_ancestry: {state_ancestry}",
         f"phase08_manifest_present: {'YES' if manifest_present else 'NO'}",
         "",
         "FASE 08 — MODOS SOMENTE LEITURA",
+        f"phase08_readonly_gate: {readonly_gate}",
         f"phase08_status: {status_state}",
-        f"phase08_status_exit_code: {status.returncode if status.returncode is not None else 'UNAVAILABLE'}",
+        f"phase08_status_exit_code: {'NOT_RUN' if status.skipped else status.returncode if status.returncode is not None else 'UNAVAILABLE'}",
         f"phase08_managed_file_health: {managed_health}",
         f"phase08_managed_exact_count: {counts['EXACT']}",
         f"phase08_managed_missing_count: {counts['AUSENTE']}",
         f"phase08_managed_changed_count: {counts['ALTERADO']}",
         f"phase08_dry_run: {dry_state}",
-        f"phase08_dry_run_exit_code: {dry_run.returncode if dry_run.returncode is not None else 'UNAVAILABLE'}",
+        f"phase08_dry_run_exit_code: {'NOT_RUN' if dry_run.skipped else dry_run.returncode if dry_run.returncode is not None else 'UNAVAILABLE'}",
         "",
         "SNAPSHOT ANTES/DEPOIS",
         f"phase08_readonly_paths_unchanged: {snapshot_state}",
@@ -428,6 +451,7 @@ def render_report(
         "- O relatório preserva apenas estados allowlisted, contagens, IDs estáticos de testes e tipos de exceção.",
         "- NO_MANAGED_STATE é compatível com um primeiro dry-run; não significa que a política esteja instalada.",
         "- O snapshot cobre catálogo, estado privado, journal, manifesto, diretórios e drop-ins relevantes.",
+        "- NOT_RUN significa que o pré-flight bloqueou o subprocesso; não representa falha do comando phase-08.",
         "- Este diagnóstico não autoriza sync --install, sync --rollback ou execução do runner central.",
         "",
     ])
@@ -465,7 +489,9 @@ def collect() -> str:
     )
 
     state_ancestry = inspect_state_ancestry(state_dir, uid=os.getuid())
-    private_state = inspect_private_state(state_dir, uid=os.getuid())
+    private_state, state_owner, state_mode = inspect_private_state_details(
+        state_dir, uid=os.getuid()
+    )
     catalogue_state = "PASS"
     desired: dict[str, str] = {}
     try:
@@ -477,11 +503,16 @@ def collect() -> str:
 
     paths = build_snapshot_paths(CATALOG, state_dir, systemd_dir, desired)
     before = snapshot_paths(paths)
-    if (
-        state_ancestry in {"PASS", "ABSENT"}
-        and private_state in {"PASS", "ABSENT"}
-        and catalogue_state == "PASS"
-    ):
+    if state_ancestry not in {"PASS", "ABSENT"}:
+        readonly_gate = "BLOCKED_ANCESTRY"
+    elif private_state not in {"PASS", "ABSENT"}:
+        readonly_gate = "BLOCKED_PRIVATE_STATE"
+    elif catalogue_state != "PASS":
+        readonly_gate = "BLOCKED_CATALOGUE"
+    else:
+        readonly_gate = "EXECUTED"
+
+    if readonly_gate == "EXECUTED":
         status = run_command(
             phase_command_argv(
                 "status", catalog_path=CATALOG, state_dir=state_dir, systemd_dir=systemd_dir
@@ -497,8 +528,8 @@ def collect() -> str:
             timeout=COMMAND_TIMEOUT,
         )
     else:
-        status = CommandResult(1, spawn_error=True)
-        dry_run = CommandResult(1, spawn_error=True)
+        status = CommandResult(None, skipped=True)
+        dry_run = CommandResult(None, skipped=True)
     after = snapshot_paths(paths)
     changed = tuple(
         label for (label, left), (other_label, right) in zip(before, after)
@@ -516,7 +547,10 @@ def collect() -> str:
         status=status,
         dry_run=dry_run,
         private_state=private_state,
+        state_owner=state_owner,
+        state_mode=state_mode,
         state_ancestry=state_ancestry,
+        readonly_gate=readonly_gate,
         manifest_present=manifest_present,
         snapshot_state=snapshot_state,
         changed_labels=changed,

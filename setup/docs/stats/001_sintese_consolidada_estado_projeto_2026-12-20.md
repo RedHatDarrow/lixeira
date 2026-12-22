@@ -759,3 +759,14 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Limites:** não executa install/rollback, systemctl, daemon-reload, Polkit, sudo ou o runner central. A coleta ainda não ocorreu. Nenhum dado do host foi presumido.
 - **Protocolo:** este é o último commit antes de solicitar a execução. Não haverá commits posteriores enquanto o resultado da coleta estiver pendente.
 
+## 1.67 — Primeira coleta host da fase 08 bloqueada pelo diretório privado (22/12/2026)
+
+- **Execução:** relatório `log/info/010_fase08_auditoria_somente_leitura_20261222T195741_327622Z.txt`, commit do relatório `5aab3e32d89583c3e3d630e20b16f30fc29324d3`, filho direto do commit de handoff `3a9cfbc332b587614ec2a4e47e8ba24138c4ee66`.
+- **Código e testes:** 61 fontes Python compiladas, zero falhas de compilação, 319 testes PASS no Python 3.14.10.
+- **Preflight host:** ancestry privada PASS; diretório `~/.local/state/hypr-setup/app-policy` classificado como `UNSAFE_METADATA`. O contrato do código de produção exige owner do usuário atual e modo exato 0700. A evidência atual não distingue qual dos dois atributos divergiu.
+- **Comandos:** `sync --status` e `sync --dry-run` não foram invocados porque o coletor os bloqueou no preflight; o relatório inicial os classificou como ERROR, o que foi identificado como deficiência de diagnóstico, não falha dos comandos.
+- **Snapshot e segurança:** snapshots antes/depois PASS; nenhum arquivo de configuração persistente foi alterado, nenhum daemon foi recarregado, nenhum install/rollback, Polkit ou sudo foi executado.
+- **Correção de diagnóstico preparada:** coletor separa classes sanitizadas de owner e modo, registra `NOT_RUN` quando o subprocesso não iniciou e inclui testes para owner divergente, modo divergente e ambos. Nenhuma permissão/ownership do host é alterada.
+- **Protocolo:** `NEXT.sh` é removido neste commit preparatório. Após CI, o último commit antes da nova coleta adicionará novamente o entrypoint. Não instalar nem executar rollback.
+- **Próximo passo:** aprovar CI Python 3.12/3.14; depois executar o coletor atualizado para identificar a divergência de metadados.
+
