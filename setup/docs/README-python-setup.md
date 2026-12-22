@@ -160,38 +160,38 @@ compiled in memory, all 106 tests passed, and phase-04 `--status` and
 `pkexec`, daemon reload or active-zram controls. Both reports are preserved in
 `log/info/`; the temporary `NEXT.sh` was removed after review.
 
-## Phase 05 — sysctl and Udev (Python migration implemented; validation pending)
+## Phase 05 — sysctl and Udev (Python migration; host validation passed)
 
 The persistent policy remains:
 
-- `vm.swappiness=1`
-- `vm.page-cluster=0`
-- `vm.watermark_boost_factor=0`
-- `vm.watermark_scale_factor=125`
-- `vm.dirty_background_bytes=67108864`
-- `vm.dirty_bytes=268435456`
-- `vm.dirty_writeback_centisecs=1500`
+- vm.swappiness=1
+- vm.page-cluster=0
+- vm.watermark_boost_factor=0
+- vm.watermark_scale_factor=125
+- vm.dirty_background_bytes=67108864
+- vm.dirty_bytes=268435456
+- vm.dirty_writeback_centisecs=1500
 
-Preserve CachyOS `vm.vfs_cache_pressure=50`; it is not part of the
-managed payload. The Udev rule reapplies swappiness=1 only on the natural
-zram0 initialized event after the vendor `30-zram.rules` value 150.
-Do not modify vendor files, write runtime sysctls during installation,
-run `sysctl --system`, or trigger Udev events.
+Preserve CachyOS vm.vfs_cache_pressure=50; it is not part of the managed
+payload. The Udev rule reapplies swappiness=1 only on the natural zram0
+initialized event after the vendor 30-zram.rules value 150. Do not modify
+vendor files, write runtime sysctls during installation, run sysctl --system,
+or trigger Udev events.
 
-`src/05_memory_sysctl.py` implements `--dry-run`, `--status`,
-`--install`, and `--rollback`, and refuses `--auto-install`. It runs
-as the regular user and validates HOME and all private state directories
-before logs/locks/staging. Read-only modes do not invoke Polkit.
+src/05_memory_sysctl.py implements --dry-run, --status, --install and
+--rollback, and refuses --auto-install. It runs as the regular user and
+validates HOME and all private state directories before logs/locks/staging.
+Read-only modes do not invoke Polkit.
 
-`src/05_memory_sysctl_helper.py` is a fixed root-only helper installed
-through a SHA-256-authenticated, no-replace bootstrap. It lives at
-`/usr/libexec/hypr-setup/05_memory_sysctl_helper.py`, accepts only
-`apply <token>` or `rollback`, and derives fixed destinations itself.
-The root-owned journal at
-`/var/lib/cachyos-hypr-setup/05-memory-sysctl.manifest` records
-CREATE/KEEP, device/inode, uid/gid, mode, size and SHA-256, the seven
-runtime baselines, and a pending Udev reload state. The helper repeats the
-vendor zram/Udev and collision checks under its global lock.
+src/05_memory_sysctl_helper.py is a fixed root-only helper installed through
+a SHA-256-authenticated, no-replace bootstrap. It lives at
+/usr/libexec/hypr-setup/05_memory_sysctl_helper.py, accepts only
+apply <token> or rollback, and derives fixed destinations itself. The
+root-owned journal at
+/var/lib/cachyos-hypr-setup/05-memory-sysctl.manifest records CREATE/KEEP,
+device/inode, uid/gid, mode, size and SHA-256, the seven runtime baselines,
+and a pending Udev reload state. The helper repeats the vendor zram/Udev
+and collision checks under its global lock.
 
 CREATE uses staged payloads and atomic no-replace hard-links. Existing exact
 files are KEEP and are never claimed. Rollback removes only the exact
@@ -201,42 +201,56 @@ targets. Udev is reloaded without triggering events and only when the rule
 was actually created or removed. The current zram device is never reset,
 stopped, restarted, resized or disabled.
 
-`src/05_memory_sysctl.sh` is a non-executing compatibility stub. The runner
+The previous Bash implementation left a line-based FORMAT=2 root journal.
+The Python reader recognizes only its exact legacy schema, validates all
+fields and hashes against the current payload, and requires both target
+files to remain exact and root-owned. Status/dry-run may validate that
+committed state and install is a no-op. Rollback of this legacy journal
+remains blocked because it contains no device/inode identity.
+
+src/05_memory_sysctl.sh is a non-executing compatibility stub. The runner
 registers the Python implementation, includes the privileged helper in its
-fingerprint, and retains the phase-04 dependency. `tests/test_phase05.py`
+fingerprint, and retains the phase-04 dependency. tests/test_phase05.py
 covers policy payloads, parser behavior, CREATE/KEEP, conflicts, symlinks,
 no-replace races, PREPARED recovery, inode replacement, partial rollback,
 conditional runtime restoration and Udev reload behavior.
 
-**Validation status:** the first GitHub Actions run compiled
-the sources successfully but failed nine tests (eight journal parser errors
-and one policy assertion). Both defects were corrected. The rerun at commit
-`a1b4540` passed compileall and **121 tests, OK**. Later host reports show
-the test suite passing with **143 tests**, and identify the existing root
-journal as a structurally valid committed Bash `FORMAT=2` record. The
-Python phase now has a strict compatibility reader: it checks the exact
-field set, current payload hashes, approved target values and both target
-files; status/dry-run may validate and install is a no-op. Automatic rollback
-of this legacy journal is refused because it contains no inode identity.
-The first CI attempt for the transition tests ran 153 tests but recorded 10 test setup errors: the new test fixture omitted `logging` and encoded literal backslash-n sequences instead of line separators. Both test-only defects were corrected and are recorded in `docs/stats/029_correcao_testes_compatibilidade_journal_2026-12-21.md`. The CI rerun is pending. The retest of these new host code paths remains pending. The persistent
-configuration and journal have not been modified.
+**Host validation: PASS.** The newest valid report is
+log/info/006_fase05_diagnostico_somente_leitura_20261221T235644_797858Z.txt
+(2026-12-21 23:56:44 UTC): 153 tests passed, the legacy journal was
+classified as LEGACY_FORMAT_2_VALID_COMMITTED, and both --status and
+--dry-run passed. The previous 23:47:32 report recorded 14 test errors;
+it is preserved as an intermediate run and is not the final evidence.
+Neither report records an install, rollback, Polkit call, sysctl write,
+Udev reload/trigger, active-zram control or reboot. The journal was not
+converted.
 
-The first host report (`005_fase05_validacao_somente_leitura_*`) compiled 46
-Python sources but reported 128 tests with a nonzero exit, and both phase-05
-`--status`/`--dry-run` returned nonzero. It contained no root-cause detail by
-design. The follow-up collector `tools/info/008_diagnosticar_fase05.py` is
-launched through `bash NEXT.sh` as the regular user. It repeats only the test
-suite and those two read-only phase-05 modes, then writes a sanitized report
-with prefix `006_fase05_diagnostico_somente_leitura` under `log/info/`.
-The report includes only static test identifiers, exception class names and
-allowlisted reason codes; all raw output and tracebacks are discarded. It
-does not invoke Polkit, install, rollback, runtime sysctl writes, Udev
-reload/trigger, or active-zram controls. Test commands may create temporary
-files and the phase status modes may update private logs/locks.
+## Phase 07 — application slices (legacy Bash; migration pending)
 
-The first host run exposed a report-writer defect in collector 008: `write_report()` called a missing `has_symlink_component()` guard after collection had completed. The guard is now defined in the collector and checks every existing component of `log/info/`, rejecting symlinks and filesystem inspection errors before creating the report directory. Regression tests cover normal/missing path components, symlink rejection, successful report creation and refusal of a symlinked output path.
+The approved policy remains app.slice MemoryLow=2G,
+app-graphical.slice MemoryLow=1G, and app-interactive.slice MemoryLow=1G,
+CPUWeight=300, IOWeight=300. This script does not classify or move
+applications; the specialized 08_app_policy.py catalogue remains the
+source of truth for app units. Kando is in the catalogue's interactive
+group and belongs to app-interactive.slice, not app-graphical.slice.
 
-The first host diagnosis is recorded in `log/info/006_fase05_diagnostico_somente_leitura_20261221T232332_378815Z.txt`: four tests errored and both read-only phase-05 modes rejected the root journal as invalid JSON/UTF-8. Historical source confirms that the previous Bash phase wrote a line-based `FORMAT=2` journal at this same path, while the Python migration expects JSON. The diagnostic collector now checks the root journal using a no-follow, bounded, read-only open and reports only a fixed structural category (including whether a complete legacy `FORMAT=2` layout is present); it never emits journal content, hashes, values, or metadata. The test exception parser also recognizes exception-group and other built-in exception class names without retaining messages.
+Static review found that the Bash FORMAT=2 manifest has hashes and
+CREATE/KEEP flags but no device/inode identity. Content-only cleanup and
+rollback cannot distinguish an externally replaced file with identical
+bytes. The status path can also return success despite a failed effective
+state display. Its dry-run may create/chmod the private state directory,
+write the component log and truncate the lock file; it does not install
+drop-ins or reload/start systemd units. Do not run --install or --rollback
+to validate this legacy component.
+
+The host collector tools/info/009_auditar_fase07_readonly.py checks Python
+compilation, tests, Bash syntax, the Kando catalogue, sanitized drop-in and
+manifest states, systemd properties, active cgroup memory.low and io.weight,
+and phase-06 OOMD prerequisites. It checks the private state/log/lock paths
+before invoking the legacy --dry-run and skips that invocation when those
+paths are unsafe. Its report is written under log/info/ with prefix
+007_fase07_auditoria_somente_leitura. No install/rollback or systemd
+configuration write is part of the collection.
 
 ## Automated validation
 

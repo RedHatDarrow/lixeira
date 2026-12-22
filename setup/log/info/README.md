@@ -10,3 +10,5 @@ O coletor 006 gera `004_fase04_validacao_somente_leitura_<timestamp>.txt`, com e
 O coletor 007 gera `005_fase05_validacao_somente_leitura_<timestamp>.txt`, contendo somente estados, códigos de saída e contagens. stdout/stderr completos não são preservados.
 
 O coletor 008 gera `006_fase05_diagnostico_somente_leitura_<timestamp>.txt`, contendo apenas os identificadores estáticos de testes, classes de exceção e códigos de causa allowlisted. Mensagens e tracebacks brutos são descartados. Também registra uma categoria estrutural do journal root, sem conteúdo, valores, hashes ou metadados brutos.
+
+O coletor 009 gera `007_fase07_auditoria_somente_leitura_<timestamp>.txt`: testes, compilação, sintaxe Bash, catálogo Kando, manifesto/drop-ins, propriedades systemd, valores cgroup e pré-condições OOMD. O dry-run legado só é executado após inspeção sanitizada do diretório privado, log e lock. O relatório não contém caminhos do host nem saída bruta; informa explicitamente que o dry-run pode criar estado privado, gravar log e truncar lock.
