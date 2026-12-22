@@ -297,7 +297,16 @@ collector parser tests. The four transaction/phase-01 tests named in the host
 report passed (`ok`) in both matrix jobs. The parser/fixture failure came
 from doubled backslashes in the generated regular expressions; the next
 commit corrects those literals and reruns the matrix.
-A final `NEXT.sh` entrypoint will be restored only after that matrix passes.
+The corrected matrix completed successfully in workflow `50943498883`:
+Python 3.12 job `157265172189` and Python 3.14 job `157265172758`
+each passed both Bash syntax checks, compileall and the full suite with
+**176 tests, OK**. Importantly, the four test identifiers from the CachyOS
+report were `ok` in both jobs. The new collector therefore checks the same
+Python 3.14 generation but the four host errors remain environment-specific;
+their concrete exception classes are not yet known. No production code in
+`setup_core/transaction.py` or `01_session_slice.py` has been changed to
+mask or speculate about those failures. The next host collection is needed
+to identify only the exception class names.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.
 
