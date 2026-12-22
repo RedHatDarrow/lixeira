@@ -1,12 +1,12 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.60  
+**Versão:** 1.61  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
 
-> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. A pasta `docs/stats/` contém um único diário técnico consolidado em `001_sintese_consolidada_estado_projeto_2026-12-20.md`, que integra a cronologia e as evidências dos antigos registros 001–072. **Atualize sempre esse mesmo arquivo; não recrie uma sequência de registros separados.**
+> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. A pasta `docs/stats/` contém o diário histórico consolidado `001_sintese_consolidada_estado_projeto_2026-12-20.md` e arquivos de status numerados a partir de 002, um por etapa material. **Leia todos em ordem numérica e nunca sobrescreva um status anterior.**
 
 ---
 
@@ -207,10 +207,10 @@ O diretório docs/ contém especificações e o histórico incremental obrigató
 
 Os documentos têm papéis complementares; nenhum deles elimina a obrigação de ler os demais.
 
-1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Em particular, exige a leitura integral do único diário em `docs/stats/`. Essa instrução de processo não pode ser ignorada.
+1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Exige a leitura integral de todos os arquivos numerados em `docs/stats/`, na sequência. Essa instrução de processo não pode ser ignorada.
 2. **Este arquivo SPEC.md** define o contrato normativo vigente do projeto: objetivos, escopo, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
 3. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
-4. **O único arquivo docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md** é o diário cronológico consolidado. Integra evolução, implementação, testes, falhas, evidências host, decisões superadas, riscos e continuidade dos registros 001–072. Deve ser lido integralmente e atualizado no mesmo commit de cada passo material.
+4. **docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md** é o diário histórico consolidado. Integra evolução, implementação, testes, falhas, evidências host, decisões superadas e riscos dos registros antigos 001–072. Os arquivos `002_status_*.md` e seguintes são fotografias de estado por etapa material. Todos devem ser lidos integralmente em ordem numérica; status anteriores são preservados.
 5. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
 6. **log/migration/** contém relatórios operacionais de migração/validação; **log/info/** contém relatórios sanitizados do host produzidos por tools/info/. Ambos são evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
 
@@ -218,29 +218,26 @@ Em caso de aparente conflito: o README da raiz governa o procedimento de trabalh
 
 ### 4.2 Natureza e organização obrigatória de docs/stats/
 
-- docs/stats/ contém exatamente um arquivo vivo: 001_sintese_consolidada_estado_projeto_2026-12-20.md.
-- O diário integra a linha do tempo, decisões, implementações, testes, CI, coletas host, falhas, limitações e continuidade dos registros históricos 001–072.
-- Não criar novos arquivos 002, 003, NNN nem subpastas de registros. Toda etapa material deve ser acrescentada como nova entrada cronológica no mesmo 001.
-- A consolidação de 22/12/2026 foi feita após leitura integral dos 72 arquivos então existentes. Os arquivos separados 002–072 foram removidos da árvore atual após a incorporação; commits e objetos históricos permanecem no Git.
-- O nome conserva a data do primeiro 001 para preservar referências. A data da consolidação mais recente deve estar explícita no cabeçalho e no final do diário.
-- Não apagar fatos antigos quando forem superados. Acrescentar uma entrada posterior explicando a mudança.
-- O histórico Git preserva versões anteriores e diffs, mas não substitui o diário atual como ponto de retomada.
-- Logs em log/migration/ e log/info/ são evidências separadas; não editar relatórios antigos.
-- Como stats contém um único arquivo, ler todos os arquivos de stats significa ler integralmente o 001.
+- `docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md` permanece como diário histórico consolidado dos registros antigos 001–072. Não renomear nem reescrever sua cronologia.
+- A partir da adoção deste protocolo, cada etapa material recebe um novo arquivo `NNN_status_<assunto>_<data>.md`, começando em 002. Cada arquivo é uma fotografia de estado independente, com contexto suficiente para uma nova instância retomar o projeto.
+- Os status 002, 003 e seguintes são acrescentados em ordem numérica. Nunca sobrescrever, apagar ou renumerar um status anterior; correções devem ser registradas em status posterior.
+- Não criar subpastas de registros. Todos os documentos de status ficam diretamente em `docs/stats/`.
+- Toda retomada deve ler integralmente o diário 001 e todos os status 002+ na ordem numérica, antes de consultar o código e os logs pertinentes.
+- O histórico Git preserva versões e diffs, mas não substitui os arquivos de status vigentes como ponto de retomada.
+- Logs em `log/migration/` e `log/info/` são evidências separadas; não editar relatórios antigos.
 
 ### 4.3 Conteúdo mínimo de cada atualização do diário
 
-Cada entrada nova no arquivo 001 deve registrar, conforme aplicável: data/objetivo; branch e HEAD; arquivos alterados; decisões e motivos; comandos/testes e versões Python; IDs e contagens de CI; evidências host e seus limites; falhas/correções; riscos; estado resultante; próximo passo e ações proibidas. Separar código, teste local/mock, CI, coleta host e instalação real.
+Cada novo arquivo de status deve registrar: data/objetivo; branch e HEAD de referência; arquivos/commits envolvidos; decisões e motivos; testes e versões Python; IDs/contagens de CI; evidência host e seus limites; falhas/correções; riscos; estado resultante; próximo passo e ações proibidas. Separar código, teste local/mock, CI, coleta host e instalação real. O diário 001 preserva a consolidação histórica anterior; o status novo é o resumo operacional da etapa atual.
 
 ### 4.4 Regra obrigatória de atualização a cada passo
 
-- Ler integralmente o diário 001, a SPEC, READMEs e implementação relevante antes de trabalhar.
-- Toda mudança material exige nova entrada datada no mesmo arquivo docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md.
-- Incluir a entrada no mesmo commit das alterações que descreve.
-- Não criar arquivos stats numerados. O caminho 001 é estável; Git preserva versões anteriores.
-- Atualizar SPEC no mesmo commit quando houver mudança normativa.
-- Verificar que a entrada descreve o diff e diferencia fatos de hipóteses/pendências.
-- Não alterar relatórios em log/; resultados novos divergentes recebem entrada datada.
+- Ler integralmente a SPEC, os READMEs, o diário histórico 001 e todos os status 002+ em ordem numérica, além da implementação relevante.
+- Toda etapa material exige um novo arquivo de status com o próximo prefixo numérico livre, incluído no mesmo commit das alterações que descreve.
+- Nunca sobrescrever ou remover status anteriores; atualizar o estado por novo arquivo posterior.
+- Atualizar SPEC e READMEs no mesmo commit quando a estrutura ou regra documental mudar.
+- Verificar que o status descreve o diff e diferencia fatos, hipóteses e pendências.
+- Não alterar relatórios em log/; resultados novos divergentes recebem relatório novo e status posterior.
 
 ### 4.5 Regra de atualização desta especificação
 
@@ -253,7 +250,7 @@ A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - critérios de segurança, teste ou ordem de migração;
 - procedimentos normativos de documentação, continuidade ou governança do projeto.
 
-A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material também deve acrescentar uma entrada no diário único `docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md`, conforme as seções 4.2–4.4; não criar arquivos stats separados.
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material também deve acrescentar um novo arquivo de status numerado em `docs/stats/`, conforme as seções 4.2–4.4; preservar o diário histórico 001 e todos os status anteriores.
 
 Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
 
@@ -572,6 +569,8 @@ Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes.
 ### 8.14 Estado da CI da integração
 
 A correção do harness foi validada no workflow #80 (51144945374), com 307 testes em Python 3.12 e 3.14. A verificação de identidade do manifesto foi validada no workflow #82 (51147113070), com 308 testes em cada versão, e os commits documentais correspondentes passaram nos workflows #83 (51147525524) e #85 (51149647252), com 308 e 309 testes em cada versão, respectivamente. A correção de durabilidade da reancoragem descrita em 8.13 foi validada no workflow #84 (51148893380), com 309 testes em Python 3.12 e 309 em Python 3.14. O coletor da fase 08, seus testes e a documentação passaram no workflow #86 (51150931196), com 319 testes em Python 3.12 e 319 em Python 3.14. Nenhuma dessas execuções constitui validação host. Não executar install/rollback no CachyOS para testar.
+
+A revisão de diagnóstico do coletor host — separação owner/mode e estado `NOT_RUN` para comandos bloqueados — passou no workflow #90 (`51156753406`), com 321 testes em Python 3.12 e 321 testes em Python 3.14. A coleta host aguarda nova execução; nenhuma permissão/ownership foi alterada e nenhuma instalação foi executada.
 
 ### 8.15 Coleta host somente leitura da fase 08
 
@@ -1375,7 +1374,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler integralmente o único diário docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md, que incorpora a cronologia 001–072. Ler também os relatórios pertinentes em log/.
+3. Ler integralmente docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md e todos os arquivos de status 002+ em ordem numérica. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -1470,5 +1469,6 @@ oomctl --no-pager dump
 | 1.58 | 22/12/2026 | Torna recuperável a reancoragem KEEP da fase 08: a geração-alvo é persistida no journal antes do rollback, e recovery promove o alvo após reverter os objetos por identidade. |
 | 1.59 | 22/12/2026 | Especifica o coletor host read-only da fase 08: somente status/dry-run, snapshots antes/depois, validação de ancestry privada e relatório sanitizado sem saída bruta. |
 | 1.60 | 22/12/2026 | Detalha o diagnóstico do diretório privado da fase 08 e distingue comandos bloqueados no preflight (`NOT_RUN`) de falhas de subprocessos. |
+| 1.61 | 22/12/2026 | Alinha a governança documental ao protocolo atualizado: diário histórico 001 mais arquivos de status numerados por etapa, todos preservados e lidos em ordem. |
 
 **Fim da especificação mestre do projeto setup.**

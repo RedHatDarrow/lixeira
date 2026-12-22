@@ -1,11 +1,12 @@
 # Documentação do projeto
 
-Esta pasta reúne a especificação normativa, o guia da implementação Python e o diário técnico consolidado da migração Omarchy → CachyOS + Hyprland.
+Esta pasta reúne a especificação normativa, o guia da implementação Python, o diário histórico consolidado e os arquivos numerados de status da migração Omarchy → CachyOS + Hyprland.
 
 - [SPEC.md](SPEC.md): especificação normativa; define políticas, contratos, arquitetura e salvaguardas.
 - [README-python-setup.md](README-python-setup.md): mapa do código Python, componentes, CLI, runner e validação.
-- [stats/001_sintese_consolidada_estado_projeto_2026-12-20.md](stats/001_sintese_consolidada_estado_projeto_2026-12-20.md): único diário técnico vivo. Consolida os registros históricos 001–072, arquitetura, políticas, implementações, testes, CI, evidências host, falhas, riscos e continuidade.
+- [stats/001_sintese_consolidada_estado_projeto_2026-12-20.md](stats/001_sintese_consolidada_estado_projeto_2026-12-20.md): diário histórico consolidado dos registros antigos 001–072.
+- [stats/002_status_fase08_preflight_2026-12-22.md](stats/002_status_fase08_preflight_2026-12-22.md): fotografia operacional da primeira coleta host da fase 08 e da correção diagnóstica aprovada.
 
-A pasta stats/ deve conter somente o arquivo 001. Toda mudança material recebe nova entrada datada dentro dele, no mesmo commit das alterações que descreve. Não criar arquivos 002, 003 ou seguintes. As versões anteriores permanecem no histórico Git.
+A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 
-Os relatórios ficam separados: tools/migration/ grava em log/migration/; coletores sanitizados em tools/info/ gravam em log/info/. Não editar relatórios antigos nem incluir credenciais/dados pessoais.
+Os relatórios ficam separados: `tools/migration/` grava em `log/migration/`; coletores sanitizados em `tools/info/` gravam em `log/info/`. Não editar relatórios antigos nem incluir credenciais/dados pessoais.

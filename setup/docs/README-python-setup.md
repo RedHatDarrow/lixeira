@@ -11,7 +11,7 @@ Run the commands below from the `setup/` directory.
 - `tests/`: automated tests.
 - `tools/migration/`: migration and validation collectors.
 - `tools/info/`: numbered, privacy-restricted host information collectors.
-- `docs/`: normative specification, implementation guide and the single consolidated technical diary.
+- `docs/`: normative specification, implementation guide, historical consolidated diary and numbered step-status records.
 - `log/migration/`: migration/validation execution reports.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
@@ -346,10 +346,16 @@ install, rollback, systemctl, Polkit or sudo.
 The first host report (2026-12-22) passed in-memory compilation (61 sources),
 all 319 tests and before/after snapshots, but the private phase-08 state
 directory failed its ownership/mode preflight. Consequently, status and
-dry-run were **not invoked**; the first collector version represented this
-preflight block as ERROR. The collector is being refined to report owner and
-mode separately and mark blocked commands as NOT_RUN. Do not change ownership
-or permissions until the next sanitized report identifies the mismatch.
+dry-run were not invoked. The revised collector reports owner and mode
+separately and marks blocked commands as NOT_RUN. Its correction passed
+workflow #90 with 321 tests in both Python 3.12 and Python 3.14. Do not change
+ownership or permissions until the next sanitized report identifies the
+mismatch.
+
+The updated repository protocol stores the historical consolidated record
+in `docs/stats/001_...` and a separate sequential status document for each
+material step in `docs/stats/002_...`, `003_...`, and onward. Read every
+status file in numeric order; never overwrite an earlier snapshot.
 
 The root-level `NEXT.sh` is added only as the final commit before each host collection. After CI approval, run `./NEXT.sh` from the repository root as the regular user; it changes into `setup/` and invokes only collector 010. The collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
 
