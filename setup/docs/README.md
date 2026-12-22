@@ -49,6 +49,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [042_correcao_testes_umask_restritivo_2026-12-22.md](stats/042_correcao_testes_umask_restritivo_2026-12-22.md): identifica a dependência dos fixtures em permissões implícitas do umask, fixa os modos esperados e torna a CI restritiva para validar os testes sem alterar código de produção.
   - [043_ci_restritiva_aprovada_e_nova_coleta_host_2026-12-22.md](stats/043_ci_restritiva_aprovada_e_nova_coleta_host_2026-12-22.md): registra a aprovação dos 176 testes em Python 3.12/3.14 sob umask 077 e prepara o NEXT.sh final para a revalidação somente leitura no host.
   - [044_validacao_host_fase07_e_fechamento_auditoria_2026-12-22.md](stats/044_validacao_host_fase07_e_fechamento_auditoria_2026-12-22.md): encerra a auditoria host com 176 testes PASS, três drop-ins EXACT e verificações de OOMD/cgroups aprovadas; mantém a migração Python e o rollback por identidade pendentes.
+  - [045_transacao_create_only_com_identidade_2026-12-22.md](stats/045_transacao_create_only_com_identidade_2026-12-22.md): adiciona a primitiva compartilhada IdentityFileTransaction com CREATE/KEEP-only, journal por inode, recuperação PREPARED e rollback que preserva substituições externas.
 
 
 
