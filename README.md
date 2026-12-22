@@ -20,7 +20,13 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
 16. Não havendo necessidade de executar comandos, o script 'NEXT.sh' deve, OBRIGATORIAMENTE, SER APAGADO antes do comite!
 17. Faça um comite sempre que algo mudar no repositório. USE SEMPRE o branch 'MAIN' o 'MASTER', ou seja o branch principal. 
 18. As suas interações de escrita, ou seja, qualquer leitura está fora, com o github, devem ocorrer por volta do segundo zero(0) de cada minuto, seja qual for o minuto do horário que você fizer. Meu script de 'pull' trabalha aproximadamente ao trinta(30) segundos de cada minuto. Essa sincronização é necessária para que não haja conflitos.
-19. O comite com o 'NEXT.sh' deve estar no último comite antes de a IA/você falar interagir com o usuário para que ele não seja executado antes de uma modificação qualquer que você fizer.
+19. O comite com o 'NEXT.sh' deve estar no último comite antes de a IA/você falar interagir com o usuário para que ele não seja executado antes de uma modificação qualquer que você fizer. Veja suas próprias palavras abaixo de 1 a 5:
+  Regra que vou aplicar daqui em diante
+  1. Sem necessidade de interação com o host: NEXT.sh fica ausente. Deve ser removido antes do commit.
+  2. Com necessidade de interação: preparo primeiro todas as alterações, testes e documentação sem NEXT.sh.
+  3. Último commit antes de solicitar sua intervenção: adiciono o NEXT.sh, já apontando para o coletor definitivo.
+  4. Não faço commits posteriores enquanto aguardo sua execução e envio dos resultados.
+  5. Se a coleta revelar a necessidade de outra etapa no host, repito o mesmo procedimento.
 20. NÃO ESQUEÇA! Sempre que necessário, atualize o arquio 'SPEC.md' se alguma mudança na especificação do projeto ocorreu, para que uma nova instância de IA leia e consiga implementa/seguir o projeto.
 21. TAMBÉM, ao passo que o projeto, avança, e novas fases/passos são feitos, adicione um arquivo de status em 'docs/stats' especificando o que foi feito, o compasso do projeto, para uma nova instância de IA.
 22. O 'README.md' da raiz é nosso protocolo de trabalho, não uma sugestão de leitura. Execute-o a cada passo que tomar em nosso projeto.
