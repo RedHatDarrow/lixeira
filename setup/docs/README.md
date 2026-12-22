@@ -52,6 +52,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [045_transacao_create_only_com_identidade_2026-12-22.md](stats/045_transacao_create_only_com_identidade_2026-12-22.md): adiciona a primitiva compartilhada IdentityFileTransaction com CREATE/KEEP-only, journal por inode, recuperação PREPARED e rollback que preserva substituições externas.
   - [046_endurecimento_transacao_identidade_2026-12-22.md](stats/046_endurecimento_transacao_identidade_2026-12-22.md): exige paridade do payload desejado em transação COMMITTED, preserva o modo efetivo dos diretórios e cobre rollback com validação e umask restritivo.
   - [047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md](stats/047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md): valida o manifesto privado sem seguir symlinks, exige link count e detecta hardlinks externos nos arquivos gerenciados.
+  - [048_correcao_keep_transacao_identidade_2026-12-22.md](stats/048_correcao_keep_transacao_identidade_2026-12-22.md): substitui a referência residual a FileSnapshot por ObjectIdentity na captura de KEEP após a primeira matriz CI.
 
 
 

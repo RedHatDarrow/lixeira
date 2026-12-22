@@ -463,7 +463,7 @@ class IdentityFileTransaction:
         actions, planned_directories = self._plan(requested)
         creates = [(change, path) for change, path, action in actions if action == "CREATE"]
         keeps = {
-            str(path): _keep_record(FileSnapshot.capture(path))
+            str(path): _keep_record(ObjectIdentity.capture(path))
             for _change, path, action in actions
             if action == "KEEP"
         }
