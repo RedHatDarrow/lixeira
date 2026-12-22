@@ -623,6 +623,8 @@ Esta seção integra a sequência de todos os registros separados. A ordem é pr
 
 Commit validado: 94cedd533ed2bcd5307ec0c82933630c42bdd0e8. Workflow #80 (51144945374) passou nos dois jobs. Python 3.12 executou 307 testes em 0.993 s; Python 3.14 executou 307 testes em 1.780 s. Em ambos passaram a verificação de sintaxe do NEXT.sh quando presente, sintaxe Bash da fase 07, compileall e a suíte completa com umask restritivo. A falha anterior do workflow #79, causada pelo import os ausente no harness, está resolvida pela entrada 1.58. A fase 08 está aprovada na CI, mas ainda não houve coleta/validação no host.
 
+The correction was committed as d9a06cb8331f6c9aad1561abc965fcf6fa85e398. GitHub Actions workflow #82 (51147113070) passed both jobs: Python 3.12 ran 308 tests in 1.454 s and Python 3.14 ran 308 tests in 1.044 s. The regression for an identical-content replacement of manifest.json passed in both environments; NEXT syntax validation when present, phase-07 Bash syntax, and compileall also passed.
+
 ### 17.2 Salvaguardas
 
 - Sync novo usa IdentityMutationTransaction, journal identity-transaction.json e marcador transaction_kind=identity-mutation-v3.
@@ -693,4 +695,15 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Regressão:** novo teste instala uma geração temporária, substitui o manifesto por um novo inode com conteúdo e modo idênticos e exige que `sync --status` recuse o estado.
 - **Validação:** commit de código/teste/documentação preparado para CI; resultado da matriz ainda pendente neste registro. Nenhum comando foi executado no host, nenhum install/rollback, systemctl, Polkit ou alteração de política ocorreu. `NEXT.sh` continua ausente; `SPEC.md` não foi alterada porque a correção reforça o contrato já estabelecido.
 - **Próximo passo:** verificar CI Python 3.12/3.14; concluir a auditoria de callbacks/recuperação e helpers path-based antes de preparar o coletor host estritamente read-only de `sync --status` e `sync --dry-run`.
+
+## 1.61 — CI da verificação de identidade do manifesto aprovada (22/12/2026)
+
+- **Commit:** `d9a06cb8331f6c9aad1561abc965fcf6fa85e398`, branch `main`.
+- **Workflow:** GitHub Actions #82 (`51147113070`) concluído com sucesso nos dois jobs.
+- **Python 3.12:** 308 testes aprovados em 1.454 s.
+- **Python 3.14:** 308 testes aprovados em 1.044 s.
+- **Regressão específica:** `test_status_detects_replaced_manifest_inode_even_with_same_bytes` passou nas duas versões; substituição por inode novo com conteúdo idêntico agora é recusada pelo `sync --status`.
+- **Demais verificações:** validação de sintaxe do `NEXT.sh` quando presente, sintaxe Bash da fase 07 e `compileall` passaram em ambos os jobs.
+- **Limite:** aprovação é de CI em fixtures temporárias; a fase 08 continua sem coleta/validação host. Nenhum install/rollback, systemctl, Polkit ou alteração de política foi executado. `NEXT.sh` continua ausente e `SPEC.md` permanece inalterada.
+- **Próximo passo:** concluir a auditoria estática de callbacks, recuperação e caminhos auxiliares antes de preparar o coletor host somente leitura para `sync --status` e `sync --dry-run`.
 
