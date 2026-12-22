@@ -1,0 +1,14 @@
+AUDITORIA SANITIZADA — TRANSIÇÃO FASE 08 LEGACY→IDENTITY-V3
+Coletado em UTC: 2026-12-22T23:17:18Z
+Escopo: migração opt-in do journal legado; depois somente status e dry-run.
+Nenhuma saída bruta de subprocessos é registrada.
+legacy_migration_exit_code: 1
+phase08_status_exit_code: NOT_RUN
+phase08_dry_run_exit_code: NOT_RUN
+catalogue_changed: NO
+managed_dropins_rewritten: NO
+systemd_reload_or_unit_control_attempted: NO
+install_attempted: NO
+rollback_attempted: NO
+polkit_or_sudo_invoked: NO
+RESULTADO_GLOBAL: FAIL
