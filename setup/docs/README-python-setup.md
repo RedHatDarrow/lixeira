@@ -392,6 +392,11 @@ O coletor tools/info/013_diagnosticar_falha_migracao_legacy_readonly.py verifica
 O novo NEXT.sh executa exclusivamente esse coletor. Ele não solicita a frase de migração, não chama --migrate-legacy, apply, install, rollback ou recover, e não modifica catálogo, drop-ins, journals ou unidades systemd. Mesmo um preflight PASS apenas permite preparar um novo handoff revisado; não repete nem autoriza a migração.
 
 
+### Correção da falha de integração do coletor 013
+
+A primeira execução do handoff de diagnóstico terminou imediatamente com `AttributeError`, antes dos comandos `sync --status` e `sync --dry-run`. A causa foi uma chamada a `BASE.inspect_private_files()`, função inexistente no coletor 010; os testes isolados anteriores não cobriam esse ponto de integração. O coletor 013 agora classifica localmente os metadados do manifesto e dos dois journals, somente por `lstat`, sem abrir seus conteúdos. Foram adicionados quatro testes; a suíte completa passou com 365 testes em Python 3.12 e 3.14 na CI #115 (run 51201916606). O handoff atualizado executa apenas o coletor corrigido e não inicia migração, instalação, rollback ou recovery.
+
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

@@ -29,3 +29,6 @@ O coletor 010 também reconhece `OK` como marcador estático de drop-in íntegro
 O relatório 014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra a primeira tentativa host de migração legacy→identity-v3: exit code 1, status/dry-run NOT_RUN, catálogo/drop-ins não alterados e nenhuma ação de systemd/install/rollback/Polkit/sudo. A saída de erro da CLI não foi preservada, portanto não identifica a causa histórica.
 
 O coletor tools/info/013_diagnosticar_falha_migracao_legacy_readonly.py gera 015_fase08_diagnostico_falha_migracao_<timestamp>.txt. Ele classifica o estado legado atual e o plano de migração sem aplicar transações; executa apenas status/dry-run, descarta mensagens e saída bruta e compara snapshots antes/depois. Um preflight PASS não prova a causa histórica nem autoriza repetir a migração.
+
+
+A primeira execução do coletor 013 foi interrompida antes de executar comandos da fase 08 por uma chamada a uma função auxiliar inexistente; por isso não gerou relatório. Após a correção e aprovação da CI #115 (365 testes em cada versão), o coletor 013 volta a gerar `015_fase08_diagnostico_falha_migracao_<timestamp>.txt` com somente classificações allowlisted. A função local de inspeção usa `lstat`; conteúdo e mensagens de erro não são registrados.

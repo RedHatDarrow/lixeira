@@ -748,6 +748,8 @@ O relatório 015 contém somente códigos e estados allowlisted, contagem espera
 
 Mesmo que o preflight atual passe, isso não reconstrói a causa da execução anterior e não autoriza nova migração. Nesse caso, o resultado significa apenas que o estado atual está pronto para revisão; uma nova execução mutável deverá ser objeto de handoff separado e de nova confirmação explícita.
 
+A primeira execução do coletor 013 foi interrompida por uma falha de integração: o código chamava `BASE.inspect_private_files()`, método inexistente no coletor 010. O `AttributeError` ocorreu antes de `sync --status` e `sync --dry-run`; a coleta não produziu relatório e não alterou arquivos do host. A correção implementa a classificação dos três arquivos privados no próprio coletor 013, usando exclusivamente `lstat` e validando tipo, owner, modo 0600, link count e tamanho, sem abrir conteúdo. Quatro testes de regressão cobrem arquivos ausentes, metadados, symlinks, hardlinks e o contrato do módulo auxiliar. A revisão de código passou na CI #115 (run 51201916606): compilação e 365 testes em Python 3.12 e 3.14. O handoff final recoloca `NEXT.sh` somente depois dessa aprovação.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1647,5 +1649,7 @@ oomctl --no-pager dump
 | 1.74 | 22/12/2026 | Especifica a transição opt-in legacy→identity-v3, limitada a KEEP dos drop-ins, UPDATE do manifesto e REMOVE/backup do journal legado; exige confirmação TTY literal e inclui rollback especial reversível. Código/testes preparados, CI pendente e nenhuma execução host. |
 | 1.75 | 22/12/2026 | Aprova a transição explícita legacy→identity-v3 na CI #110 (Python 3.12/3.14): mantém drop-ins por KEEP, atualiza manifesto, move o journal antigo para backup transacional e oferece rollback especial ao legado. Publica o handoff para confirmação interativa no host; nenhuma migração executada ainda. |
 | 1.76 | 22/12/2026 | Registra que a primeira tentativa host da migração retornou código 1 sem preservar a mensagem da CLI; impede nova tentativa automática e especifica coletor read-only para classificar schema, metadados, identidades, plano transacional e status/dry-run antes de qualquer novo handoff. |
+
+| 1.77 | 22/12/2026 | Corrige a falha de integração do coletor 013 ao classificar metadados privados por `lstat`, adiciona quatro testes de regressão e registra a CI #115 aprovada antes do novo handoff read-only. |
 
 **Fim da especificação mestre do projeto setup.**
