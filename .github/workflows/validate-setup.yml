@@ -37,7 +37,9 @@ jobs:
         run: bash -n setup/src/07_app_memory_slices.sh
       - name: Compile setup Python sources
         run: python -m compileall -q setup/src setup/tests setup/tools
-      - name: Run complete test suite
+      - name: Run complete test suite under a restrictive umask
         env:
           PYTHONPATH: setup/src
-        run: python -m unittest discover -s setup/tests -v
+        run: |
+          umask 077
+          python -m unittest discover -s setup/tests -v

@@ -155,6 +155,7 @@ class TransactionTests(unittest.TestCase):
         })
         self.target.parent.mkdir(parents=True)
         self.target.write_bytes(b"partially installed\n")
+        self.target.chmod(0o644)
         self.assertTrue(self.tx.rollback())
         self.assertFalse(self.target.exists())
         self.assertFalse(self.manifest.exists())

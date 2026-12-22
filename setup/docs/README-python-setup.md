@@ -322,6 +322,8 @@ The repository workflow `.github/workflows/validate-setup.yml` runs on relevant 
 
 The follow-up environment correction in commit `a50ffa66` passed GitHub Actions run `50938440608`, job `157248159994`: the conditional NEXT check completed successfully while the script was intentionally absent, legacy phase-07 Bash syntax passed, Python compilation passed, and the complete suite reported **173 tests, OK**. The final host-preparation commit reintroduces `NEXT.sh`; the workflow also triggers on that path so its syntax is checked again. Host validation remains pending until the user runs the final entrypoint.
 
+The 22/12/2026 host report identified four `ConflictError` test failures while Python 3.14.10 and all phase-07 runtime checks passed. Source review found that the failing recovery/phase-01 fixtures relied on the process umask when creating files, although the scenarios require mode `0644`; the production checks correctly reject different metadata. Those fixtures now set `0644` explicitly. The CI suite is also run with `umask 077` so file-mode assumptions are exercised under a restrictive environment. No production transaction or phase-01 code is changed.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

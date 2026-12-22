@@ -140,6 +140,7 @@ class Phase01Tests(unittest.TestCase):
     def test_existing_exact_legacy_file_is_kept_by_rollback(self) -> None:
         self.dropin_dir.mkdir()
         self.dropin.write_text(PHASE01["DROPIN_CONTENT"], encoding="utf-8")
+        self.dropin.chmod(0o644)
         self.run_phase(PHASE01["Mode"].INSTALL)
         self.run_phase(PHASE01["Mode"].ROLLBACK)
         self.assertTrue(self.dropin.is_file())
@@ -151,6 +152,7 @@ class Phase01Tests(unittest.TestCase):
     def test_rollback_without_manifest_preserves_legacy_file(self) -> None:
         self.dropin_dir.mkdir()
         self.dropin.write_text(PHASE01["DROPIN_CONTENT"], encoding="utf-8")
+        self.dropin.chmod(0o644)
         self.run_phase(PHASE01["Mode"].ROLLBACK)
         self.assertTrue(self.dropin.is_file())
         self.assertFalse(self.manifest.exists())
@@ -159,6 +161,7 @@ class Phase01Tests(unittest.TestCase):
     def test_status_accepts_exact_legacy_file_without_claiming_ownership(self) -> None:
         self.dropin_dir.mkdir()
         self.dropin.write_text(PHASE01["DROPIN_CONTENT"], encoding="utf-8")
+        self.dropin.chmod(0o644)
         self.fake_user.daemon_reload()
         self.run_phase(PHASE01["Mode"].STATUS)
         self.assertFalse(self.manifest.exists())
@@ -166,6 +169,7 @@ class Phase01Tests(unittest.TestCase):
     def test_status_rejects_effective_cgroup_mismatch(self) -> None:
         self.dropin_dir.mkdir()
         self.dropin.write_text(PHASE01["DROPIN_CONTENT"], encoding="utf-8")
+        self.dropin.chmod(0o644)
         self.fake_user.daemon_reload()
         (self.cgroup_dir / "cpu.weight").write_text("100\n", encoding="ascii")
         with self.assertRaises(PreflightError):
