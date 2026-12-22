@@ -307,6 +307,12 @@ their concrete exception classes are not yet known. No production code in
 `setup_core/transaction.py` or `01_session_slice.py` has been changed to
 mask or speculate about those failures. The next host collection is needed
 to identify only the exception class names.
+
+The documentation/status update in commit `fdbfa00` was also validated by
+workflow `50943806906`: Python 3.12 job `157266197644` and Python 3.14
+job `157266198154` both completed successfully, with Bash syntax checks,
+compileall and **176 tests, OK**. The final host-preparation commit restores
+`NEXT.sh` only after this successful intermediate CI.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.
 
