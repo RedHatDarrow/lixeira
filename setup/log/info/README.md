@@ -24,3 +24,8 @@ A segunda coleta da fase 08 (`010_fase08_auditoria_somente_leitura_20261222T2016
 A manutenção pontual `tools/maintenance/001_reparar_modo_diretorio_fase08.py` pode criar `012_fase08_modo_privado_<timestamp>.txt`. O relatório registra apenas as classes allowlisted dos metadados, a ação aplicada/dispensada e as verificações de identidade e preservação. A ferramenta nunca registra owner numérico, grupo, caminhos do host, conteúdo ou hashes.
 
 O coletor 010 também reconhece `OK` como marcador estático de drop-in íntegro no caminho de status legado e o normaliza como `EXACT`. Caminhos, conteúdos e demais mensagens continuam descartados.
+
+
+O relatório 014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra a primeira tentativa host de migração legacy→identity-v3: exit code 1, status/dry-run NOT_RUN, catálogo/drop-ins não alterados e nenhuma ação de systemd/install/rollback/Polkit/sudo. A saída de erro da CLI não foi preservada, portanto não identifica a causa histórica.
+
+O coletor tools/info/013_diagnosticar_falha_migracao_legacy_readonly.py gera 015_fase08_diagnostico_falha_migracao_<timestamp>.txt. Ele classifica o estado legado atual e o plano de migração sem aplicar transações; executa apenas status/dry-run, descarta mensagens e saída bruta e compara snapshots antes/depois. Um preflight PASS não prova a causa histórica nem autoriza repetir a migração.

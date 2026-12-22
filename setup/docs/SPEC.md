@@ -735,7 +735,18 @@ O transactor registra as identidades atuais e usa backup/rename por inode. Não 
 
 **Reversibilidade:** se a geração de migração ainda for a geração ativa, `sync --rollback` reconhece sua forma exata e desfaz a transição sem reancorar uma geração KEEP, restaurando o manifesto e `last-transaction.json` legados e removendo o journal identity-v3. Depois de uma geração normal subsequente ser COMMITTED, a retenção do transactor finaliza o backup da geração anterior; o rollback passa então a seguir o contrato identity-v3 normal.
 
-A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. A implementação passou na CI #110 (workflow 51184140972), em Python 3.12 e 3.14. O handoff host está registrado em stats/017; a migração ainda NÃO foi executada e o estado real continua legado.
+A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. A implementação passou na CI #110 (workflow 51184140972), em Python 3.12 e 3.14. O handoff 017 foi executado no host, mas o relatório log/info/014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra legacy_migration_exit_code=1; status e dry-run ficaram NOT_RUN. O relatório confirma que catálogo e drop-ins não foram alterados e que não houve reload, instalação, rollback, Polkit ou sudo. Como a saída da CLI não foi preservada, a causa histórica não pode ser inferida desse relatório. A migração permanece pendente de diagnóstico.
+
+
+### 8.29 Diagnóstico read-only após falha da tentativa legacy→identity-v3
+
+A primeira execução host do handoff 017 terminou com código 1. O relatório 014 preserva apenas códigos de saída e garantias negativas; não preserva a mensagem de erro da CLI. Portanto, não é possível atribuir a falha a TTY, frase de confirmação, metadados, drift ou transação sem nova evidência. Não repetir a operação mutável por tentativa e erro.
+
+O coletor tools/info/013_diagnosticar_falha_migracao_legacy_readonly.py foi criado para classificar o estado atual sem chamar --migrate-legacy, apply, install, rollback ou recover. Ele verifica a ancestry e os metadados privados, classifica o schema do manifesto sem imprimir campos/valores, valida o estado legado exato, tenta capturar as identidades atuais dos arquivos privados e dos drop-ins, executa somente IdentityMutationTransaction.dry_run() e compara o plano ao contrato fixo KEEP/manifest-UPDATE/journal-REMOVE. Também executa os modos somente leitura sync --status e sync --dry-run, com saída descartada, e compara snapshots antes/depois.
+
+O relatório 015 contém somente códigos e estados allowlisted, contagem esperada de drop-ins e códigos de saída. Não contém conteúdo/hash de arquivos, caminhos do host, nomes/UID/GID, PIDs, ambiente, mensagens de exceção ou saída bruta. A coleta não solicita TTY nem frase, não faz transação, não tenta recuperação e não chama systemd, Polkit ou sudo.
+
+Mesmo que o preflight atual passe, isso não reconstrói a causa da execução anterior e não autoriza nova migração. Nesse caso, o resultado significa apenas que o estado atual está pronto para revisão; uma nova execução mutável deverá ser objeto de handoff separado e de nova confirmação explícita.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1326,6 +1337,7 @@ Ferramentas em tools/ não são etapas do runner.
 | info/003_validar_fase01_session_slice.py | Coleta estado sanitizado do drop-in session.slice, propriedades systemd/cgroup, testes, compilação em memória e status/dry-run das fases 01/02; grava em log/info/ e não instala nem altera política. |
 | info/004_inspectar_fase01_runtime_user_control.py | Primeira inspeção dos DropInPaths de session.slice, comparando raízes user.control com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor; relatório 002 revelou três caminhos não classificados e não permite concluir ausência de overrides nessas origens. |
 | info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
+| info/013_diagnosticar_falha_migracao_legacy_readonly.py | Após falha da tentativa host da fase 08, classifica metadados/schema/identidades, valida o plano por dry-run e executa somente sync --status/--dry-run; grava relatório sanitizado 015 em log/info/. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -1478,15 +1490,16 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
 20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
 21. [x] Implementar e aprovar na CI #110 a transição opt-in sync --migrate-legacy: KEEP dos drop-ins, UPDATE do manifesto, REMOVE transacional do journal antigo, confirmação TTY literal, verificação do backup e rollback especial para restaurar o legado. Testes em diretórios temporários; nenhuma execução host.
-22. [ ] Executar a migração opt-in no host via handoff 017, somente após digitar REANCORAR FASE08 LEGADO; revisar o relatório 014. Se recusada ou bloqueada, nenhum estado deve mudar.
-23. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
-24. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser concluída e verificada; manter o TOML atual enquanto o host estiver em legado estrito.
-25. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-26. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-27. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-28. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-29. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
-
+22. [x] Executar o handoff 017 no host e revisar o relatório 014: a migração retornou código 1; status/dry-run ficaram NOT_RUN. O relatório confirma catálogo/drop-ins intactos e nenhuma ação systemd/install/rollback; a causa da CLI não foi preservada.
+23. [ ] Executar o diagnóstico 013 somente leitura para classificar o estado legado atual, a identidade dos objetos, o plano transacional e os modos status/dry-run. Não repetir a migração nesta etapa.
+24. [ ] Revisar o relatório 015. Se o preflight atual passar, preparar um novo handoff separado para nova confirmação explícita; se bloquear, corrigir somente após compreender a causa e aprovar um procedimento restrito.
+25. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
+26. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser concluída e verificada; manter o TOML atual enquanto o host estiver em legado estrito.
+27. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+28. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+29. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+30. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+31. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 ### 16.2 Saneamento dos runners
 
@@ -1633,5 +1646,6 @@ oomctl --no-pager dump
 | 1.73 | 22/12/2026 | Registra o resultado host da auditoria de scopes: 3 Kitty sem avoid, 1 Vivaldi e 1 Chromium não gerenciados, Kando alinhado e quatro scopes não classificados descartados. Bloqueia mudanças no TOML até existir transição explícita e identity-safe do journal legado; remove NEXT.sh após a coleta. |
 | 1.74 | 22/12/2026 | Especifica a transição opt-in legacy→identity-v3, limitada a KEEP dos drop-ins, UPDATE do manifesto e REMOVE/backup do journal legado; exige confirmação TTY literal e inclui rollback especial reversível. Código/testes preparados, CI pendente e nenhuma execução host. |
 | 1.75 | 22/12/2026 | Aprova a transição explícita legacy→identity-v3 na CI #110 (Python 3.12/3.14): mantém drop-ins por KEEP, atualiza manifesto, move o journal antigo para backup transacional e oferece rollback especial ao legado. Publica o handoff para confirmação interativa no host; nenhuma migração executada ainda. |
+| 1.76 | 22/12/2026 | Registra que a primeira tentativa host da migração retornou código 1 sem preservar a mensagem da CLI; impede nova tentativa automática e especifica coletor read-only para classificar schema, metadados, identidades, plano transacional e status/dry-run antes de qualquer novo handoff. |
 
 **Fim da especificação mestre do projeto setup.**
