@@ -19,3 +19,6 @@ O coletor 010 gera `010_fase08_auditoria_somente_leitura_<timestamp>.txt`: compi
 
 
 A segunda coleta da fase 08 (`010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt`) separou owner e modo: owner `EXPECTED`, modo `OTHER`, ancestry e snapshot `PASS`. O gate bloqueou status/dry-run (`NOT_RUN`). O coletor 011 gera `011_fase08_metadados_privados_<timestamp>.txt` e classifica, apenas por `lstat`, os metadados do manifesto e dos journals, sem ler conteúdo ou alterar permissões.
+
+
+A manutenção pontual `tools/maintenance/001_reparar_modo_diretorio_fase08.py` pode criar `012_fase08_modo_privado_<timestamp>.txt`. O relatório registra apenas as classes allowlisted dos metadados, a ação aplicada/dispensada e as verificações de identidade e preservação. A ferramenta nunca registra owner numérico, grupo, caminhos do host, conteúdo ou hashes.

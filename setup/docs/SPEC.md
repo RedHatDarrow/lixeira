@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.64  
+**Versão:** 1.65  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -109,7 +109,8 @@ setup/
 │       ├── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
 │       ├── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
 │       ├── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
-│       └── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
+│       ├── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
+│       └── 007_status_modo_privado_fase08_2026-12-22.md (resultado da inspeção e correção delimitada)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -180,6 +181,9 @@ setup/
     │   ├── 004_inspectar_fase01_runtime_user_control.py
     │   ├── 005_validar_fase01_user_control_paths.py
     │   ├── 006_validar_fase04_readonly.py
+    │   └── README.md
+    ├── maintenance/
+    │   ├── 001_reparar_modo_diretorio_fase08.py
     │   └── README.md
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
@@ -617,6 +621,14 @@ A revisão estática encontrou que a primeira implementação capturava os snaps
 ### 8.20 Handoff da coleta de metadados privados da fase 08
 
 A janela de snapshot do coletor 011 foi corrigida e validada no workflow #95 (`51162193457`): 325 testes PASS em Python 3.12 e 325 em Python 3.14, com compilação e verificações de sintaxe também aprovadas. O commit de handoff acrescenta o `NEXT.sh` raiz como último commit antes da coleta. Sua única ação é mudar para `setup/` e executar `tools/info/011_inspecionar_metadados_fase08_readonly.py` como usuário normal. O coletor usa `lstat` para classificar manifesto e journals, não lê seus conteúdos, não executa comandos da fase 08 e não altera owner/modo. Depois deste commit, não criar novos commits até a revisão do relatório enviado pelo usuário. Não executar `chmod`, `chown`, `sync --install`, `sync --rollback`, systemctl, Polkit, sudo ou o runner central.
+
+### 8.21 Correção restrita do modo do diretório privado da fase 08
+
+O relatório `log/info/011_fase08_metadados_privados_20261222T203420_419088Z.txt` concluiu a coleta com snapshot PASS, 63 fontes compiladas e 325 testes PASS. O diretório privado continuou com owner `EXPECTED` e modo `OTHER`; a ancestry passou. Os metadados de `manifest.json` e `last-transaction.json` foram classificados como PASS; `identity-transaction.json` estava ausente. Nenhum conteúdo foi lido.
+
+Com essa evidência, a única divergência observada é o modo do diretório. A ferramenta pontual `tools/maintenance/001_reparar_modo_diretorio_fase08.py` pode aplicar `0700` somente se revalidar todas as pré-condições: usuário não-root, ancestry segura sem symlinks, owner esperado, modo como única divergência, manifesto e journal legado regulares/privados e journal identity-v3 ausente. A operação abre a cadeia com `DirectoryChain`/no-follow e usa `fchmod` apenas no FD do diretório. Exige preservação da identidade do diretório, owner/grupo e metadados dos três arquivos privados; falha fechada diante de qualquer divergência. É idempotente e grava somente um relatório sanitizado de manutenção.
+
+A correção não é recursiva, não muda owner/grupo, não abre ou modifica o conteúdo dos arquivos, não toca nos drop-ins, não ativa systemd e não executa install/rollback. Depois da correção, `NEXT.sh` executará o coletor 010, que verificará `sync --status` e `sync --dry-run` sob o preflight normal. A CI da nova ferramenta é pré-requisito para o handoff.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1497,5 +1509,6 @@ oomctl --no-pager dump
 | 1.62 | 22/12/2026 | Registra a segunda coleta host da fase 08 e adiciona inspeção independente, somente por metadados, dos arquivos privados quando o modo do diretório bloqueia o preflight. |
 | 1.63 | 22/12/2026 | Corrige a janela dos snapshots do coletor 011 para abranger a coleta inteira e adiciona teste que verifica a ordem das verificações. |
 | 1.64 | 22/12/2026 | Aprova a CI #95 da janela de snapshot corrigida e registra o handoff final da coleta de metadados privados com NEXT.sh como último commit antes da execução host. |
+| 1.65 | 22/12/2026 | Registra a inspeção de metadados do relatório 011 e especifica uma correção condicional, identity-safe e não recursiva do modo do diretório privado antes de repetir status/dry-run. |
 
 **Fim da especificação mestre do projeto setup.**
