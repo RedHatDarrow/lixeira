@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.67  
+**Versão:** 1.68  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -112,7 +112,8 @@ setup/
 │       ├── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
 │       ├── 007_status_modo_privado_fase08_2026-12-22.md (resultado da inspeção e correção delimitada)
 │       ├── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
-│       └── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
+│       ├── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
+│       └── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -639,6 +640,10 @@ A revisão da saída de `_legacy_status()` mostrou que cada drop-in legado ínte
 ### 8.23 Correção da fixture do teste de status legado
 
 A CI #100 (`51166378563`) falhou nos dois jobs somente no teste novo que verifica o marcador `OK`: a fixture escreveu os caracteres de escape `\\n` literalmente, sem separar as linhas. O parser recebeu uma única linha e não contou os marcadores seguintes. A fixture foi corrigida para construir explicitamente quatro linhas com `chr(10).join()`; a lógica do coletor e o código de produção da fase 08 não foram alterados. A nova CI é necessária antes do handoff.
+
+### 8.24 Handoff final da correção de modo e auditoria fase 08
+
+As ferramentas de manutenção restrita e de auditoria 010 passaram na matriz: workflow #98 (`51165813202`), 329 testes em Python 3.12 e 329 em Python 3.14; workflow #101 (`51166763538`), 330 testes em ambas as versões após a correção da fixture de `OK` legado. A remoção do entrypoint da coleta anterior passou no workflow #99 (`51166036882`). O commit final adiciona o `NEXT.sh` como último commit antes da interação. Ele executa `tools/maintenance/001_reparar_modo_diretorio_fase08.py` como usuário normal e, somente se a ferramenta concluir com sucesso, chama `tools/info/010_auditar_fase08_readonly.py`. A manutenção só pode aplicar `fchmod(0700)` no diretório se owner, ancestry, manifesto, journal legado e ausência do journal identity-v3 continuarem exatamente como revalidados; caso contrário aborta sem corrigir. Depois, o coletor executa somente `sync --status` e `sync --dry-run`. Não executar sudo, chown, alterações recursivas, install, rollback, systemd ou o runner central. Nenhum commit posterior será feito enquanto o resultado host estiver pendente.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1522,5 +1527,6 @@ oomctl --no-pager dump
 | 1.65 | 22/12/2026 | Registra a inspeção de metadados do relatório 011 e especifica uma correção condicional, identity-safe e não recursiva do modo do diretório privado antes de repetir status/dry-run. |
 | 1.66 | 22/12/2026 | Corrige a classificação do coletor 010 para tratar o marcador OK do status legado como drop-in exato, evitando falso FAIL no relatório da fase 08. |
 | 1.67 | 22/12/2026 | Corrige a fixture do teste de normalização do marcador OK legado, que antes continha escapes de nova linha literais e fazia o parser receber uma única linha. |
+| 1.68 | 22/12/2026 | Aprova a manutenção restrita e o parser legado nas CI #98/#101 e registra o handoff final que ajusta somente o modo do diretório privado antes de repetir status/dry-run. |
 
 **Fim da especificação mestre do projeto setup.**
