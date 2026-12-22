@@ -63,10 +63,10 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
             "FAIL: test_alpha (test_core.CoreTests.test_alpha)\n"
             "Traceback (most recent call last):\n"
             '  File "/home/private/test.py", line 4, in test_alpha\n'
-            "PermissionError: /home/private/secret\n"
+            "    setup_core.errors.PermissionError: /home/private/secret\n"
             "ERROR: test_beta (test_runner.RunnerTests.test_beta)\n"
             "Traceback (most recent call last):\n"
-            "AssertionError: private host data\n"
+            "builtins.AssertionError: private host data\n"
         )
         issues = MODULE.parse_test_issues(output)
         self.assertEqual(len(issues), 2)
@@ -105,6 +105,7 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         )
         report = MODULE.render_report(**common)
         self.assertIn("unittest_issue_count: 13", report)
+        self.assertRegex(report, r"python_runtime: \\d+\\.\\d+\\.\\d+")
         self.assertIn("unittest_issue_01: FAIL test_sample.SampleTests.test_case_0 AssertionError", report)
         self.assertIn("unittest_issues_omitted: 1", report)
         self.assertNotIn("/home/private", report)

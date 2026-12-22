@@ -267,12 +267,17 @@ OOMD prerequisite, active cgroup memory.low/io.weight, and phase-07 dry-run
 all pass. All three managed phase-07 drop-ins are exact, the legacy manifest
 is valid/committed, and the Kando service/scope drop-ins remain exact with no
 legacy scope override present. The manifest still lacks device/inode identity.
-The report's global result is FAIL only because 173 host unittest cases ended
-with exit code 1; the GitHub Actions run for commit `1a2955f` passed the same
-173-test suite. At this point the collector discards the failing test names
-and exception details, so the discrepancy is not yet diagnosed. A follow-up
-collector revision records only bounded static test identifiers and exception
-class names; it never includes exception messages or traceback paths.
+The newer host report
+`log/info/007_fase07_auditoria_somente_leitura_20261222T011132_859375Z.txt`
+(2026-12-22 01:11:32 UTC) records 176 tests with exit code 1 and four errors:
+one in prepared-transaction recovery and three in phase-01 legacy-file/status
+tests. The collector recognized the static test identifiers, but reported
+their exception type as UNKNOWN because its pattern did not recognize the
+module-qualified/indented exception line. The next diagnostic revision fixes
+that extraction and records the runtime version. CI has passed all 176 tests
+under its previous default Python, but Python 3.14 was not yet part of the
+matrix; the revised workflow runs both 3.12 and 3.14 before requesting another
+host collection.
 The first CI for that diagnostic revision (run `50941478185`) passed
 compileall and both Bash syntax checks, but two new collector tests failed:
 the generated regex had over-escaped parentheses and the synthetic unittest
@@ -283,8 +288,10 @@ The corrected diagnostic collector is validated by GitHub Actions run
 `50941895734`, job `157259803709`, for commit `41ba4ce`: both Bash
 syntax checks and Python compileall passed, and the complete suite reported
 **176 tests, OK**. This is automated code validation, not a replacement for
-the host audit. A final `NEXT.sh` entrypoint is restored for one more
-sanitized host collection; it only runs collector 009 as the regular user.
+the host audit. The next diagnostic pass adds module-qualified exception
+class recognition and records the Python version. GitHub Actions now runs the
+suite under Python 3.12 and 3.14 to check the host's runtime generation.
+A final `NEXT.sh` entrypoint will be restored only after that matrix passes.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.
 

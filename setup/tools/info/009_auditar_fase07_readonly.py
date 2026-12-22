@@ -110,7 +110,8 @@ SAFE_TEST_HEADER_RE = re.compile(
     r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)"
 )
 SAFE_EXCEPTION_RE = re.compile(
-    r"(?m)^([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
+    r"(?m)^[ \\t]*(?:[A-Za-z_][A-Za-z0-9_]*\\.)*"
+    r"([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
 )
 
 
@@ -622,6 +623,7 @@ def render_report(
         f"unittest_result: {test_state}",
         f"unittest_count: {count if count is not None else 'UNAVAILABLE'}",
         f"unittest_exit_code: {tests.returncode if tests.returncode is not None else 'UNAVAILABLE'}",
+        f"python_runtime: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
         f"bash_phase07_syntax: {bash_state}",
         "",
         "POLÍTICA DO CATÁLOGO",
