@@ -1,0 +1,46 @@
+AUDITORIA SANITIZADA — METADADOS PRIVADOS DA FASE 08
+Coletado em UTC: 2026-12-22T20:34:20+00:00
+Escopo: compilação em memória, unittest, metadados lstat e snapshot antes/depois.
+
+VALIDAÇÃO DO COLETOR E DO PROJETO
+python_compile: PASS
+python_sources_compiled: 63
+python_compile_failures: 0
+unittest_result: PASS
+unittest_count: 325
+python_runtime: 3.14.10
+
+DIRETÓRIO PRIVADO
+phase08_state_directory: UNSAFE_MODE
+phase08_state_directory_owner: EXPECTED
+phase08_state_directory_mode: OTHER
+phase08_state_ancestry: PASS
+
+METADADOS DOS ARQUIVOS PRIVADOS
+phase08_manifest_metadata: PASS
+phase08_identity_journal_metadata: ABSENT
+phase08_legacy_journal_metadata: PASS
+
+SNAPSHOT ANTES/DEPOIS
+phase08_private_metadata_paths_unchanged: PASS
+
+GARANTIAS DE ESCOPO
+private_file_contents_or_hashes_read: NO
+persistent_system_configuration_write_attempted: NO
+private_state_owner_or_mode_changed: NO
+systemd_daemon_reload_or_unit_start_attempted: NO
+phase08_status_or_dry_run_attempted: NO
+sync_install_or_rollback_attempted: NO
+polkit_or_sudo_invoked: NO
+subprocess_shell_used: NO
+raw_command_output_written: NO
+host_paths_or_user_identifiers_written: NO
+
+RESULTADO_COLETA: PASS
+RESULTADO_METADADOS_PRIVADOS: FAIL
+
+INTERPRETAÇÃO
+- Os estados dos arquivos vêm somente de lstat; nenhum conteúdo foi aberto.
+- PASS exige arquivo regular, owner esperado, modo 0600 e link count 1.
+- UNKNOWN significa que a estrutura não permitiu classificar o objeto com segurança.
+- A coleta não corrige permissões, ownership ou conteúdo e não autoriza instalação.
