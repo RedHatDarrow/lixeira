@@ -32,3 +32,6 @@ O coletor tools/info/013_diagnosticar_falha_migracao_legacy_readonly.py gera 015
 
 
 A primeira execução do coletor 013 foi interrompida antes de executar comandos da fase 08 por uma chamada a uma função auxiliar inexistente; por isso não gerou relatório. Após a correção e aprovação da CI #115 (365 testes em cada versão), o coletor 013 volta a gerar `015_fase08_diagnostico_falha_migracao_<timestamp>.txt` com somente classificações allowlisted. A função local de inspeção usa `lstat`; conteúdo e mensagens de erro não são registrados.
+
+
+O relatório 015 da coleta corrigida confirmou todos os pré-requisitos como PASS, mas registrou `current_migration_preflight: BLOCKED` por erro no agregador: o schema válido `EXACT_LEGACY_SCHEMA` era comparado com o literal `PASS`. A classificação foi corrigida e protegida por testes; a próxima execução cria relatório `016_fase08_diagnostico_falha_migracao_<timestamp>.txt`. O relatório 015 permanece como evidência imutável e não autorizou migração.

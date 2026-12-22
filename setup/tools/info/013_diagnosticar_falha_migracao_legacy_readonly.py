@@ -18,7 +18,7 @@ PROJECT_ROOT = Path(__file__).absolute().parents[2]
 SRC = PROJECT_ROOT / "src"
 TOOLS_INFO = PROJECT_ROOT / "tools" / "info"
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
-REPORT_PREFIX = "015_fase08_diagnostico_falha_migracao"
+REPORT_PREFIX = "016_fase08_diagnostico_falha_migracao"
 PHASE08_PATH = SRC / "08_app_policy.py"
 BASE_COLLECTOR_PATH = TOOLS_INFO / "010_auditar_fase08_readonly.py"
 TIMEOUT_SECONDS = 120
@@ -108,6 +108,44 @@ def verify_migration_plan(
     expected[str((state_dir / PHASE.TRANSACTION_NAME).expanduser().absolute())] = "REMOVE"
     actual = {str(path): operation for path, operation in plan}
     return "PASS" if actual == expected and len(plan) == len(expected) else "CONTRACT_MISMATCH"
+
+def classify_current_preflight(
+    checks: dict[str, str],
+    *,
+    status_state: str,
+    dry_run_state: str,
+    snapshot_state: str,
+) -> str:
+    """Classify only a fully verified exact legacy state as review-ready."""
+    if checks.get("manifest_schema") == "IDENTITY_V3":
+        return "IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE"
+
+    required_pass = (
+        checks.get("state_ancestry") == "PASS"
+        and checks.get("private_state") == "PASS"
+        and checks.get("catalogue") == "PASS"
+        and checks.get("manifest_schema") == "EXACT_LEGACY_SCHEMA"
+        and checks.get("legacy_state_exactness") == "PASS"
+        and checks.get("private_identity_capture") == "PASS"
+        and checks.get("identity_dry_run_plan") == "PASS"
+    )
+    private_metadata_exact = (
+        checks.get("private_manifest_metadata") == "PASS"
+        and checks.get("legacy_journal_metadata") == "PASS"
+        and checks.get("identity_journal_metadata") == "ABSENT"
+    )
+    readonly_checks_pass = (
+        status_state == "PASS"
+        and dry_run_state == "PASS"
+        and snapshot_state == "PASS"
+    )
+    return (
+        "PASS"
+        if required_pass and private_metadata_exact and readonly_checks_pass
+        else "BLOCKED"
+    )
+
+
 
 
 
@@ -400,29 +438,12 @@ def collect() -> str:
     after = BASE.snapshot_paths(snapshot_paths)
     snapshot_state = "PASS" if before == after else "CHANGED"
 
-    current_required = (
-        "state_ancestry", "private_state", "catalogue", "manifest_schema",
-        "legacy_state_exactness", "private_identity_capture", "identity_dry_run_plan",
+    current_preflight = classify_current_preflight(
+        checks,
+        status_state=status_state,
+        dry_run_state=dry_run_state,
+        snapshot_state=snapshot_state,
     )
-    file_metadata_exact = (
-        checks["private_manifest_metadata"] == "PASS"
-        and checks["legacy_journal_metadata"] == "PASS"
-        and checks["identity_journal_metadata"] == "ABSENT"
-    )
-    if checks["manifest_schema"] == "IDENTITY_V3":
-        current_preflight = "IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE"
-    else:
-        current_preflight = (
-            "PASS"
-            if (
-                all(checks.get(key) == "PASS" for key in current_required)
-                and file_metadata_exact
-                and status_state == "PASS"
-                and dry_run_state == "PASS"
-                and snapshot_state == "PASS"
-            )
-            else "BLOCKED"
-        )
     historical_failure = "NOT_RECONSTRUCTABLE_FROM_REPORT_014"
     return render_report(
         collected_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),

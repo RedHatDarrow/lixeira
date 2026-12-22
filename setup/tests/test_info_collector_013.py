@@ -179,5 +179,80 @@ class Phase08MigrationFailureProbeTests(unittest.TestCase):
 
 
 
+    @staticmethod
+    def _valid_legacy_preflight_checks() -> dict[str, str]:
+        return {
+            "state_ancestry": "PASS",
+            "private_state": "PASS",
+            "catalogue": "PASS",
+            "manifest_schema": "EXACT_LEGACY_SCHEMA",
+            "legacy_state_exactness": "PASS",
+            "private_identity_capture": "PASS",
+            "identity_dry_run_plan": "PASS",
+            "private_manifest_metadata": "PASS",
+            "legacy_journal_metadata": "PASS",
+            "identity_journal_metadata": "ABSENT",
+        }
+
+    def test_current_preflight_accepts_exact_legacy_schema(self) -> None:
+        checks = self._valid_legacy_preflight_checks()
+        result = MODULE.classify_current_preflight(
+            checks,
+            status_state="PASS",
+            dry_run_state="PASS",
+            snapshot_state="PASS",
+        )
+        self.assertEqual(result, "PASS")
+
+    def test_current_preflight_does_not_treat_identity_v3_as_legacy(self) -> None:
+        checks = self._valid_legacy_preflight_checks()
+        checks["manifest_schema"] = "IDENTITY_V3"
+        result = MODULE.classify_current_preflight(
+            checks,
+            status_state="PASS",
+            dry_run_state="PASS",
+            snapshot_state="PASS",
+        )
+        self.assertEqual(
+            result,
+            "IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE",
+        )
+
+    def test_current_preflight_blocks_unknown_manifest_schema(self) -> None:
+        checks = self._valid_legacy_preflight_checks()
+        checks["manifest_schema"] = "UNKNOWN_FIELDS"
+        result = MODULE.classify_current_preflight(
+            checks,
+            status_state="PASS",
+            dry_run_state="PASS",
+            snapshot_state="PASS",
+        )
+        self.assertEqual(result, "BLOCKED")
+
+    def test_current_preflight_blocks_any_failed_metadata_or_readonly_gate(self) -> None:
+        cases = (
+            ("private_manifest_metadata", "UNSAFE_METADATA", "PASS", "PASS", "PASS"),
+            ("identity_journal_metadata", "PASS", "PASS", "PASS", "PASS"),
+            ("legacy_state_exactness", "DRIFT", "PASS", "PASS", "PASS"),
+            ("identity_dry_run_plan", "CONTRACT_MISMATCH", "PASS", "PASS", "PASS"),
+            (None, None, "NONZERO_EXIT", "PASS", "PASS"),
+            (None, None, "PASS", "NONZERO_EXIT", "PASS"),
+            (None, None, "PASS", "PASS", "CHANGED"),
+        )
+        for key, value, status, dry_run, snapshot in cases:
+            with self.subTest(key=key, status=status, dry_run=dry_run, snapshot=snapshot):
+                checks = self._valid_legacy_preflight_checks()
+                if key is not None:
+                    checks[key] = value
+                result = MODULE.classify_current_preflight(
+                    checks,
+                    status_state=status,
+                    dry_run_state=dry_run,
+                    snapshot_state=snapshot,
+                )
+                self.assertEqual(result, "BLOCKED")
+
+
+
 if __name__ == "__main__":
     unittest.main()

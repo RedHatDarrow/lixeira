@@ -397,6 +397,11 @@ O novo NEXT.sh executa exclusivamente esse coletor. Ele não solicita a frase de
 A primeira execução do handoff de diagnóstico terminou imediatamente com `AttributeError`, antes dos comandos `sync --status` e `sync --dry-run`. A causa foi uma chamada a `BASE.inspect_private_files()`, função inexistente no coletor 010; os testes isolados anteriores não cobriam esse ponto de integração. O coletor 013 agora classifica localmente os metadados do manifesto e dos dois journals, somente por `lstat`, sem abrir seus conteúdos. Foram adicionados quatro testes; a suíte completa passou com 365 testes em Python 3.12 e 3.14 na CI #115 (run 51201916606). O handoff atualizado executa apenas o coletor corrigido e não inicia migração, instalação, rollback ou recovery.
 
 
+### Resultado do relatório 015 e correção do agregador
+
+O relatório `015_fase08_diagnostico_falha_migracao_20261222T235524_802149Z.txt` confirmou catálogo, estado privado, manifesto legado, journal, nove drop-ins, captura de identidades, plano `KEEP/UPDATE/REMOVE`, `sync --status`, `sync --dry-run` e snapshots como `PASS`. O resultado final `BLOCKED` foi causado por um erro no agregador: ele comparava `manifest_schema` com `PASS`, embora o classificador represente corretamente o schema com `EXACT_LEGACY_SCHEMA`. A função `classify_current_preflight()` agora compara essa classificação explicitamente e conserva os demais gates; quatro regressões protegem o caso válido e os bloqueios. A próxima coleta usa o prefixo `016_`; nenhuma migração foi executada ou autorizada pelo relatório 015.
+
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

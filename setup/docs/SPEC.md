@@ -748,6 +748,8 @@ O relatório 015 contém somente códigos e estados allowlisted, contagem espera
 
 Mesmo que o preflight atual passe, isso não reconstrói a causa da execução anterior e não autoriza nova migração. Nesse caso, o resultado significa apenas que o estado atual está pronto para revisão; uma nova execução mutável deverá ser objeto de handoff separado e de nova confirmação explícita.
 
+O primeiro relatório 015, gerado depois da correção do `AttributeError`, mostrou todos os pré-requisitos legados, metadados, plano transacional, `sync --status`, `sync --dry-run` e snapshot como `PASS`, mas terminou com `current_migration_preflight: BLOCKED`. A revisão do agregador identificou um falso bloqueio: `manifest_schema` é uma classificação e o valor válido é `EXACT_LEGACY_SCHEMA`, não `PASS`; o código comparava todos os campos pelo literal `PASS`. O agregador foi separado em `classify_current_preflight()`, que aceita somente o schema legado exato e mantém os gates de metadados, dry-run, comandos read-only e snapshot. Quatro regressões cobrem o estado válido, identity-v3, schema desconhecido e falhas de cada gate. A próxima coleta gera relatório 016, distinguindo a classificação corrigida do relatório 015 sem sobrescrever a evidência anterior.
+
 A primeira execução do coletor 013 foi interrompida por uma falha de integração: o código chamava `BASE.inspect_private_files()`, método inexistente no coletor 010. O `AttributeError` ocorreu antes de `sync --status` e `sync --dry-run`; a coleta não produziu relatório e não alterou arquivos do host. A correção implementa a classificação dos três arquivos privados no próprio coletor 013, usando exclusivamente `lstat` e validando tipo, owner, modo 0600, link count e tamanho, sem abrir conteúdo. Quatro testes de regressão cobrem arquivos ausentes, metadados, symlinks, hardlinks e o contrato do módulo auxiliar. A revisão de código passou na CI #115 (run 51201916606): compilação e 365 testes em Python 3.12 e 3.14. O handoff final recoloca `NEXT.sh` somente depois dessa aprovação.
 
 ## 9. zram e parâmetros de memória do kernel
@@ -1651,5 +1653,7 @@ oomctl --no-pager dump
 | 1.76 | 22/12/2026 | Registra que a primeira tentativa host da migração retornou código 1 sem preservar a mensagem da CLI; impede nova tentativa automática e especifica coletor read-only para classificar schema, metadados, identidades, plano transacional e status/dry-run antes de qualquer novo handoff. |
 
 | 1.77 | 22/12/2026 | Corrige a falha de integração do coletor 013 ao classificar metadados privados por `lstat`, adiciona quatro testes de regressão e registra a CI #115 aprovada antes do novo handoff read-only. |
+
+| 1.78 | 22/12/2026 | Corrige falso bloqueio do coletor 013: o agregador passa a exigir `EXACT_LEGACY_SCHEMA` explicitamente, preserva os gates read-only e privados, adiciona quatro regressões e reserva o relatório 016 para a nova coleta. |
 
 **Fim da especificação mestre do projeto setup.**
