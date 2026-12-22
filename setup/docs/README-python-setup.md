@@ -320,24 +320,41 @@ drop-ins as exact. Do not recreate the missing legacy override or change the
 catalogue without new evidence and an explicit policy requirement.
 
 The read-only lifecycle CI `50972022290` passed 232 tests under Python 3.12
-and 232 under Python 3.14. The phase-08 CLI/read-only lifecycle and isolated tests have now been updated;
-the TOML catalogue, installed drop-ins and host configuration remain unchanged.
-The selected architecture is a new `IdentityMutationTransaction` using
-same-directory stages/backups, hard-link no-replace for CREATE,
-`renameat2(RENAME_EXCHANGE)` for UPDATE, and `renameat2(RENAME_NOREPLACE)` for
-REMOVE, with object identities and a recoverable journal. The design and
-acceptance criteria are in docs/stats/061. This is a design decision only;
-only the low-level filesystem primitives are now implemented: `DirectoryChain`,
-`MutationObjectIdentity`, fd-relative capture/staging, hard-link no-replace, and
-`renameat2` exchange/no-replace. Fourteen primitive tests were added; see
-stats/062. The first CI run `50974173750` found one fixture mode mismatch under
-`umask 077`; stats/063 records an explicit `chmod(0o644)` test-only fix. The
-next run `50974647916` caught that the follow-up Git tree had accidentally
-omitted the new module path; stats/064 records the tree correction. The
-The CI run `50975055713` passed **246 tests under Python 3.12 and 246 under
-Python 3.14**, with `compileall` and Bash syntax validation. The high-level
-transaction class, journal, recovery, rollback and phase-08 integration remain
-pending.
+and 232 under Python 3.14. The phase-08 CLI/read-only lifecycle and catalogue
+tests were updated without changing the TOML catalogue, installed drop-ins or
+host configuration.
+
+The selected identity-safe architecture is documented in docs/stats/061.
+The low-level Linux primitives are in `setup_core/identity_mutation.py`:
+`DirectoryChain`, `MutationObjectIdentity`, fd-relative capture/staging,
+hard-link no-replace and `renameat2` exchange/no-replace. Their 14 tests and
+the CI sequence are recorded in stats/062–065. The final workflow
+`50975055713` passed 246 tests under Python 3.12 and 246 under Python 3.14,
+with `compileall` and Bash syntax validation. The earlier fixture and Git-tree
+failures were corrected and retained in the incremental history.
+
+The first file-level high-level layer is now present in
+`setup_core/identity_mutation_transaction.py`. It exposes
+`IdentityMutationRequest` and `IdentityMutationTransaction` for CREATE,
+KEEP, UPDATE and REMOVE, plus `dry_run()`, `status()`, `apply()`,
+`rollback()` and `recover()`. It uses a private versioned journal, identity
+checks through dirfds, directory locking, same-directory stages/backups,
+conditional rollback, and retryable `activation_pending`. The new
+`tests/test_identity_mutation_transaction.py` contains 34 isolated tests.
+
+Local syntax compilation and all 34 tests passed in a temporary development
+harness that supplied a substitute implementation of the low-level primitive
+interface. This is preliminary local evidence only: CI against the repository's
+real `identity_mutation.py` is pending and must be the acceptance gate.
+
+Important limits remain: all target parent directories must already exist;
+the class does not yet create or roll back managed directory trees. One active
+journal blocks a subsequent `apply()` until rollback; generation handoff and
+backup cleanup after a later successful commit are not implemented. A stage
+whose identity was not persisted is preserved and leaves `rollback_failed`.
+There is no integration with `08_app_policy.py`, no legacy manifest/transaction
+compatibility, and no host or live systemd validation. Do not call
+`sync --install` or `sync --rollback` to test this layer.
 
 ## Runner
 

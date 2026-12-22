@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.49  
+**Versão:** 1.50  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -537,9 +537,23 @@ A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` 
 
 ### 8.8 Primitivas de filesystem para a transação
 
-A primeira camada de implementação foi adicionada em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`, `MutationObjectIdentity` captura e valida identidade por dirfd, e os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`.
+A camada de baixo nível está em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`; `MutationObjectIdentity` e `capture_object_at()` registram device/inode, UID/GID, modo, tamanho e SHA-256; os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`. A suíte `tests/test_identity_mutation.py` tem 14 casos isolados.
 
-Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A primeira matriz `50974173750` encontrou uma expectativa de modo incorreta no fixture sob `umask 077`; stats/063 registra a correção explícita com `chmod(0o644)`, sem alteração das primitivas. A CI final `50975055713` passou com 246 testes em Python 3.12 e 246 em Python 3.14, compileall e sintaxe Bash PASS. A omissão temporária do módulo na árvore intermediária e sua restauração estão registradas em stats/064. A execução `50974647916` depois da correção encontrou `ModuleNotFoundError` porque o commit de fixture foi montado sobre uma árvore-base antiga e omitiu o arquivo do módulo; a correção de árvore está registrada em stats/064. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
+A sequência de CI dessa camada está encerrada: a primeira execução `50974173750` falhou apenas pela expectativa de modo do fixture sob `umask 077`, corrigida em stats/063. A execução `50974647916` encontrou a omissão de `identity_mutation.py` numa árvore intermediária, corrigida em stats/064. A CI final `50975055713` passou com 246 testes em Python 3.12 e 246 em Python 3.14, `compileall` e sintaxe Bash PASS, conforme stats/065. Isso valida as primitivas, não a transação de alto nível.
+
+### 8.9 Primeiro núcleo file-level da transação identity mutation
+
+Foi introduzido `src/setup_core/identity_mutation_transaction.py`, com `IdentityMutationRequest` e `IdentityMutationTransaction`, sem alterar `FileTransaction` ou `IdentityFileTransaction`. O núcleo implementa CREATE/KEEP/UPDATE/REMOVE por identidade de objeto e dirfd:
+- CREATE usa stage e hard link no-replace;
+- KEEP verifica a identidade explícita de um objeto pré-existente;
+- UPDATE usa `renameat2(RENAME_EXCHANGE)` e mantém o objeto anterior como backup;
+- REMOVE usa `renameat2(RENAME_NOREPLACE)` para guardar o objeto em backup.
+
+O journal versionado `identity-mutation-v1` registra identidade dos objetos e dos diretórios-pai, é protegido por diretório privado e flock advisory, e mantém estados `prepared`, `committed` e `rollback_failed`. `apply()`, `rollback()` e `recover()` fazem classificação por objetos efetivos em vez de confiar somente em flags de progresso. `activation_pending` permite retry da ativação externa.
+
+A primeira suíte `tests/test_identity_mutation_transaction.py` contém 34 testes isolados. A compilação sintática e os 34 testes passaram localmente em harness temporário com substituto da interface das primitivas; **a CI do novo núcleo usando o módulo real continua pendente**. O registro 066 documenta a implementação e as limitações.
+
+Esta ainda não é a integração da fase 08. Os diretórios-pai dos alvos precisam existir; não há criação/rollback identity-safe desses diretórios. Um journal ativo bloqueia o próximo `apply()` até rollback; rotação de gerações e limpeza dos backups após um novo commit completo não foram implementadas. Se um stage existir sem identidade persistida, a recuperação falha fechada e o preserva. O manifesto legado da fase 08 ainda não é interpretado, convertido ou revertido por esta camada. Não executar `sync --install` ou `sync --rollback` nem conectar a classe ao fluxo real antes de completar os próximos itens e aprovar a CI.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1270,9 +1284,9 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 9. [x] Criar a primeira suíte isolada de catálogo/padrões/precedência/geração/Kando; CI aprovada com 228 testes em Python 3.12/3.14.
 10. [x] Tornar status/dry-run/validação do catálogo livres de criação de diretório privado e lock file; flock compartilhado/exclusivo no diretório de catálogo; CI aprovada com 232 testes em Python 3.12/3.14.
 11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
-12. [x] Implementar as primeiras primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062. A classe transacional ainda não existe.
-13. [ ] Implementar a classe de transação completa com journal versionado, PREPARED/COMMITTED/rollback_failed, backups persistentes, recovery e activation_pending. Não modificar os contratos existentes de `FileTransaction`/`IdentityFileTransaction`.
-14. [ ] Cobrir CREATE/KEEP/UPDATE/REMOVE, rollback, crashes em cada fronteira, substituição externa com bytes idênticos, symlinks/ancestrais, hardlinks, concorrência e legado; aprovar CI Python 3.12/3.14.
+12. [x] Implementar as primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062 e aprovar 246 testes em Python 3.12/3.14 na CI (stats/065).
+13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos de `FileTransaction`/`IdentityFileTransaction`; 34 testes locais em harness isolado, CI ainda pendente (stats/066).
+14. [ ] Completar ciclo de vida identity-safe dos diretórios-pai, rotação/handoff de gerações do journal e retenção/limpeza de backups; ampliar cobertura crash/recovery/rollback, symlinks/ancestrais, hardlinks, concorrência e activation_pending; aprovar CI Python 3.12/3.14 com as primitivas reais.
 15. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar a compatibilidade legada sem conversão ou adoção automática.
 16. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
 17. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
@@ -1296,7 +1310,7 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- Fase 08 permanece ferramenta especializada Python. A auditoria estática inicial (stats/054) encontrou efeitos privados em status/dry-run, journal sem identidade por objeto, validação de filesystem incompleta e ausência de testes dedicados. Preservar o CLI de catálogo; projetar transação CREATE/KEEP/UPDATE/REMOVE e testes antes de integrar a fundação compartilhada. Não usar IdentityFileTransaction isoladamente para UPDATE/REMOVE.
+- A fase 08 permanece ferramenta especializada Python e seu CLI/catálogo TOML devem ser preservados. A primeira suíte de catálogo e o ciclo read-only estão aprovados; o núcleo file-level `IdentityMutationTransaction` agora existe isoladamente (stats/066), mas ainda não substitui o caminho antigo de sincronização. A integração exige antes o ciclo de diretórios-pai, rotação de gerações/backups, compatibilidade estrita do manifesto legado e CI completa. Não usar `IdentityFileTransaction` isoladamente para UPDATE/REMOVE, não converter/adotar o legado e não executar install/rollback.
 - Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
@@ -1401,5 +1415,6 @@ oomctl --no-pager dump
 | 1.47 | 22/12/2026 | Corrige o fixture do teste de captura de identidade para aplicar explicitamente modo 0644 sob umask 077; somente testes/documentação alterados, sem mudança de produção. |
 | 1.48 | 22/12/2026 | Corrige a árvore Git que omitiu `setup_core/identity_mutation.py` durante a correção do fixture; restaura o módulo e registra a causa na CI 50974647916, sem alterar a implementação. |
 | 1.49 | 22/12/2026 | Registra a CI aprovada das primitivas identity mutation: 246 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; classe transacional ainda pendente. |
+| 1.50 | 22/12/2026 | Adiciona o primeiro núcleo file-level IdentityMutationTransaction e 34 testes locais em harness isolado; CI real, ciclo de diretórios, rotação de backups e integração à fase 08 continuam pendentes. |
 
 **Fim da especificação mestre do projeto setup.**
