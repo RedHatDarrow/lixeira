@@ -1,12 +1,14 @@
-# Síntese consolidada do projeto — Omarchy 4.6 → CachyOS + Hyprland
+# Diário técnico consolidado do projeto — Omarchy 4.6 → CachyOS + Hyprland
 
-**Consolidação:** 20/12/2026  
-**Período dos registros:** 05/12/2026–19/12/2026  
+**Consolidação integral:** 22/12/2026  
+**Período coberto:** 05/12/2026–22/12/2026  
 **Repositório:** RedHatDarrow/lixeira  
 **Projeto:** setup/  
-**Branch de referência:** main
+**Branch de referência:** main  
+**HEAD auditado:** f7a5abd1704ecfa9ef41348b6ae071020ade9039  
+**Fontes absorvidas:** todos os 72 registros existentes em docs/stats, de 001 a 072, sem lacunas.
 
-Este documento consolida, para fins de continuidade, o conteúdo relevante dos 23 registros incrementais consultados durante a organização do projeto. A pasta docs/stats/ contém intencionalmente somente este arquivo. Os registros individuais originais e a antiga subpasta old/ não fazem parte da árvore atual; quando for necessária auditoria literal da evolução, consulte o histórico de commits do Git. Esta síntese é a referência única de retomada do estado do projeto.
+A versão-base deste arquivo, criada em 20/12, consolidava 23 registros iniciais e preservava a fotografia funcional conhecida até 19/12. Esta revisão integra a evolução completa dos 72 arquivos numerados 001–072 existentes em 22/12, mantendo os detalhes técnicos da base e incorporando decisões, implementações, falhas, testes, CI, evidências host e continuidade. A pasta docs/stats passa a conter somente este diário vivo. Os commits anteriores preservam os arquivos 002–072 para auditoria histórica; eles deixam de ser documentos ativos separados.
 
 ---
 
@@ -228,15 +230,15 @@ Conteúdo:
 
 A política usa PSI de pressão real, não a ocupação da swap como gatilho de encerramento. Essa decisão foi tomada para evitar encerramentos indevidos apenas porque a zram está cheia.
 
-### 6.3 UID 60578
+### 6.3 UID legado não associado
 
-O dump global do oomd ainda mostrou caminhos sob user-60578, mas a coleta de 19/12 não encontrou usuário local, unidade carregada, cgroup real ou sessão loginctl para esse UID. São referências órfãs fora da árvore do UID 1000. Não reiniciar oomd nem alterar políticas para limpar essa listagem sem novas evidências.
+O dump global do oomd ainda mostrou caminhos sob user-<UID legado>, mas a coleta de 19/12 não encontrou usuário local, unidade carregada, cgroup real ou sessão loginctl para esse UID. São referências órfãs fora da árvore do UID 1000. Não reiniciar oomd nem alterar políticas para limpar essa listagem sem novas evidências.
 
 ---
 
 ## 7. Catálogo central e fase 08
 
-A fase 08 está instalada e funcional. A fonte da verdade é data/app-policy.toml; a ferramenta especializada é src/08_app_policy.py.
+Na fotografia de 20/12, a sincronização de catálogo então existente já havia sido aplicada e os nove drop-ins esperados foram verificados. Isso descreve a política preexistente do host naquela data; não comprova que a nova integração identity-v3 dos registros 070–072 foi instalada ou validada no host. No HEAD auditado em 22/12, a ferramenta especializada continua sendo src/08_app_policy.py e a nova integração ainda aguarda CI aprovada.
 
 O catálogo foi validado com 10 aplicações e 3 grupos:
 
@@ -344,7 +346,7 @@ A limitação importante: FileTransaction opera no contexto de permissões do pr
 
 ### 10.3 Migrações de fases para Python
 
-src/06_oomd_tuning.py foi a primeira etapa legada migrada para Python; src/02_session_memory_low.py foi a segunda. A fase 02 mantém os cinco drop-ins e os valores MemoryLow aprovados; os testes ampliados e a validação somente leitura no host foram aprovados no relatório 008. A fase 01 foi agora migrada para src/01_session_slice.py: mantém o drop-in e os valores MemorySwapMax=0 e CPUWeight=500, usa FileTransaction e verifica os valores efetivos no systemd e em memory.swap.max/cpu.weight. Foram preparados 12 testes específicos. A validação no host ainda está pendente; NEXT.sh executa somente testes, compilação, --status e --dry-run. Nenhuma instalação ou reversão de política foi executada para esta migração.
+A base de 20/12 registrava as fases 06, 02 e 01 migradas. A evolução posterior migrou também as fases 04 (ZRAM), 05 (sysctl/Udev) e 07 (app slices) para Python. As fases 04/05/07 receberam CI e coletas host somente leitura aprovadas no escopo dos relatórios descritos adiante. Essas migrações preservaram as políticas aplicadas; não houve reinstalação de política durante esses trabalhos.
 
 ### 10.4 Runner
 
@@ -470,7 +472,9 @@ Permanecem lacunas: injeção exaustiva em cada escrita/fsync e estágio do jour
 
 O NEXT.sh da validação 008 foi removido após sua conclusão. Um novo NEXT.sh está temporariamente presente na raiz para validar a migração da fase 01 somente com testes, compilação, --status e --dry-run. Ele não executa --install nem --rollback e deverá ser removido depois que a validação no host for revisada, antes do commit de encerramento dessa etapa.
 
-## 13. Roadmap depois da fase 02
+## 13. Roadmap histórico da base de 20/12
+
+O plano que acompanhava a primeira síntese era uma fotografia de 20/12 e foi superado pelos passos 010–072. A sequência atual de continuidade está na seção 17 deste diário. Permanecem válidas as decisões de preservar a fase 03 Btrfs em dangerous/, não alterar políticas durante migrações, não incluir fases não aprovadas no runner e não criar rollback global sem journal coordenado.
 
 1. [x] Executar e revisar o relatório 008: 23 testes focados, 66 testes totais, compileall, --status e --dry-run aprovados (RESULT=PASS). Nenhum modo de instalação ou rollback foi executado.
 2. [x] Remover NEXT.sh após a validação; não há comandos locais pendentes desta etapa.
@@ -508,13 +512,151 @@ O NEXT.sh da validação 008 foi removido após sua conclusão. Um novo NEXT.sh 
 
 ---
 
-## 15. Resumo executivo de continuidade
 
-**Concluído e aplicado:** fases 01, 02, 04, 05, 06, 07 e 08, conforme as evidências funcionais de 09–12/12 e revalidação da fase06 em 19/12. Hierarquia MemoryLow 4G/1G; zram 8G lzo-rle; sysctl aprovado; OOMD agregado em app.slice 60%/10s; app-interactive com pesos 300; catálogo de 10 apps/3 grupos e 9 drop-ins; Rofi e Kando integrados; políticas principais auditadas.
 
-**Fundação Python:** setup_core, fases 06, 02 e 01 Python, setup.py e testes criados. A fase 01 possui implementação transacional e testes específicos, mas aguarda validação somente leitura no host; nenhuma política foi reinstalada. Em 19/12, 32 testes passaram na base inicial. Em 20/12, o runner foi corrigido para que uma chamada manual sem argumentos ou com --install execute a sequência de fases registrada com confirmação individual; ele não deve ser chamado no autostart. O relatório 006 confirmou 40 testes e compileall aprovados antes da migração da fase 02. A fase 02 foi migrada com um helper privilegiado restrito e journals separados para user/system managers; o antigo script Bash é stub. O registry contém a fase 01 em Python, a fase 02 em Python, as fases 04/05/07 ainda em Bash, a fase 06 em Python e o sync 08. A fase perigosa 03, as ferramentas e a antiga implementação Bash da fase 06 permanecem fora do registry. A primeira execução encontrou 16 erros no acesso do harness ao namespace do módulo helper; a correção foi commitada em 459b72177d0c8e6d8f7f5041ebf22d28caa471e3. A revalidação 007 aprovou os 61 testes, compileall, --status e --dry-run. A cobertura foi então ampliada com cinco novos métodos e validada pelo relatório 008: 23 testes focados da fase 02 e 66 testes totais passaram; compileall, --status e --dry-run também passaram. Nenhuma política foi reinstalada durante a migração.
+## 15. Resumo executivo atualizado
 
-**Limitações ainda conhecidas:** IOWeight está configurado, mas seu enforcement proporcional no NVMe atual não foi provado; scopes filhos de Kitty e scopes de navegadores precisam de revisão futura; referências oomd para UID60578 são órfãs e não justificam intervenção.
+**Política funcional preservada:** MemoryLow 4 GiB nos ancestrais do user manager, 1 GiB em session.slice/session-graphical.slice e app-graphical/app-interactive; app.slice 2 GiB; session.slice MemorySwapMax=0 e CPUWeight=500; app-interactive CPUWeight=300/IOWeight=300; OOMD agregado em app.slice com 60%/10s; ZRAM min(ram/2,8192), lzo-rle, prioridade 100, discard=pages; sete sysctls.
 
-**Próximo passo:** executar NEXT.sh no host para validar a migração da fase 01 sem instalar ou reverter políticas. Depois iniciar a migração gradual das fases Bash restantes (04, 05 e 07), uma por vez, usando testes de paridade e preservando os valores já instalados. A fase 02 está validada sem reinstalação de política. A remoção da chamada externa ao autostart continua sob responsabilidade do usuário.
+**Fases migradas:** 01, 02, 04, 05, 06 e 07 têm implementações Python. Fases 04/05/07 receberam CI e coletas host somente leitura PASS no escopo dos relatórios. Fase 03 Btrfs permanece fora do runner.
 
+**Catálogo:** dez aplicações e três grupos em data/app-policy.toml. Kando permanece interactive; Noctalia/Quickshell permanecem session_graphical. Scopes de Dolphin/KIO, Ghostty, Kitty, Vivaldi e Firefox ainda exigem revisão orientada por evidência.
+
+**Fase 08:** catálogo/CLI preservados; integração identity-v3, legado estrito, reancoragem KEEP, gate Kando e preflight pending estão no código do HEAD. O núcleo identity-v3 foi aprovado isoladamente, mas a integração mais recente não passou na CI e não foi validada no host.
+
+**Próxima etapa:** corrigir import os ausente em tests/test_phase08.py, obter CI PASS em Python 3.12/3.14, auditar estaticamente o caminho de sincronização e preparar somente status/dry-run sanitizados no host. Não executar install/rollback.
+
+---
+
+## 16. Cronologia consolidada dos registros 002–072
+
+Esta seção integra a sequência de todos os registros separados. A ordem é preservada; tentativas que falharam também são registradas para explicar a evolução. Diferencie código, testes locais/mock, CI e validação host.
+
+### 16.1 Registros 002–014: governança, fase 01 e ZRAM
+
+- **002 — política de status incremental (20/12):** estabeleceu arquivos numerados por passo e leitura sequencial; esta consolidação altera essa política e volta a um diário único mais completo.
+- **003 — auditoria da árvore/documentação (21/12):** confirmou PROJETO como alias para setup, corrigiu referências e registrou que o coletor não examinou ~/.config/hypr por ser symlink; ausência de autostart local não comprovada.
+- **004 — coletor fase 01 e separação log/info (21/12):** centralizou coleta sanitizada em tools/info, separou log/info de log/migration e integrou NEXT.sh temporariamente como wrapper de coleta.
+- **005 — correção índice stats (21/12):** corrigiu link ausente do registro 004.
+- **006 — diagnóstico user.control (21/12):** iniciou análise sanitizada das origens de DropInPaths de session.slice.
+- **007 — correção coletor user.control (21/12):** ampliou classificação das origens user.control sem revelar caminhos/conteúdo.
+- **008 — correção contagem user.control (21/12):** corrigiu a contagem intermediária para duas raízes reconhecidas, não três.
+- **009 — fechamento fase 01/auditoria fase 04 (21/12):** relatório 003 encontrou seis DropInPaths fora de user.control e zero dentro no instante consultado; nenhum override foi removido. Auditoria fase 04 encontrou riscos no estado privado/helper privilegiado.
+- **010 — migração fase 04 Python/ZRAM (21/12):** implementou Python e helper root restrito/transacional, preservando a política.
+- **011 — CI fase 04 (21/12):** workflow 50729445891 aprovou compileall e 100 testes.
+- **012 — preparação host fase 04 (21/12):** coletor sanitizado e NEXT.sh somente leitura para testes, status e dry-run.
+- **013 — CI coletor 006 (21/12):** workflow 509199514 aprovou 106 testes, compileall e Bash.
+- **014 — fechamento fase 04/auditoria fase 05 (21/12):** duas coletas host fase 04 passaram com 41 fontes e 106 testes; status/dry-run PASS. NEXT.sh removido. Auditoria fase 05 preservou sete sysctls e vm.vfs_cache_pressure=50 fora do escopo.
+
+### 16.2 Registros 015–031: fase 05 e journal legado
+
+- **015 — migração fase 05 Python (21/12):** sysctl/Udev em Python, helper root fixo/autenticado, journal por identidade e restauração runtime condicional.
+- **016 — primeira CI fase 05 (21/12):** compileall passou, nove testes falharam por parser e asserção de comentário; correção preparada.
+- **017 — CI fase 05 aprovada (21/12):** workflow 50738595416 aprovou 121 testes.
+- **018 — preparação host fase 05 (21/12):** coletor 007 e NEXT.sh read-only.
+- **019 — correção NEXT.sh (21/12):** quoting corrigido e bash -n incluído na CI.
+- **020 — CI syntax/NEXT (21/12):** bash -n, compileall e 128 testes aprovados.
+- **021 — diagnóstico falha host (21/12):** relatório host com 46 fontes compiladas, mas 128 testes e status/dry-run falharam; nenhuma política foi alterada.
+- **022 — CI coletor diagnóstico (21/12):** workflow 50921551198 aprovou 134 testes.
+- **023 — correção NameError/guard symlink (21/12):** corrigiu gravação do relatório e adicionou regressão.
+- **024 — CI correção coletor 008 (21/12):** workflow 50924272791 aprovou 138 testes.
+- **025 — diagnóstico formato journal root (21/12):** identificou journal Bash FORMAT=2 enquanto parser Python esperava JSON.
+- **026 — correção escapes coletor 008 (21/12):** corrigiu escapes/newlines e fixtures.
+- **027 — CI diagnóstico journal (21/12):** workflow 50926540226 aprovou 143 testes.
+- **028 — compatibilidade journal legado fase 05 (21/12):** leitura FORMAT=2 estrita; status/dry-run/install no-op só quando exato; rollback legado bloqueado sem inode; sem conversão.
+- **029 — correção testes compatibilidade journal (21/12):** corrigiu import logging e fixtures; produção/política não alteradas.
+- **030 — CI compatibilidade journal (21/12):** workflow 50928730271 aprovou 153 testes.
+- **031 — fechamento host fase 05/auditoria fase 07 (21/12):** coleta final fase 05, 23:56:44 UTC, 153 testes e status/dry-run PASS; coleta anterior tinha 14 erros. Auditoria fase 07 encontrou manifesto content-only, rollback vulnerável à substituição e side effects em leitura.
+
+### 16.3 Registros 032–054: coletor 009, fase 07 e identidade
+
+- **032 — CI coletor 009 fase 07 (22/12):** aprovação inicial com 172 testes.
+- **033 — correção ambiente systemd (22/12):** passou XDG_RUNTIME_DIR e barramento D-Bus mínimos ao coletor.
+- **034 — CI e preparação host fase 07 (22/12):** workflow 50938440608 aprovou 173 testes.
+- **035 — diagnóstico host fase 07 (22/12):** preflight/runtime PASS, mas 173 testes falharam no Python do host; três drop-ins exact; journal FORMAT=2 sem inode; override Kando ausente. Coletor passou a identificar classes de teste sem tracebacks sensíveis.
+- **036 — correção escapes diagnóstico coletor (22/12):** corrigiu regex e fixtures.
+- **037 — CI diagnóstico coletor (22/12):** workflow 50941895734 aprovou 176 testes.
+- **038 — diagnóstico Python 3.14/fase 01 (22/12):** quatro falhas de testes no host; política, drops, runtime, OOMD e cgroups passaram; CI ampliada para Python 3.12/3.14.
+- **039 — correção regex (22/12):** corrigiu escapes duplicados.
+- **040 — matriz Python 3.12/3.14 (22/12):** workflow 50943498883 aprovou 176 testes nos dois ambientes.
+- **041 — CI documentação/preparação host (22/12):** documentação e matriz aprovadas; coleta final preparada.
+- **042 — fixtures umask restritivo (22/12):** modos dos fixtures passaram a ser explícitos sob ummask 077.
+- **043 — CI restritiva (22/12):** workflow 50945429959 aprovou 176 testes sob ummask 077 em Python 3.12/3.14.
+- **044 — validação host fase 07 (22/12):** relatório com 176 testes PASS, três drop-ins exact, Kando interactive, runtime/OOMD/cgroups PASS; sem install/rollback/reload.
+- **045 — transação CREATE/KEEP por identidade (22/12):** iniciou IdentityFileTransaction, journal device/inode, hard-link no-replace e rollback identity-safe.
+- **046 — endurecimento identidade (22/12):** verificou payload COMMITTED e modo efetivo dos diretórios.
+- **047 — manifesto/hardlinks (22/12):** leitura no-follow, link count e detecção de hardlinks externos.
+- **048 — correção KEEP (22/12):** substituiu FileSnapshot por ObjectIdentity no teste.
+- **049 — activation_pending (22/12):** persistiu ativação systemd pendente para retry no rollback.
+- **050 — inferência de ativação (22/12):** derivou activation_required dos callbacks.
+- **051 — migração fase 07 Python (22/12):** IdentityFileTransaction CREATE/KEEP, manifesto identity-aware, legado FORMAT=2 estrito, rollback legado recusado e status/dry-run sem escrita privada.
+- **052 — coletor fase 07 Python (22/12):** atualizou status/dry-run e snapshots antes/depois.
+- **053 — CI fase 07 (22/12):** workflow 50966482678 aprovou 209 testes em Python 3.12 e 209 em Python 3.14.
+- **054 — fechamento host fase 07/auditoria fase 08 (22/12):** relatório host 007 às 03:54:53 UTC: 54 fontes, 209 testes PASS, status/dry-run e snapshots inalterados, três drop-ins exact, journal legado válido, OOMD/cgroups PASS; sem install/rollback. Auditoria fase 08 abriu requisitos transacionais/identity-safe.
+
+### 16.4 Registros 055–072: fase 08 e transactor identity-v3
+
+- **055 — suíte inicial fase 08:** testes TOML, grupos, unidades, precedência, geração, pending apps, traversal, symlink e Kando legado.
+- **056 — correção fixtures prefixo:** padrões de teste passaram a incluir o sufixo .service.
+- **057 — CI inicial fase 08:** workflow 50970112841 aprovou 228 testes em Python 3.12/3.14.
+- **058 — modos read-only sem estado:** flock compartilhado/exclusivo no diretório catálogo; sem state/lock persistente em status/dry-run/validate.
+- **059 — correção import patch:** corrigiu harness por import unittest.mock.patch ausente; sem alteração de produção.
+- **060 — CI read-only:** workflow 50972022290 aprovou 232 testes em Python 3.12/3.14.
+- **061 — decisão arquitetural:** especificou IdentityMutationTransaction separada para CREATE/KEEP/UPDATE/REMOVE, dirfd/no-follow, stage/backup, journal, recovery e legado estrito.
+- **062 — primitivas fd-relative:** DirectoryChain, captura de identidade, staging, hard-link no-replace e renameat2 exchange/no-replace; 14 testes.
+- **063 — fixture umask:** modo 0644 explicitado sob ummask 077.
+- **064 — restauração módulo na árvore Git:** corrigiu omissão de identity_mutation.py que gerou ModuleNotFoundError.
+- **065 — CI primitivas:** workflow 50975055713 aprovou 246 testes em Python 3.12/3.14.
+- **066 — primeiro transactor:** journal v1 CREATE/KEEP/UPDATE/REMOVE, rollback/recovery e callbacks; 34 testes locais em harness de primitivas substituídas.
+- **067 — ciclo diretórios:** journal v2 com stages ocultos, identidade persistida, promoção no-replace, rollback apenas dos diretórios criados/vazios; 47 testes locais e workflow 50989733333 aprovado.
+- **068 — rotação gerações:** journal v3 generation_id/previous_generation, handoff, cleanup identity-safe de backups após novo COMMITTED, recovery idempotente, 53 testes; um rollback point ativo.
+- **069 — CI handoff v3:** workflow 50990943808 aprovado em Python 3.12/3.14, compileall, Bash e suíte completa.
+- **070 — integração fase 08:** drop-ins e manifesto no mesmo transactor identity-v3; journal identity-transaction.json; legado apenas no-op exato e rollback legado recusado; CI pendente.
+- **071 — reancoragem KEEP:** após rollback, reancora objetos anteriores usando before-identities; exclui CREATE e Kando externo; KEEP-only rollback é no-op.
+- **072 — gate Kando:** remove override legado somente com caminho/payload exatos e regra substituta no TOML; aplica gate a dry-run/install e preflight de apps pendentes antes de criar state.
+
+---
+
+## 17. Estado atual e plano de continuidade
+
+### 17.1 CI atual fase 08
+
+HEAD auditado: f7a5abd1704ecfa9ef41348b6ae071020ade9039. Workflow 50993290649 falhou nos dois jobs: Python 3.12 (157428687072) e Python 3.14 (157428687440). Em ambos, NEXT.sh check, compileall e Bash syntax PASS; a suíte executou 307 testes e teve dois errors: test_legacy_drift_is_refused_without_rewrite e test_legacy_exact_state_is_noop_and_is_not_converted. Ambos chamam os.chmod em tests/test_phase08.py sem import os, causando NameError. É uma falha conhecida do harness, mas CI segue reprovada até correção e rerun. Não houve coleta host fase 08.
+
+### 17.2 Salvaguardas
+
+- Sync novo usa IdentityMutationTransaction, journal identity-transaction.json e marcador transaction_kind=identity-mutation-v3.
+- Manifesto e drop-ins participam da mesma transação; last-transaction.json é somente leitura para compatibilidade legada.
+- Arquivo preexistente sem identidade no journal nunca é adotado pelo conteúdo.
+- Legacy content-only só permite install no-op quando tudo é exato; drift bloqueia e rollback legado é recusado.
+- Status/dry-run/validate usam flock no diretório existente e não criam state/lock persistente em leitura.
+- Rollback reancora objetos restaurados com KEEP a partir das identidades before; CREATE e Kando externo ficam excluídos.
+- Override Kando só é removível se caminho/payload históricos são exatos e o catálogo gera a regra substituta. Se ausente, não é criado.
+- Pending apps em grupos não padrão sem unidade mapeada bloqueiam install antes de criar state.
+
+### 17.3 Próximas etapas
+
+1. Corrigir import os em tests/test_phase08.py.
+2. Rodar suíte completa sob ummask 077, PYTHONPATH=setup/src, compileall e bash -n.
+3. Obter CI PASS em Python 3.12 e 3.14; analisar qualquer falha nova.
+4. Auditar setup/src/08_app_policy.py: helpers Path-based, _ensure_private_state_directory, ancestry/TOCTOU, manifesto-journal consistency, callbacks, recovery/cleanup e preservação de objetos externos.
+5. Preparar coletor host sanitizado que execute apenas sync --status e sync --dry-run, capturando snapshots antes/depois.
+6. Revisar relatório antes de discutir qualquer install. sync --install e sync --rollback não devem ser usados para testar.
+
+### 17.4 Ações proibidas
+
+Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; não executar daemon-reload, set-property, Udev trigger, sysctl --system ou manipular zram; não alterar TOML para forçar teste Kando; não alterar políticas; não criar NEXT.sh enquanto não houver coletor read-only revisado.
+
+---
+
+## 18. Manutenção do diário único
+
+- docs/stats deve conter somente este arquivo 001.
+- Toda mudança material recebe entrada datada neste mesmo arquivo, com branch/HEAD, objetivo, alterações, testes, CI, evidência host, falhas, limitações, estado e próximo passo.
+- Não criar novos arquivos stats 002, 003 ou seguintes.
+- Não apagar fatos antigos; acrescentar entradas posteriores que expliquem mudanças.
+- O histórico Git preserva versões anteriores e commits dos registros removidos 002–072.
+- Atualizar SPEC no mesmo commit quando a mudança for normativa.
+- Distinguir teste local/mock, CI, coleta host e instalação real.
+
+**Fim da consolidação integral — 22/12/2026.**

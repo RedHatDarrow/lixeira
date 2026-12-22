@@ -11,7 +11,7 @@ Run the commands below from the `setup/` directory.
 - `tests/`: automated tests.
 - `tools/migration/`: migration and validation collectors.
 - `tools/info/`: numbered, privacy-restricted host information collectors.
-- `docs/`: specifications, decisions and historical records.
+- `docs/`: normative specification, implementation guide and the single consolidated technical diary.
 - `log/migration/`: migration/validation execution reports.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
@@ -272,139 +272,58 @@ write was executed. The legacy FORMAT=2 rollback remains blocked because it
 does not record inode identity. The temporary root `NEXT.sh` was removed
 after reviewing this report.
 
-## Phase 08 — application catalogue (specialized utility)
+## Phase 08 — application catalogue and identity-v3 transaction
 
-`src/08_app_policy.py` remains a specialized tool rather than a generic
-installer wrapper. Its TOML catalogue in `data/app-policy.toml` is the
-single source of truth. The CLI includes catalogue operations
-(`list`, `groups`, `validate`, `units`, `add`, `remove`,
-`set-group`, `rename`, `add-unit`, `remove-unit`) and synchronization
-modes (`sync --dry-run`, `sync --status`, `sync --install`,
-`sync --rollback`). The runner registers `sync --install` after phase 07.
+src/08_app_policy.py remains a specialized utility. data/app-policy.toml is
+the single source of truth; the catalogue CLI remains unchanged. Sync supports
+--status, --dry-run, --install and --rollback.
 
-The initial static review found that the custom synchronization path is not
-yet aligned with the shared filesystem/transaction guarantees:
-- this was corrected in stats/058: catalogue reads and sync status/dry-run
-  use a shared advisory directory lock; catalogue/sync writes use an exclusive
-  lock on the same existing catalogue directory, without a persistent lock file;
-  read-only sync modes no longer create the private state directory;
-- its transaction journal stores before/after content snapshots, while
-  rollback verifies content rather than the identity (device/inode) of each
-  created, updated or removed object;
-- filesystem access has no uniform no-follow and ancestry/identity protocol
-  across reads, writes, lock and state paths;
-- the new `tests/test_phase08.py` covers the deterministic catalogue, pattern
-  precedence, desired rules, existing-file conflicts, path validation and the
-  exact Kando legacy payload. The first CI attempt caught two fixture patterns
-  missing the `.service` suffix; only test strings were corrected. Matrix run
-  `50970112841` passed **228 tests under Python 3.12 and 228 under Python 3.14**,
-  together with `compileall` and Bash syntax validation. Transaction and
-  rollback coverage remains pending.
+The new sync path delegates drop-in and manifest changes to
+setup_core.identity_mutation_transaction.IdentityMutationTransaction.
+The journal is identity-transaction.json; the manifest carries
+transaction_kind = "identity-mutation-v3". The legacy last-transaction.json
+is read-only and is never written by the new path. Manifest and generated
+drop-ins participate in the same transaction, including activation/reload
+and validation callbacks.
 
-The first read-only lifecycle CI `50971440033` compiled production sources but
-reported three test-harness NameErrors because `unittest.mock.patch` was not
-imported. The test-only correction is recorded in stats/059; no production
-logic was changed by that fix.
-The corrected run `50972022290` passed **232 tests under Python 3.12 and 232
-under Python 3.14**, with `compileall` and Bash syntax validation. Read-only
-state/lock behavior is now CI-validated; transaction identity and rollback
-coverage remain pending.
+Desired files are CREATE/KEEP/UPDATE according to the active device/inode
+identity; formerly managed files no longer desired become REMOVE. Existing
+files without a recorded identity are never adopted based on matching bytes.
+Legacy content-only state is allowed only as an exact no-op after catalogue
+hash, manifest, committed snapshot, every drop-in and Kando conditions match.
+Drift blocks install/dry-run; legacy rollback is refused because the old
+journal has no inode identity. Inconsistent mixed state fails closed.
 
-`IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
-replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized
-catalogue CLI while designing a transaction that supports the complete
-operation set with identity-safe recovery. The host report at
-`log/info/007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`
-observed the legacy Kando scope override as missing and the service/scope
-drop-ins as exact. Do not recreate the missing legacy override or change the
-catalogue without new evidence and an explicit policy requirement.
+The legacy Kando override may be removed only at the fixed historical path,
+with its exact historical payload, and only when the catalogue generates the
+replacement scope rule
+app-menu.kando.Kando-.scope.d/90-cachyos-app-policy.conf. The same gate
+applies to dry-run. If the old override is absent, it is not recreated.
+Applications in non-default groups without a confirmed service/scope mapping
+block install before private state creation.
 
-The read-only lifecycle CI `50972022290` passed 232 tests under Python 3.12
-and 232 under Python 3.14. The phase-08 CLI/read-only lifecycle and catalogue
-tests were updated without changing the TOML catalogue, installed drop-ins or
-host configuration.
+After rollback, previously managed objects are re-anchored in a KEEP-only
+identity-v3 generation using before-identities from the reverted journal.
+CREATE objects and the external Kando object are excluded. KEEP-only rollback
+is a no-op that preserves the journal.
 
-The selected identity-safe architecture is documented in docs/stats/061.
-The low-level Linux primitives are in `setup_core/identity_mutation.py`:
-`DirectoryChain`, `MutationObjectIdentity`, fd-relative capture/staging,
-hard-link no-replace and `renameat2` exchange/no-replace. Their 14 tests and
-the CI sequence are recorded in stats/062–065. The final workflow
-`50975055713` passed 246 tests under Python 3.12 and 246 under Python 3.14,
-with `compileall` and Bash syntax validation. The earlier fixture and Git-tree
-failures were corrected and retained in the incremental history.
+Read-only catalogue/status/dry-run use shared advisory flock on the existing
+catalogue directory; mutations use exclusive lock. No persistent lock file
+is created. Read-only modes do not create the private state directory when
+it is absent; first install creates it with mode 0700.
 
-The first file-level identity transaction is present in
-`setup_core/identity_mutation_transaction.py`. Commit `829e08e` passed the
-full CI matrix under Python 3.12 and 3.14, including `compileall`, Bash syntax
-checks and the complete test suite (workflow `50987718803`).
+Current CI at HEAD f7a5abd1704ecfa9ef41348b6ae071020ade9039:
+workflow 50993290649 failed both Python 3.12/3.14 jobs. Each ran 307 tests
+and had two errors in test_phase08.py: test_legacy_drift_is_refused_without_rewrite
+and test_legacy_exact_state_is_noop_and_is_not_converted call os.chmod
+without importing os, causing NameError. compileall and Bash syntax passed.
+Fix the harness and rerun the complete matrix before treating phase 08 as
+approved. No phase-08 host collection has been performed.
 
-The transaction uses journal `identity-mutation-v3` / schema 3. In
-addition to CREATE/KEEP/UPDATE/REMOVE file operations and identity-safe parent
-directory lifecycle, it now supports one-generation handoff. A new PREPARED
-journal embeds the previous COMMITTED generation before applying effects. If
-the new generation fails before COMMITTED, rollback restores the previous
-journal after restoring its file state. Once the new generation is COMMITTED,
-identity-checked cleanup removes only UPDATE/REMOVE backups from the
-superseded generation. Missing backups are treated idempotently; a different
-inode or payload is preserved and leaves cleanup pending. `recover()` retries
-cleanup, while subsequent apply/rollback operations wait for it. The active
-generation retains its own backups for the latest rollback point. Earlier
-generations are not kept as an unlimited rollback chain.
-
-The suite now contains 53 tests, including sequential generations, prepared
-generation recovery, interrupted cleanup, same-bytes/new-inode backup
-replacement, and read-only dry-run with a committed generation. The v3
-handoff passed both Python 3.12 and 3.14 jobs (workflow `50990943808`),
-including `compileall`, Bash syntax checks and the complete suite under
-restrictive umask. See docs/stats/069. The preceding directory-lifecycle
-commit `d5113e7` was also approved in workflow `50989733333`.
-
-The v1/v2 journal formats are not converted automatically. Superseded
-generation directories are deliberately not pruned during backup cleanup,
-because the current generation may still use them; empty old directories can
-remain. The implementation is still not integrated with `08_app_policy.py`,
-has no legacy manifest/transaction compatibility, and has not been validated
-on the host or against live systemd. Do not call `sync --install` or
-`sync --rollback` to test this layer.
-
-## Phase 08 identity transaction
-
-The phase-08 sync path now delegates file and manifest changes to
-\`setup_core.identity_mutation_transaction.IdentityMutationTransaction\`.
-The identity-v3 journal is \`identity-transaction.json\`; the new manifest
-contains \`transaction_kind = "identity-mutation-v3"\`. The legacy
-\`last-transaction.json\` is read only for compatibility and is never written
-by the new sync path.
-
-The TOML catalogue and CLI remain unchanged. Desired drop-ins are classified
-as CREATE/KEEP/UPDATE using the inode identity from the active transaction;
-previously managed targets that leave the catalogue are REMOVE operations.
-The manifest is included in the same transaction, so the manifest and generated
-drop-ins roll back together with daemon-reload/validation callbacks.
-
-Legacy content-only manifests/transactions are never adopted or converted.
-They are accepted only as an exact no-op when the catalogue hash, manifest
-entries, committed after-snapshot, every current drop-in and absence of the
-known Kando legacy override all match. Any discrepancy blocks mutation.
-Legacy rollback is refused because no device/inode identity was recorded.
-A new identity-v3 manifest without its journal, a journal without its matching
-manifest, or coexistence with a legacy transaction all fail closed.
-
-Only the exact known Kando legacy payload at its fixed path may be removed
-and only when the current catalogue also generates the replacement Kando scope
-drop-in. The dry-run applies the same gate. If no replacement rule is generated,
-the legacy object is preserved and synchronization is refused. 
-during the first identity-v3 sync. A different payload is preserved and blocks
-the operation; an absent legacy file is never recreated. The TOML catalogue
-is unchanged. After rolling back a committed update, the phase-08 adapter re-anchors the
-restored prior objects in a new KEEP-only journal using the before-identities
-from the just-reverted journal. This is not adoption from content. A KEEP-only
-active generation has nothing to roll back and remains recorded, so subsequent
-sync operations can continue to manage the same objects.
-
-The new identity-v3 integration is awaiting CI; do not run
-\`sync --install\` or \`sync --rollback\` on the host until CI and a sanitized
-read-only collector have been completed.
+Do not run sync --install or sync --rollback on the host. Next steps are:
+fix the missing test import, rerun Python 3.12/3.14 CI, statically audit
+remaining path-based helpers and private-state ancestry/races, then prepare
+a sanitized read-only host collector for status/dry-run.
 
 ## Runner
 
