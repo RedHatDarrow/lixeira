@@ -267,7 +267,9 @@ device/inode identity, so that limitation remains unchanged.
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It checks `bash -n NEXT.sh`, the syntax of the legacy phase-07 Bash script, compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The successful run for commit `4432b2b` (workflow `50932130446`, job `157226872503`) passed both Bash syntax checks, compileall and **172 tests, OK**, including the new phase-07 collector tests. This CI validates code only and does not replace the read-only checks on the CachyOS host; the phase-07 host report remains pending.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It checks `NEXT.sh` syntax when the entrypoint is present, the syntax of the legacy phase-07 Bash script, compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The successful run for commit `4432b2b` (workflow `50932130446`, job `157226872503`) passed both Bash syntax checks, compileall and **172 tests, OK**, including the new phase-07 collector tests. This CI validates code only and does not replace the read-only checks on the CachyOS host; the phase-07 host report remains pending.
+
+The follow-up environment correction in commit `a50ffa66` passed GitHub Actions run `50938440608`, job `157248159994`: the conditional NEXT check completed successfully while the script was intentionally absent, legacy phase-07 Bash syntax passed, Python compilation passed, and the complete suite reported **173 tests, OK**. The final host-preparation commit reintroduces `NEXT.sh`; the workflow also triggers on that path so its syntax is checked again. Host validation remains pending until the user runs the final entrypoint.
 
 ## Runner
 
