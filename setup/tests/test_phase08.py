@@ -336,5 +336,216 @@ class Phase08ReadOnlyLifecycleTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
 
+
+class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        project = Path(__file__).resolve().parents[1]
+        src = project / "src"
+        if str(src) not in sys.path:
+            sys.path.insert(0, str(src))
+        spec = importlib.util.spec_from_file_location(
+            "phase08_identity_integration", src / "08_app_policy.py"
+        )
+        cls.phase = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(cls.phase)
+
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.systemd = self.root / "systemd"
+        self.systemd.mkdir()
+        self.state = self.root / "state"
+        self.catalog = self.root / "app-policy.toml"
+        self.catalog.write_text("catalog-test\n", encoding="utf-8")
+        self.data = {
+            "version": 1,
+            "default_group": "graphical",
+            "groups": {
+                "graphical": {
+                    "slice": "app-graphical.slice",
+                    "oom_preference": "none",
+                },
+                "interactive": {
+                    "slice": "app-interactive.slice",
+                    "oom_preference": "avoid",
+                },
+            },
+            "applications": [
+                {
+                    "id": "demo",
+                    "name": "Demo",
+                    "group": "interactive",
+                    "service_units": ["app-demo.service"],
+                    "scope_units": [],
+                }
+            ],
+        }
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def desired(self):
+        return self.phase.build_desired(self.data)[0]
+
+    def install(self) -> None:
+        self.phase.sync_catalogue(
+            self.data, self.catalog, self.systemd, self.state, "install", no_reload=True
+        )
+
+    def test_new_install_and_manifest_are_managed_by_identity_v3(self) -> None:
+        self.install()
+        manifest = self.phase.load_manifest(self.state / "manifest.json")
+        self.assertEqual(manifest["transaction_kind"], "identity-mutation-v3")
+        transaction = self.phase._identity_transaction(self.systemd, self.state)
+        journal = transaction.status()
+        self.assertEqual(journal["kind"], "identity-mutation-v3")
+        self.assertEqual(journal["state"], "committed")
+        self.assertIn(str((self.state / "manifest.json").absolute()), {
+            item["path"] for item in journal["operations"]
+        })
+        for rel in self.desired():
+            self.assertTrue((self.systemd / rel).is_file())
+
+    def test_second_sync_updates_and_rollback_restores_previous_policy(self) -> None:
+        self.install()
+        rel = "app-demo.service.d/90-cachyos-app-policy.conf"
+        target = self.systemd / rel
+        before = target.read_text(encoding="utf-8")
+        self.data["groups"]["interactive"]["slice"] = "app-interactive-next.slice"
+        self.install()
+        after = target.read_text(encoding="utf-8")
+        self.assertIn("app-interactive-next.slice", after)
+        self.assertNotEqual(after, before)
+        self.phase.run_rollback(self.systemd, self.state, no_reload=True)
+        self.assertEqual(target.read_text(encoding="utf-8"), before)
+        manifest = self.phase.load_manifest(self.state / "manifest.json")
+        self.assertNotEqual(manifest.get("catalog_sha256"), self.phase.sha256_bytes(self.catalog.read_bytes()))
+
+    def test_legacy_exact_state_is_noop_and_is_not_converted(self) -> None:
+        desired = self.desired()
+        for rel, content in desired.items():
+            target = self.systemd / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            target.chmod(0o644)
+        self.state.mkdir(mode=0o700)
+        os.chmod(self.state, 0o700)
+        legacy_manifest = {
+            "format": 1,
+            "catalog_sha256": self.phase.sha256_bytes(self.catalog.read_bytes()),
+            "dropin_basename": self.phase.DROPIN_BASENAME,
+            "default_group": self.data["default_group"],
+            "files": {
+                rel: {"sha256": self.phase.sha256_text(content), "content": content}
+                for rel, content in desired.items()
+            },
+            "legacy_removed": {},
+        }
+        (self.state / "manifest.json").write_text(
+            self.phase.manifest_text(legacy_manifest), encoding="utf-8"
+        )
+        after_files = dict(desired)
+        after_files[self.phase.LEGACY_KANDO_SCOPE_REL] = None
+        legacy_transaction = {
+            "format": 1,
+            "committed": True,
+            "before_files": {key: None for key in after_files},
+            "after_files": after_files,
+            "previous_manifest_raw": None,
+        }
+        (self.state / self.phase.TRANSACTION_NAME).write_text(
+            self.phase.transaction_text(legacy_transaction), encoding="utf-8"
+        )
+        inode_snapshot = {
+            rel: (self.systemd / rel).stat().st_ino for rel in desired
+        }
+        self.install()
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertNotIn(
+            "transaction_kind",
+            self.phase.load_manifest(self.state / "manifest.json"),
+        )
+        self.assertEqual(
+            {rel: (self.systemd / rel).stat().st_ino for rel in desired},
+            inode_snapshot,
+        )
+        with self.assertRaises(self.phase.PolicyError):
+            self.phase.run_rollback(self.systemd, self.state, no_reload=True)
+
+    def test_legacy_drift_is_refused_without_rewrite(self) -> None:
+        desired = self.desired()
+        for rel, content in desired.items():
+            target = self.systemd / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            target.chmod(0o644)
+        self.state.mkdir(mode=0o700)
+        os.chmod(self.state, 0o700)
+        legacy_manifest = {
+            "format": 1,
+            "catalog_sha256": self.phase.sha256_bytes(self.catalog.read_bytes()),
+            "dropin_basename": self.phase.DROPIN_BASENAME,
+            "default_group": self.data["default_group"],
+            "files": {
+                rel: {"sha256": self.phase.sha256_text(content), "content": content}
+                for rel, content in desired.items()
+            },
+            "legacy_removed": {},
+        }
+        (self.state / "manifest.json").write_text(
+            self.phase.manifest_text(legacy_manifest), encoding="utf-8"
+        )
+        after_files = dict(desired)
+        after_files[self.phase.LEGACY_KANDO_SCOPE_REL] = None
+        legacy_transaction = {
+            "format": 1, "committed": True,
+            "before_files": {key: None for key in after_files},
+            "after_files": after_files, "previous_manifest_raw": None,
+        }
+        (self.state / self.phase.TRANSACTION_NAME).write_text(
+            self.phase.transaction_text(legacy_transaction), encoding="utf-8"
+        )
+        target = self.systemd / next(iter(desired))
+        target.write_text("external change\n", encoding="utf-8")
+        with self.assertRaises(self.phase.PolicyError):
+            self.install()
+        self.assertEqual(target.read_text(encoding="utf-8"), "external change\n")
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+
+    def test_unmanaged_existing_dropin_is_never_adopted(self) -> None:
+        desired = self.desired()
+        rel = next(iter(desired))
+        target = self.systemd / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(desired[rel], encoding="utf-8")
+        target.chmod(0o644)
+        with self.assertRaises(self.phase.PolicyError):
+            self.install()
+        self.assertEqual(target.read_text(encoding="utf-8"), desired[rel])
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+
+    def test_exact_kando_legacy_override_is_removed_in_same_transaction(self) -> None:
+        legacy = self.systemd / self.phase.LEGACY_KANDO_SCOPE_REL
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(self.phase.LEGACY_KANDO_SCOPE_CONTENT, encoding="utf-8")
+        legacy.chmod(0o644)
+        self.install()
+        self.assertFalse(legacy.exists())
+        manifest = self.phase.load_manifest(self.state / "manifest.json")
+        record = manifest["legacy_removed"][self.phase.LEGACY_KANDO_SCOPE_REL]
+        self.assertEqual(record["content"], self.phase.LEGACY_KANDO_SCOPE_CONTENT)
+        new_kando = self.systemd / "app-menu.kando.Kando-.scope.d" / "90-cachyos-app-policy.conf"
+        self.assertTrue(new_kando.is_file())
+
+    def test_dry_run_without_state_does_not_create_private_state(self) -> None:
+        self.phase.sync_catalogue(
+            self.data, self.catalog, self.systemd, self.state, "dry-run", no_reload=True
+        )
+        self.assertFalse(self.state.exists())
+
+
+
 if __name__ == "__main__":
     unittest.main()

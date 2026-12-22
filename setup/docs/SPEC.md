@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.53  
+**Versão:** 1.54  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -573,6 +573,23 @@ Na limpeza de geração anterior, diretórios criados por ela não são removido
 
 A implementação e a matriz de testes estão em stats/068. A CI do commit `527804c` passou no workflow `50990943808`, com jobs Python 3.12 e 3.14, compileall, Bash e suíte completa PASS; o registro de aprovação é stats/069. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
 
+
+### 8.12 Integração da fase 08 ao transactor identity-v3
+
+A sincronização da fase 08 agora usa \`IdentityMutationTransaction\` como fonte de identidade e rollback dos arquivos de política e do próprio manifesto. Cada drop-in desejado recebe CREATE, KEEP ou UPDATE conforme o objeto registrado na geração atual; os drop-ins anteriormente gerenciados que saíram do catálogo recebem REMOVE. O manifesto é um alvo adicional da mesma transação, portanto escrita do catálogo aplicado, promoção dos arquivos e ativação systemd compartilham o rollback identity-safe.
+
+O fluxo novo grava \`identity-transaction.json\` e marca o manifesto com \`transaction_kind=identity-mutation-v3\`. O arquivo legado \`last-transaction.json\` não é mais criado. Os comandos do CLI e a geração a partir do TOML são preservados. O modo status é somente leitura; dry-run usa o planner do transactor sem criar estado privado. A primeira instalação cria o diretório de estado privado em modo 0700 e o transactor pode criar os diretórios de drop-in necessários por stages identity-safe.
+
+Compatibilidade legada é deliberadamente estrita:
+- manifesto/transação antigos sem a marca identity-v3 são reconhecidos apenas como estado legado;
+- install só retorna no-op quando manifesto, catálogo, todos os drop-ins, transação COMMITTED e ausência do override legado Kando correspondem exatamente;
+- divergência em estado legado bloqueia install/dry-run; nenhum arquivo é adotado, reescrito ou removido;
+- rollback de estado legado é sempre recusado por falta de device/inode;
+- manifesto identity-v3 sem journal correspondente, journal sem manifesto ou coexistência de journal novo e transação antiga são inconsistências e falham fechadas.
+
+O único arquivo legado que pode ser removido na migração inicial é o override Kando com payload exato e caminho fixo previsto na especificação. Payload diferente é preservado e interrompe a sincronização. A ausência do override não cria esse arquivo. O catálogo TOML não foi modificado.
+
+A CI desta integração ainda está pendente. A suíte específica adiciona cenários de primeira instalação, atualização/rollback, estado legado exato e divergente, recusa de adoção, migração Kando exata e dry-run sem escrita. Não executar \`sync --install\` ou \`sync --rollback\` no host antes da CI e de um coletor somente leitura.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1308,14 +1325,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 14. [x] Implementar e aprovar na CI o ciclo de vida identity-safe dos diretórios-pai; workflow 50989733333, Python 3.12/3.14, compileall e sintaxe Bash PASS (stats/067).
 15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
 16. [x] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído; workflow 50990943808 PASS (stats/069).
-17. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar compatibilidade legada estrita sem conversão ou adoção automática.
-18. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
-19. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
-20. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-21. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-22. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-23. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-24. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
+18. [ ] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa e Kando exato.
+19. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
+20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+22. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+23. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+24. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+25. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 
 ### 16.2 Saneamento dos runners
@@ -1441,5 +1459,6 @@ oomctl --no-pager dump
 | 1.51 | 22/12/2026 | Avança a transação para journal v2 e adiciona diretórios-pai via stage dirfd/no-follow, rename no-replace, rollback por identidade e 47 testes locais; CI da revisão e rotação de gerações/backups pendentes. |
 | 1.52 | 22/12/2026 | Adiciona journal v3 com generation_id/previous_generation, handoff atômico, cleanup idempotente por identidade e recuperação da geração anterior; 53 testes na suíte, CI v3 pendente. |
 | 1.53 | 22/12/2026 | Registra CI aprovada do journal v3/handoff de gerações em Python 3.12/3.14, compileall, sintaxe Bash e suíte completa (workflow 50990943808). |
+| 1.54 | 22/12/2026 | Integra a fase 08 ao journal identity-v3 para arquivos e manifesto, com legado estrito no-op/rollback recusado e 7 testes de integração adicionados; CI pendente. |
 
 **Fim da especificação mestre do projeto setup.**

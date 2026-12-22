@@ -17,7 +17,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import stat
 from datetime import datetime
+
+from setup_core.errors import ConflictError
+from setup_core.identity_mutation import DirectoryChain, MutationObjectIdentity, capture_object_at
+from setup_core.identity_mutation_transaction import IdentityMutationRequest, IdentityMutationTransaction
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +34,10 @@ DEFAULT_STATE_DIR = HOME / ".local/state/hypr-setup/app-policy"
 DEFAULT_DROPIN_BASENAME = "10-cachyos-app-defaults.conf"
 DROPIN_BASENAME = "90-cachyos-app-policy.conf"
 MANIFEST_NAME = "manifest.json"
-TRANSACTION_NAME = "last-transaction.json"
+TRANSACTION_NAME = "last-transaction.json"  # legacy content-only transaction; never written by the new flow
+IDENTITY_TRANSACTION_NAME = "identity-transaction.json"
+IDENTITY_TRANSACTION_KIND = "identity-mutation-v3"
+IDENTITY_COMPONENT = "phase08-app-policy"
 CATALOG_VERSION = 1
 MANIFEST_VERSION = 1
 
@@ -793,6 +801,400 @@ def capture_loaded_app_units() -> set[str]:
         return set()
 
 
+def _ensure_private_state_directory(state_dir: Path, *, create: bool) -> bool:
+    state_dir = state_dir.expanduser().absolute()
+    if state_dir.is_symlink():
+        fail(f"Refusing symlinked state directory: {state_dir}")
+    if not state_dir.exists():
+        if not create:
+            return False
+        missing: list[Path] = []
+        ancestor = state_dir.parent
+        while not ancestor.exists():
+            if ancestor.is_symlink() or ancestor == ancestor.parent:
+                fail(f"Cannot safely find an existing ancestor for the app-policy state directory: {ancestor}")
+            missing.append(ancestor)
+            ancestor = ancestor.parent
+        if ancestor.is_symlink() or not ancestor.is_dir():
+            fail(f"App-policy state parent is not a real directory: {ancestor}")
+        try:
+            with DirectoryChain(ancestor):
+                pass
+            for directory in reversed(missing):
+                try:
+                    directory.mkdir(mode=0o755)
+                except FileExistsError:
+                    pass
+                with DirectoryChain(directory):
+                    pass
+            with DirectoryChain(state_dir.parent) as parent:
+                os.mkdir(state_dir.name, 0o700, dir_fd=parent.fd)
+                os.fsync(parent.fd)
+        except FileExistsError:
+            pass
+        except Exception as exc:
+            fail(f"Cannot safely create the private app-policy state directory: {exc}")
+    try:
+        with DirectoryChain(state_dir) as directory:
+            info_value = os.fstat(directory.fd)
+            if (
+                not stat.S_ISDIR(info_value.st_mode)
+                or info_value.st_uid != os.getuid()
+                or stat.S_IMODE(info_value.st_mode) != 0o700
+            ):
+                fail("App-policy state directory must be owned by the current user and have mode 0700.")
+    except PolicyError:
+        raise
+    except Exception as exc:
+        fail(f"App-policy state directory is not a safe real directory: {exc}")
+    return True
+
+
+def _identity_transaction(systemd_dir: Path, state_dir: Path) -> IdentityMutationTransaction:
+    systemd_root = systemd_dir.expanduser().absolute()
+    state_root = state_dir.expanduser().absolute()
+    with DirectoryChain(systemd_root):
+        pass
+    return IdentityMutationTransaction(
+        IDENTITY_COMPONENT,
+        state_root / IDENTITY_TRANSACTION_NAME,
+        allowed_roots=(systemd_root, state_root),
+    )
+
+
+def _capture_target_identity(systemd_dir: Path, target: Path) -> MutationObjectIdentity | None:
+    root = systemd_dir.expanduser().absolute()
+    target = target.expanduser().absolute()
+    check_safe_parent(root, target, create=False)
+    if not target.parent.exists():
+        return None
+    try:
+        with DirectoryChain(target.parent) as parent:
+            try:
+                return capture_object_at(parent.fd, target.name)
+            except FileNotFoundError:
+                return None
+    except (ConflictError, OSError) as exc:
+        raise PolicyError(f"Cannot inspect app-policy target safely: {target}: {exc}") from exc
+
+
+def _effective_journal_identity(operation: dict[str, Any]) -> MutationObjectIdentity | None:
+    kind = operation.get("operation")
+    value = operation.get("after") if kind in {"CREATE", "UPDATE"} else operation.get("before")
+    if kind == "REMOVE":
+        return None
+    if kind not in {"CREATE", "KEEP", "UPDATE"}:
+        raise PolicyError("Identity journal contains an unsupported app-policy operation.")
+    if value is None:
+        return None
+    try:
+        return MutationObjectIdentity.from_json(value)
+    except ConflictError as exc:
+        raise PolicyError(f"Identity journal contains a malformed object identity: {exc}") from exc
+
+
+def _journal_operations_by_path(journal: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    if journal is None:
+        return {}
+    operations = journal.get("operations")
+    if not isinstance(operations, list):
+        fail("Identity transaction journal has no valid operations table.")
+    result: dict[str, dict[str, Any]] = {}
+    for operation in operations:
+        if not isinstance(operation, dict) or not isinstance(operation.get("path"), str):
+            fail("Identity transaction journal contains a malformed target.")
+        if operation["path"] in result:
+            fail("Identity transaction journal contains duplicate targets.")
+        result[operation["path"]] = operation
+    return result
+
+
+def _identity_matches_text(identity: MutationObjectIdentity, content: str, mode: int) -> bool:
+    return (
+        identity.sha256 == sha256_text(content)
+        and identity.size == len(content.encode("utf-8"))
+        and identity.mode == mode
+        and identity.uid == os.getuid()
+        and identity.gid == os.getgid()
+    )
+
+
+def _read_legacy_transaction(path: Path) -> dict[str, Any] | None:
+    raw = safe_read_file(path)
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise PolicyError(f"Legacy app-policy transaction is invalid JSON: {path}") from exc
+    if not isinstance(value, dict) or value.get("format") != MANIFEST_VERSION:
+        raise PolicyError(f"Unknown legacy app-policy transaction format: {path}")
+    return value
+
+
+def _legacy_state_is_exact(
+    manifest: dict[str, Any] | None,
+    transaction: dict[str, Any] | None,
+    catalog_path: Path,
+    systemd_dir: Path,
+    data: dict[str, Any],
+    desired: dict[str, str],
+) -> bool:
+    """Legacy content-only state is accepted solely as an exact read-only no-op."""
+    if manifest is None or transaction is None:
+        return False
+    if (
+        manifest.get("transaction_kind") is not None
+        or manifest.get("format") != MANIFEST_VERSION
+        or manifest.get("catalog_sha256") != sha256_bytes(catalog_path.read_bytes())
+        or manifest.get("dropin_basename") != DROPIN_BASENAME
+        or manifest.get("default_group") != data.get("default_group")
+        or not isinstance(manifest.get("files"), dict)
+        or set(manifest["files"]) != set(desired)
+    ):
+        return False
+    if (
+        transaction.get("format") != MANIFEST_VERSION
+        or transaction.get("committed") is not True
+        or not isinstance(transaction.get("after_files"), dict)
+    ):
+        return False
+    after_files = transaction["after_files"]
+    if set(after_files) != set(desired) | {LEGACY_KANDO_SCOPE_REL}:
+        return False
+    for rel, content in desired.items():
+        item = manifest["files"].get(rel)
+        if (
+            not isinstance(item, dict)
+            or item.get("content") != content
+            or item.get("sha256") != sha256_text(content)
+            or after_files.get(rel) != content
+        ):
+            return False
+        target = target_path(systemd_dir, rel)
+        identity = _capture_target_identity(systemd_dir, target)
+        if identity is None or not _identity_matches_text(identity, content, 0o644):
+            return False
+    legacy_target = target_path(systemd_dir, LEGACY_KANDO_SCOPE_REL)
+    if _capture_target_identity(systemd_dir, legacy_target) is not None:
+        return False
+    if after_files.get(LEGACY_KANDO_SCOPE_REL) is not None:
+        return False
+    legacy_record = manifest.get("legacy_removed", {}).get(LEGACY_KANDO_SCOPE_REL)
+    if legacy_record is not None and (
+        not isinstance(legacy_record, dict)
+        or legacy_record.get("content") != LEGACY_KANDO_SCOPE_CONTENT
+        or legacy_record.get("sha256") != sha256_text(LEGACY_KANDO_SCOPE_CONTENT)
+    ):
+        return False
+    return True
+
+
+def _legacy_status(
+    manifest: dict[str, Any] | None,
+    transaction: dict[str, Any] | None,
+    systemd_dir: Path,
+) -> None:
+    info("Estado legado de fase 08: manifesto por conteúdo; identidade inode não registrada.")
+    info("Rollback desse estado não está disponível e não será convertido automaticamente.")
+    if manifest is None:
+        info("Manifesto legado: ausente.")
+        return
+    info(f"Manifesto legado: {len(manifest['files'])} arquivos registrados.")
+    for rel, item in sorted(manifest["files"].items()):
+        target = target_path(systemd_dir, rel)
+        identity = _capture_target_identity(systemd_dir, target)
+        state = (
+            "AUSENTE" if identity is None
+            else "OK" if _identity_matches_text(identity, item["content"], identity.mode)
+            else "ALTERADO"
+        )
+        info(f"  {state:8} {target}")
+    if transaction is None:
+        info("Transação legada: ausente; nenhuma reversão por identidade é possível.")
+    else:
+        info(f"Transação legada: committed={transaction.get('committed')}; rollback recusado por falta de inode.")
+
+
+def _assert_identity_manifest_consistency(
+    manifest: dict[str, Any] | None,
+    journal: dict[str, Any],
+    manifest_path: Path,
+    systemd_dir: Path,
+) -> dict[str, dict[str, Any]]:
+    if manifest is None or manifest.get("transaction_kind") != IDENTITY_TRANSACTION_KIND:
+        fail("Identity journal exists without its matching identity-v3 manifest; refusing automatic repair.")
+    if journal.get("component") != IDENTITY_COMPONENT or journal.get("state") not in {
+        "prepared", "committed", "rollback_failed"
+    }:
+        fail("Identity journal does not belong to the phase-08 app-policy transaction.")
+    operations = _journal_operations_by_path(journal)
+    manifest_key = str(manifest_path.expanduser().absolute())
+    manifest_operation = operations.get(manifest_key)
+    if manifest_operation is None or _effective_journal_identity(manifest_operation) is None:
+        fail("Identity journal does not manage the phase-08 manifest.")
+    systemd_root = systemd_dir.expanduser().absolute()
+    recorded_files: set[str] = set()
+    for path_key, operation in operations.items():
+        if path_key == manifest_key:
+            continue
+        path = Path(path_key)
+        try:
+            relative = path.relative_to(systemd_root).as_posix()
+        except ValueError:
+            fail("Identity journal contains a target outside the systemd directory and manifest.")
+        if _effective_journal_identity(operation) is not None:
+            recorded_files.add(relative)
+    if recorded_files != set(manifest.get("files", {})):
+        fail("Identity journal targets differ from the managed-file manifest; refusing implicit adoption.")
+    return operations
+
+
+def _requests_for_identity_sync(
+    data: dict[str, Any],
+    catalog_path: Path,
+    systemd_dir: Path,
+    state_dir: Path,
+    desired: dict[str, str],
+    manifest: dict[str, Any] | None,
+    journal: dict[str, Any] | None,
+) -> list[IdentityMutationRequest]:
+    systemd_root = systemd_dir.expanduser().absolute()
+    state_root = state_dir.expanduser().absolute()
+    manifest_path = state_root / MANIFEST_NAME
+    manifest_key = str(manifest_path)
+    operations = _journal_operations_by_path(journal)
+    identities = {
+        key: _effective_journal_identity(operation)
+        for key, operation in operations.items()
+    }
+    requests: list[IdentityMutationRequest] = []
+
+    for rel, content in sorted(desired.items()):
+        target = target_path(systemd_root, rel).absolute()
+        key = str(target)
+        expected = identities.get(key)
+        actual = _capture_target_identity(systemd_root, target)
+        if expected is None:
+            if actual is not None:
+                fail(f"Refusing to adopt an unmanaged or externally recreated drop-in: {target}")
+            operation = "CREATE"
+        else:
+            if actual != expected:
+                fail(f"Managed drop-in identity changed outside the transaction; preserving it: {target}")
+            operation = "KEEP" if _identity_matches_text(expected, content, 0o644) else "UPDATE"
+        requests.append(
+            IdentityMutationRequest(
+                target,
+                operation,
+                expected_before=expected if operation != "CREATE" else None,
+                content=None if operation == "KEEP" else content.encode("utf-8"),
+                mode=0o644,
+            )
+        )
+
+    desired_keys = {str(target_path(systemd_root, rel).absolute()) for rel in desired}
+    for path_key in operations:
+        if path_key == manifest_key or path_key in desired_keys:
+            continue
+        target = Path(path_key)
+        try:
+            target.relative_to(systemd_root)
+        except ValueError:
+            fail("Identity journal contains a path outside the configured systemd directory.")
+        expected = identities[path_key]
+        actual = _capture_target_identity(systemd_root, target)
+        if expected is None:
+            if actual is not None:
+                fail(f"An externally recreated removed drop-in is present; preserving it: {target}")
+            continue
+        if actual != expected:
+            fail(f"Managed obsolete drop-in identity changed; preserving it: {target}")
+        requests.append(IdentityMutationRequest(target, "REMOVE", expected_before=expected))
+
+    legacy_target = target_path(systemd_root, LEGACY_KANDO_SCOPE_REL).absolute()
+    legacy_key = str(legacy_target)
+    legacy_removed = dict((manifest or {}).get("legacy_removed", {}))
+    if legacy_key not in operations:
+        legacy_identity = _capture_target_identity(systemd_root, legacy_target)
+        if legacy_identity is not None:
+            if not _identity_matches_text(legacy_identity, LEGACY_KANDO_SCOPE_CONTENT, legacy_identity.mode):
+                fail(f"Unrecognized Kando legacy override; preserving it: {legacy_target}")
+            requests.append(IdentityMutationRequest(legacy_target, "REMOVE", expected_before=legacy_identity))
+            legacy_removed[LEGACY_KANDO_SCOPE_REL] = {
+                "sha256": sha256_text(LEGACY_KANDO_SCOPE_CONTENT),
+                "content": LEGACY_KANDO_SCOPE_CONTENT,
+            }
+    elif identities.get(legacy_key) is None and _capture_target_identity(systemd_root, legacy_target) is not None:
+        fail(f"An externally recreated Kando legacy override is present; preserving it: {legacy_target}")
+
+    new_manifest = {
+        "format": MANIFEST_VERSION,
+        "transaction_kind": IDENTITY_TRANSACTION_KIND,
+        "catalog_sha256": sha256_bytes(catalog_path.read_bytes()),
+        "dropin_basename": DROPIN_BASENAME,
+        "default_group": data["default_group"],
+        "files": {
+            rel: {"sha256": sha256_text(content), "content": content}
+            for rel, content in sorted(desired.items())
+        },
+        "legacy_removed": legacy_removed,
+    }
+    manifest_content = manifest_text(new_manifest).encode("utf-8")
+    expected_manifest = identities.get(manifest_key)
+    actual_manifest: MutationObjectIdentity | None = None
+    with DirectoryChain(state_root) as state_directory:
+        try:
+            actual_manifest = capture_object_at(state_directory.fd, MANIFEST_NAME)
+        except FileNotFoundError:
+            pass
+    if expected_manifest is None:
+        if actual_manifest is not None:
+            fail("An app-policy manifest exists without an identity journal; refusing adoption.")
+        manifest_operation = "CREATE"
+    else:
+        if actual_manifest != expected_manifest:
+            fail("The identity-managed app-policy manifest changed outside the transaction.")
+        manifest_operation = (
+            "KEEP"
+            if _identity_matches_text(expected_manifest, manifest_content.decode("utf-8"), 0o600)
+            else "UPDATE"
+        )
+    requests.append(
+        IdentityMutationRequest(
+            manifest_path,
+            manifest_operation,
+            expected_before=expected_manifest if manifest_operation != "CREATE" else None,
+            content=None if manifest_operation == "KEEP" else manifest_content,
+            mode=0o600,
+        )
+    )
+    return requests
+
+
+def _dry_run_without_state(
+    catalog_path: Path, systemd_dir: Path, data: dict[str, Any], desired: dict[str, str]
+) -> int:
+    info(f"Catálogo: {catalog_path}")
+    info(f"Diretório systemd: {systemd_dir}")
+    for rel, content in sorted(desired.items()):
+        target = target_path(systemd_dir, rel)
+        if _capture_target_identity(systemd_dir, target) is not None:
+            fail(f"Target existe sem identidade gerenciada; recusa de adoção: {target}")
+        info(f"[CREATE] {target}")
+        print(content, end="")
+    legacy_target = target_path(systemd_dir, LEGACY_KANDO_SCOPE_REL)
+    legacy_identity = _capture_target_identity(systemd_dir, legacy_target)
+    if legacy_identity is not None:
+        if not _identity_matches_text(legacy_identity, LEGACY_KANDO_SCOPE_CONTENT, legacy_identity.mode):
+            fail(f"Unrecognized Kando legacy override; preserving it: {legacy_target}")
+        info(f"[REMOVE] {legacy_target} (payload legado exato)")
+    info("\nDRY-RUN: nenhum arquivo ou estado privado foi alterado.")
+    if identify_pending(data):
+        info("STATUS: ainda não está pronto para instalação; resolva os templates pendentes.")
+    return 0
+
+
 def sync_catalogue(
     data: dict[str, Any],
     catalog_path: Path,
@@ -801,42 +1203,96 @@ def sync_catalogue(
     mode: str,
     no_reload: bool = False,
 ) -> int:
+    catalog_path = catalog_path.expanduser().absolute()
+    systemd_dir = systemd_dir.expanduser().absolute()
+    state_dir = state_dir.expanduser().absolute()
     manifest_path = state_dir / MANIFEST_NAME
-    transaction_path = state_dir / TRANSACTION_NAME
-    if state_dir.is_symlink():
-        fail(f"Refusing symlinked state directory: {state_dir}")
-    if mode == "install":
-        state_dir.mkdir(parents=True, exist_ok=True)
-    elif state_dir.exists() and not state_dir.is_dir():
-        fail(f"State path is not a directory: {state_dir}")
+    legacy_transaction_path = state_dir / TRANSACTION_NAME
+    identity_journal_path = state_dir / IDENTITY_TRANSACTION_NAME
 
-    old_manifest = load_manifest(manifest_path)
+    desired, _unit_groups = build_desired(data)
+    pending = identify_pending(data)
     probe_file = systemd_dir / "app-.service.d" / "10-prefix-probe.conf"
     if probe_file.exists() or probe_file.is_symlink():
         fail(f"O drop-in experimental app-.service.d/10-prefix-probe.conf ainda existe: {probe_file}. Remova o teste antes de sincronizar.")
-    desired, unit_groups = build_desired(data)
-    pending = identify_pending(data)
 
-    # Migrate the historical Kando scope file whenever present. Never delete
-    # an unfamiliar/manual file; the exact expected content is checked below.
-    legacy_cleanup = {LEGACY_KANDO_SCOPE_REL: LEGACY_KANDO_SCOPE_CONTENT}
+    state_exists = _ensure_private_state_directory(state_dir, create=(mode == "install"))
+    if state_exists:
+        old_manifest = load_manifest(manifest_path)
+        old_transaction = _read_legacy_transaction(legacy_transaction_path)
+        if identity_journal_path.is_symlink():
+            fail("Identity transaction journal is a symlink; refusing to follow it.")
+        journal_exists = identity_journal_path.exists()
+    else:
+        old_manifest = None
+        old_transaction = None
+        journal_exists = False
 
-    old_txn_raw = safe_read_file(transaction_path)
-    old_txn = None
-    if old_txn_raw:
+    if journal_exists:
+        if old_transaction is not None:
+            fail("Both legacy and identity-v3 transaction records exist; manual review is required.")
+        transaction = _identity_transaction(systemd_dir, state_dir)
         try:
-            old_txn = json.loads(old_txn_raw)
-        except json.JSONDecodeError:
-            fail(f"Última transação de sincronização está corrompida: {transaction_path}")
-        if not isinstance(old_txn, dict) or old_txn.get("format") != MANIFEST_VERSION:
-            fail(f"Formato de transação desconhecido: {transaction_path}")
-        if not old_txn.get("committed", False) and mode == "install":
-            fail(
-                "Há uma sincronização interrompida anteriormente. Execute `sync --rollback` "
-                "antes de tentar outra instalação."
-            )
+            journal = transaction.status()
+        except Exception as exc:
+            fail(f"Cannot read the identity-v3 app-policy journal safely: {exc}")
+        if journal is None:
+            fail("Identity journal path exists but contains no valid transaction.")
+        if journal.get("state") != "committed":
+            if mode == "status":
+                info(f"Transação identity-v3 pendente: state={journal.get('state')}; nenhuma recuperação automática foi executada.")
+                return 0
+            fail("Há uma transação identity-v3 incompleta; execute sync --rollback para recuperar antes de continuar.")
+        operations = _assert_identity_manifest_consistency(old_manifest, journal, manifest_path, systemd_dir)
+        if mode == "status":
+            info(f"Manifesto identity-v3: {len(old_manifest['files'])} drop-ins gerenciados.")
+            info(f"Transação identity-v3: generation={journal.get('generation_id')}, state=committed.")
+            if journal.get("previous_generation") is not None:
+                info("Limpeza dos backups da geração anterior está pendente; execute sync --install ou sync --rollback para concluir.")
+            for rel in sorted(old_manifest["files"]):
+                target = target_path(systemd_dir, rel)
+                expected = _effective_journal_identity(operations[str(target.absolute())])
+                actual = _capture_target_identity(systemd_dir, target)
+                state = "EXACT" if expected is not None and actual == expected else ("AUSENTE" if actual is None else "ALTERADO")
+                info(f"  {state:8} {target}")
+            return 0
+        requests = _requests_for_identity_sync(
+            data, catalog_path, systemd_dir, state_dir, desired, old_manifest, journal
+        )
+    else:
+        if old_manifest is not None or old_transaction is not None:
+            if old_manifest is not None and old_manifest.get("transaction_kind") == IDENTITY_TRANSACTION_KIND:
+                fail("Identity-v3 manifest exists but its journal is missing; refusing reconstruction or adoption.")
+            if mode == "status":
+                _legacy_status(old_manifest, old_transaction, systemd_dir)
+                return 0
+            if not _legacy_state_is_exact(
+                old_manifest, old_transaction, catalog_path, systemd_dir, data, desired
+            ):
+                if mode == "install":
+                    fail("Legacy app-policy state is not an exact no-op. Its files have no inode journal; automatic migration/update/removal is refused. Review manually.")
+                fail("Legacy app-policy state differs from the catalogue. Dry-run cannot infer inode ownership; automatic migration is refused.")
+            if mode == "install" and systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload:
+                validate_live_units(data, desired, set(), systemd_dir)
+            info("Estado legado exato: instalação no-op; manifesto e arquivos não foram convertidos.")
+            info("Rollback legado recusado por ausência de identidade inode.")
+            return 0
 
-    before, after = validate_existing_state(systemd_dir, old_manifest, desired, legacy_cleanup)
+        if mode == "status":
+            info("Manifesto: ausente; nenhuma regra gerada está registrada como gerenciada.")
+            info("Journal identity-v3: ausente.")
+            return 0
+        if mode == "dry-run" and not state_exists:
+            return _dry_run_without_state(catalog_path, systemd_dir, data, desired)
+        if not state_exists:
+            fail("Internal error: private state directory was not created before transaction setup.")
+        transaction = _identity_transaction(systemd_dir, state_dir)
+        journal = transaction.status()
+        if journal is not None:
+            fail("An identity journal exists but was not classified; refusing mutation.")
+        requests = _requests_for_identity_sync(
+            data, catalog_path, systemd_dir, state_dir, desired, None, None
+        )
 
     info(f"Catálogo: {catalog_path}")
     info(f"Diretório systemd: {systemd_dir}")
@@ -849,21 +1305,24 @@ def sync_catalogue(
             info(f"  - {app['id']} ({app['name']}): grupo={app['group']}")
         info("  A instalação será bloqueada até registrar pelo menos uma service_units ou scope_units.")
 
-    for rel, content in sorted(desired.items()):
-        current = before.get(rel)
-        action = "MANTER" if current == content else ("CRIAR" if current is None else "ATUALIZAR")
-        info(f"\n[{action}] {systemd_dir / safe_relpath(rel)}")
-        if mode == "dry-run":
-            print(content, end="")
-
-    removed = sorted(set((old_manifest or {}).get("files", {})) - set(desired))
-    for rel in removed:
-        info(f"[REMOVER] {systemd_dir / safe_relpath(rel)} (drop-in gerenciado que saiu do catálogo)")
-    for rel in legacy_cleanup:
-        if before.get(rel) is not None:
-            info(f"[MIGRAR/REMOVER] {systemd_dir / safe_relpath(rel)} (drop-in legado conhecido do Kando)")
-
     if mode == "dry-run":
+        try:
+            plan = transaction.dry_run(requests)
+        except Exception as exc:
+            fail(f"Identity-v3 dry-run recusado: {exc}")
+        for path, action in plan:
+            info(f"[{action}] {path}")
+            if action in {"CREATE", "UPDATE"}:
+                content = next(
+                    (
+                        request.content.decode("utf-8")
+                        for request in requests
+                        if request.path.expanduser().absolute() == path and request.content is not None
+                    ),
+                    None,
+                )
+                if content is not None:
+                    print(content, end="")
         info("\nDRY-RUN: nenhum arquivo foi alterado e daemon-reload não foi executado.")
         if pending:
             info("STATUS: ainda não está pronto para instalação; resolva os templates pendentes.")
@@ -871,131 +1330,83 @@ def sync_catalogue(
             info("STATUS: catálogo completo; instalação disponível.")
         return 0
 
-    if mode == "status":
-        if old_manifest is None:
-            info("Manifesto: ausente; nenhuma regra gerada está registrada como gerenciada.")
-        else:
-            info(f"Manifesto: válido; {len(old_manifest['files'])} drop-ins gerenciados.")
-            for rel, item in sorted(old_manifest["files"].items()):
-                target = target_path(systemd_dir, rel)
-                current = safe_read_file(target)
-                state = "OK" if current == item["content"] else ("AUSENTE" if current is None else "ALTERADO")
-                info(f"  {state:8} {target}")
-        if old_txn:
-            info(f"Última transação: committed={old_txn.get('committed')} (rollback disponível)")
-        return 0
-
+    if mode != "install":
+        fail(f"Unsupported sync mode: {mode}")
     if pending:
         fail("Instalação bloqueada: há aplicativos prioritários sem nomes de unidades confirmados.")
-
     if no_reload and systemd_dir == DEFAULT_SYSTEMD_DIR:
         info("AVISO: --no-reload foi solicitado no diretório ativo do usuário; as regras não serão carregadas até daemon-reload.")
 
-    previously_loaded = capture_loaded_app_units() if not no_reload else set()
-    previous_manifest_raw = safe_read_file(manifest_path)
-    transaction = {
-        "format": MANIFEST_VERSION,
-        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "committed": False,
-        "previous_manifest_raw": previous_manifest_raw,
-        "before_files": before,
-        "after_files": after,
-    }
-    atomic_write(transaction_path, transaction_text(transaction), 0o600)
-
+    previously_loaded = capture_loaded_app_units() if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload else set()
+    activate = (
+        (lambda: systemctl_call(["daemon-reload"]))
+        if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
+        else None
+    )
+    validate = (
+        (lambda: validate_live_units(data, desired, previously_loaded, systemd_dir))
+        if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
+        else None
+    )
     try:
-        for rel, content in sorted(desired.items()):
-            target = target_path(systemd_dir, rel)
-            check_safe_parent(systemd_dir, target, create=True)
-            if before[rel] != content:
-                atomic_write(target, content, 0o644)
-
-        for rel, expected_after in sorted(after.items()):
-            if expected_after is None and before[rel] is not None:
-                target = target_path(systemd_dir, rel)
-                target.unlink()
-                try:
-                    target.parent.rmdir()
-                except OSError:
-                    pass
-
-        if not no_reload and systemd_dir == DEFAULT_SYSTEMD_DIR:
-            systemctl_call(["daemon-reload"])
-
-        new_legacy = dict((old_manifest or {}).get("legacy_removed", {}))
-        for rel in legacy_cleanup:
-            old_content = before.get(rel)
-            if old_content is not None:
-                new_legacy[rel] = {"sha256": sha256_text(old_content), "content": old_content}
-
-        new_manifest = {
-            "format": MANIFEST_VERSION,
-            "catalog_sha256": sha256_bytes(catalog_path.read_bytes()),
-            "dropin_basename": DROPIN_BASENAME,
-            "default_group": data["default_group"],
-            "files": {
-                rel: {"sha256": sha256_text(content), "content": content}
-                for rel, content in sorted(desired.items())
-            },
-            "legacy_removed": new_legacy,
-        }
-        atomic_write(manifest_path, manifest_text(new_manifest), 0o600)
-
-        warnings: list[str] = []
-        if not no_reload and systemd_dir == DEFAULT_SYSTEMD_DIR:
-            warnings = validate_live_units(data, desired, previously_loaded, systemd_dir)
-        for warning in warnings:
-            info(f"AVISO: {warning}")
-
-        transaction["committed"] = True
-        atomic_write(transaction_path, transaction_text(transaction), 0o600)
-        info("\nSUCCESS: drop-ins sincronizados a partir do catálogo.")
-        if warnings:
-            info("Unidades já carregadas podem precisar ser reiniciadas para receber a nova Slice.")
-        info(f"Manifesto: {manifest_path}")
-        info(f"Rollback da última sincronização: {transaction_path}")
-        return 0
+        transaction.apply(
+            requests,
+            activate=activate,
+            validate=validate,
+            rollback_activate=activate,
+        )
     except Exception as exc:
-        info(f"ERRO durante sincronização: {exc}")
-        info("Tentando restaurar o estado anterior...")
-        try:
-            restore_transaction(systemd_dir, state_dir, transaction, verify_after=False)
-            if not no_reload and systemd_dir == DEFAULT_SYSTEMD_DIR:
-                systemctl_call(["daemon-reload"])
-            transaction_path.unlink(missing_ok=True)
-            info("Rollback automático concluído.")
-        except Exception as rollback_exc:
-            info(f"ERRO: rollback automático incompleto: {rollback_exc}")
-            info(f"Preserve o estado e execute `sync --rollback` após inspecionar: {transaction_path}")
-        if isinstance(exc, PolicyError):
-            raise
-        raise PolicyError(str(exc))
+        fail(f"Identity-v3 app-policy transaction failed: {exc}")
+
+    info("\nSUCCESS: drop-ins sincronizados pelo journal identity-v3.")
+    info(f"Manifesto: {manifest_path}")
+    info(f"Rollback da última sincronização: sync --rollback ({identity_journal_path})")
+    return 0
 
 
 def run_rollback(systemd_dir: Path, state_dir: Path, no_reload: bool = False) -> int:
-    transaction_path = state_dir / TRANSACTION_NAME
-    if state_dir.is_symlink():
-        fail(f"Refusing symlinked state directory: {state_dir}")
-    if not state_dir.exists():
+    systemd_dir = systemd_dir.expanduser().absolute()
+    state_dir = state_dir.expanduser().absolute()
+    if not _ensure_private_state_directory(state_dir, create=False):
         info("Não existe transação anterior para reverter.")
         return 0
-    if not state_dir.is_dir():
-        fail(f"State path is not a directory: {state_dir}")
-    raw = safe_read_file(transaction_path)
-    if raw is None:
-        info("Não existe transação anterior para reverter.")
+    manifest_path = state_dir / MANIFEST_NAME
+    identity_journal_path = state_dir / IDENTITY_TRANSACTION_NAME
+    legacy_transaction_path = state_dir / TRANSACTION_NAME
+    if identity_journal_path.is_symlink():
+        fail("Identity transaction journal is a symlink; rollback refused.")
+    if not identity_journal_path.exists():
+        old_manifest = load_manifest(manifest_path)
+        old_transaction = _read_legacy_transaction(legacy_transaction_path)
+        if old_manifest is not None or old_transaction is not None:
+            fail("Rollback legado recusado: manifesto/transação não registram device/inode. Nenhum arquivo foi alterado.")
+        info("Não existe transação identity-v3 para reverter.")
         return 0
+    if legacy_transaction_path.exists() or legacy_transaction_path.is_symlink():
+        fail("Legacy and identity-v3 transaction records coexist; rollback refused.")
+    transaction = _identity_transaction(systemd_dir, state_dir)
     try:
-        transaction = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        fail(f"Arquivo de transação inválido: {exc}")
-    if not isinstance(transaction, dict) or transaction.get("format") != MANIFEST_VERSION:
-        fail("Formato de transação desconhecido; rollback recusado.")
-    restore_transaction(systemd_dir, state_dir, transaction, verify_after=True)
-    if not no_reload and systemd_dir == DEFAULT_SYSTEMD_DIR:
-        systemctl_call(["daemon-reload"])
-    transaction_path.unlink(missing_ok=True)
-    info("Rollback da última sincronização concluído.")
+        journal = transaction.status()
+        if journal is None:
+            fail("Identity journal is present but invalid; rollback refused.")
+        if journal.get("state") == "committed":
+            manifest = load_manifest(manifest_path)
+            if manifest is None or manifest.get("transaction_kind") != IDENTITY_TRANSACTION_KIND:
+                fail("Committed identity journal has no matching identity-v3 manifest; rollback refused.")
+            transaction.rollback(
+                activate=(lambda: systemctl_call(["daemon-reload"]))
+                if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
+                else None,
+            )
+        else:
+            transaction.recover(
+                activate=(lambda: systemctl_call(["daemon-reload"]))
+                if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
+                else None,
+            )
+    except Exception as exc:
+        fail(f"Identity-v3 rollback/recovery failed; journal and unknown objects were preserved: {exc}")
+    info("Rollback/recovery identity-v3 concluído.")
     info("A fonte da verdade (app-policy.toml) não foi alterada.")
     return 0
 

@@ -367,6 +367,36 @@ has no legacy manifest/transaction compatibility, and has not been validated
 on the host or against live systemd. Do not call `sync --install` or
 `sync --rollback` to test this layer.
 
+## Phase 08 identity transaction
+
+The phase-08 sync path now delegates file and manifest changes to
+\`setup_core.identity_mutation_transaction.IdentityMutationTransaction\`.
+The identity-v3 journal is \`identity-transaction.json\`; the new manifest
+contains \`transaction_kind = "identity-mutation-v3"\`. The legacy
+\`last-transaction.json\` is read only for compatibility and is never written
+by the new sync path.
+
+The TOML catalogue and CLI remain unchanged. Desired drop-ins are classified
+as CREATE/KEEP/UPDATE using the inode identity from the active transaction;
+previously managed targets that leave the catalogue are REMOVE operations.
+The manifest is included in the same transaction, so the manifest and generated
+drop-ins roll back together with daemon-reload/validation callbacks.
+
+Legacy content-only manifests/transactions are never adopted or converted.
+They are accepted only as an exact no-op when the catalogue hash, manifest
+entries, committed after-snapshot, every current drop-in and absence of the
+known Kando legacy override all match. Any discrepancy blocks mutation.
+Legacy rollback is refused because no device/inode identity was recorded.
+A new identity-v3 manifest without its journal, a journal without its matching
+manifest, or coexistence with a legacy transaction all fail closed.
+
+Only the exact known Kando legacy payload at its fixed path may be removed
+during the first identity-v3 sync. A different payload is preserved and blocks
+the operation; an absent legacy file is never recreated. The TOML catalogue
+is unchanged. The new identity-v3 integration is awaiting CI; do not run
+\`sync --install\` or \`sync --rollback\` on the host until CI and a sanitized
+read-only collector have been completed.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by
