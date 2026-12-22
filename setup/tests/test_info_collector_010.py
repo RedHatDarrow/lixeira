@@ -153,12 +153,12 @@ class Phase08ReadOnlyCollectorTests(unittest.TestCase):
         )
 
     def test_status_parser_counts_legacy_ok_as_exact(self) -> None:
-        output = (
-            "  OK       /home/private/legacy.conf\\n"
-            "  OK       /home/private/legacy-scope.conf\\n"
-            "  AUSENTE  /home/private/missing.conf\\n"
-            "  generation=private-token\\n"
-        )
+        output = chr(10).join((
+            "  OK       /home/private/legacy.conf",
+            "  OK       /home/private/legacy-scope.conf",
+            "  AUSENTE  /home/private/missing.conf",
+            "  generation=private-token",
+        ))
         self.assertEqual(
             MODULE.status_counts(output),
             {"EXACT": 2, "AUSENTE": 1, "ALTERADO": 0},

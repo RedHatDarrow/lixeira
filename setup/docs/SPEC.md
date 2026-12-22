@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.66  
+**Versão:** 1.67  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -111,7 +111,8 @@ setup/
 │       ├── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
 │       ├── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
 │       ├── 007_status_modo_privado_fase08_2026-12-22.md (resultado da inspeção e correção delimitada)
-│       └── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
+│       ├── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
+│       └── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -634,6 +635,10 @@ A correção não é recursiva, não muda owner/grupo, não abre ou modifica o c
 ### 8.22 Classificação de drop-ins no status legado da fase 08
 
 A revisão da saída de `_legacy_status()` mostrou que cada drop-in legado íntegro é marcado como `OK`, enquanto o coletor 010 só contava `EXACT`, `AUSENTE` e `ALTERADO`. Isso poderia produzir `managed_file_health: UNCLASSIFIED` e `RESULTADO_GLOBAL: FAIL` mesmo com `sync --status` e `sync --dry-run` retornando zero no caminho legado. O parser agora normaliza o marcador estático `OK` para a contagem `EXACT`; continua descartando caminhos e textos arbitrários. Um teste dedicado cobre duas linhas `OK`, uma `AUSENTE` e metadados privados que não devem aparecer no relatório. Esta correção não altera o componente de produção, o catálogo ou o host.
+
+### 8.23 Correção da fixture do teste de status legado
+
+A CI #100 (`51166378563`) falhou nos dois jobs somente no teste novo que verifica o marcador `OK`: a fixture escreveu os caracteres de escape `\\n` literalmente, sem separar as linhas. O parser recebeu uma única linha e não contou os marcadores seguintes. A fixture foi corrigida para construir explicitamente quatro linhas com `chr(10).join()`; a lógica do coletor e o código de produção da fase 08 não foram alterados. A nova CI é necessária antes do handoff.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1516,5 +1521,6 @@ oomctl --no-pager dump
 | 1.64 | 22/12/2026 | Aprova a CI #95 da janela de snapshot corrigida e registra o handoff final da coleta de metadados privados com NEXT.sh como último commit antes da execução host. |
 | 1.65 | 22/12/2026 | Registra a inspeção de metadados do relatório 011 e especifica uma correção condicional, identity-safe e não recursiva do modo do diretório privado antes de repetir status/dry-run. |
 | 1.66 | 22/12/2026 | Corrige a classificação do coletor 010 para tratar o marcador OK do status legado como drop-in exato, evitando falso FAIL no relatório da fase 08. |
+| 1.67 | 22/12/2026 | Corrige a fixture do teste de normalização do marcador OK legado, que antes continha escapes de nova linha literais e fazia o parser receber uma única linha. |
 
 **Fim da especificação mestre do projeto setup.**
