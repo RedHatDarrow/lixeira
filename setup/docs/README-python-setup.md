@@ -336,6 +336,15 @@ audit of remaining path-based helpers and private-state ancestry, then prepare
 a sanitized read-only host collector for sync --status and sync --dry-run,
 with before/after snapshots.
 
+Collector `tools/info/010_auditar_fase08_readonly.py` performs the host-only
+read-only validation after CI approval. It compiles Python sources in memory,
+runs the complete unittest suite, invokes only
+`08_app_policy.py sync --status` and `sync --dry-run`, and compares metadata
+snapshots of the catalogue, private state, identity journal, manifest, and
+managed drop-in paths. It discards raw subprocess output and writes a
+sanitized report to `log/info/`. It refuses root execution and unsafe private
+state ancestry. It never calls install, rollback, systemctl, Polkit or sudo.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by
