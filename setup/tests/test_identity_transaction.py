@@ -176,6 +176,25 @@ class IdentityFileTransactionTests(unittest.TestCase):
             self.tx.dry_run([FileChange.text(self.target, self.content)])
         self.assertEqual(outside.read_text(encoding="utf-8"), "preserve")
 
+    def test_manifest_rejects_an_external_hardlink(self) -> None:
+        self.tx.install([FileChange.text(self.target, self.content)])
+        manifest_link = self.root / "manifest-hardlink.json"
+        os.link(self.manifest, manifest_link)
+        with self.assertRaises(ConflictError):
+            self.tx.status()
+        self.assertTrue(self.target.is_file())
+        self.assertTrue(self.manifest.is_file())
+
+    def test_managed_file_with_an_external_hardlink_is_not_rolled_back(self) -> None:
+        self.tx.install([FileChange.text(self.target, self.content)])
+        outside = self.root / "external-hardlink.conf"
+        os.link(self.target, outside)
+        with self.assertRaises(ConflictError):
+            self.tx.rollback()
+        self.assertTrue(self.target.is_file())
+        self.assertTrue(outside.is_file())
+        self.assertTrue(self.manifest.is_file())
+
     def test_target_outside_allowed_root_is_rejected(self) -> None:
         outside = self.root / "outside.conf"
         with self.assertRaises(ConflictError):

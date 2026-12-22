@@ -51,6 +51,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [044_validacao_host_fase07_e_fechamento_auditoria_2026-12-22.md](stats/044_validacao_host_fase07_e_fechamento_auditoria_2026-12-22.md): encerra a auditoria host com 176 testes PASS, três drop-ins EXACT e verificações de OOMD/cgroups aprovadas; mantém a migração Python e o rollback por identidade pendentes.
   - [045_transacao_create_only_com_identidade_2026-12-22.md](stats/045_transacao_create_only_com_identidade_2026-12-22.md): adiciona a primitiva compartilhada IdentityFileTransaction com CREATE/KEEP-only, journal por inode, recuperação PREPARED e rollback que preserva substituições externas.
   - [046_endurecimento_transacao_identidade_2026-12-22.md](stats/046_endurecimento_transacao_identidade_2026-12-22.md): exige paridade do payload desejado em transação COMMITTED, preserva o modo efetivo dos diretórios e cobre rollback com validação e umask restritivo.
+  - [047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md](stats/047_validacao_manifesto_e_hardlinks_transacao_identidade_2026-12-22.md): valida o manifesto privado sem seguir symlinks, exige link count e detecta hardlinks externos nos arquivos gerenciados.
 
 
 

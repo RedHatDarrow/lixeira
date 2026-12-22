@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.32  
+**Versão:** 1.33  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -670,7 +670,7 @@ O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, apl
 | process.py | subprocessos por argv, shell=False, captura, timeout e stdin seguro |
 | systemd.py | SystemdClient/OomdClient, systemctl/oomctl com --no-pager e parsing de propriedades |
 | transaction.py | FileTransaction, snapshots antes/depois, manifesto, aplicação atômica, validação, rollback e recovery |
-| identity_transaction.py | IdentityFileTransaction: CREATE/KEEP-only, hard-link no-replace, journal por device/inode e rollback limitado à identidade de arquivos/diretórios criados |
+| identity_transaction.py | IdentityFileTransaction: CREATE/KEEP-only, manifesto privado validado, hard-link no-replace com link count controlado, journal por device/inode e rollback limitado à identidade de arquivos/diretórios criados |
 
 O núcleo foi desenhado para trabalhar com arquivos regulares e raízes permitidas. FileTransaction exige que as raízes autorizadas existam antes de iniciar. A restauração preserva conteúdo e metadados capturados (modo, UID e GID) e recusa sobrescrever alterações externas.
 
@@ -1355,5 +1355,6 @@ oomctl --no-pager dump
 | 1.30 | 21/12/2026 | Registra a validação host final da fase 05 (153 testes, status/dry-run PASS) e os bloqueios de segurança encontrados na auditoria estática da fase 07; especifica a coleta sanitizada antes da migração Python. |
 | 1.31 | 22/12/2026 | Fecha a auditoria somente leitura da fase 07 após 176 testes e todas as verificações de política/runtime PASS no CachyOS; registra a correção dos fixtures dependentes de umask e mantém a migração Python, identidade de arquivos e compatibilidade legada como pendências. |
 | 1.32 | 22/12/2026 | Adiciona a primitiva compartilhada IdentityFileTransaction para CREATE/KEEP-only com journal por device/inode, hard-link no-replace e rollback limitado à identidade dos objetos; ainda não conectada à fase 07. |
+| 1.33 | 22/12/2026 | Endurece a leitura do manifesto identity (arquivo privado regular, modo/ownership/link count e leitura no-follow), valida hardlinks durante promoção/rollback e evita leitura ilimitada na classificação CREATE/KEEP. |
 
 **Fim da especificação mestre do projeto setup.**
