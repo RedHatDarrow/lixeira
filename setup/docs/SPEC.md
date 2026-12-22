@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.44  
+**Versão:** 1.45  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -516,6 +516,24 @@ A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserv
 A revisão encontrou originalmente criação do diretório privado e do lock antes de despachar os modos de leitura. O registro 058 corrige esse comportamento: comandos de leitura usam flock compartilhado no diretório existente do catálogo, comandos de escrita usam flock exclusivo no mesmo diretório, e `sync --status`/`sync --dry-run` não criam diretório de estado nem lock file. O descritor de diretório é aberto com `O_DIRECTORY`/`O_NOFOLLOW`; a coordenação é advisory e cobre invocações que compartilham o mesmo diretório de catálogo. A matriz CI `50972022290` validou esse comportamento com 232 testes em Python 3.12 e 232 em Python 3.14, além de `compileall` e sintaxe Bash PASS. O histórico da primeira falha do harness e sua correção está em stats/059. A primeira CI `50971440033` compilou o código e aprovou o teste de serialização, mas três testes do CLI falharam por ausência do import `unittest.mock.patch`; o harness foi corrigido em stats/059, sem alteração de produção. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
 
 A próxima integração deve preservar os comandos de catálogo e implementar suporte transacional completo a CREATE/KEEP/UPDATE/REMOVE, incluindo identidade, snapshots anteriores, rollback condicional e recuperação. `IdentityFileTransaction` sozinha não atende UPDATE/REMOVE. Nenhuma correção da fase 08 ou alteração de política/catalogue está autorizada apenas por esta auditoria. O relatório host 007 mais recente observou o override legado do scope Kando como ausente e os drop-ins service/scope gerados como exatos; não criar ou remover regras com base somente nessa observação.
+
+### 8.7 Decisão de arquitetura para transação com identidade
+
+A fase 08 requer CREATE/KEEP/UPDATE/REMOVE com recuperação e rollback por identidade de objeto. Nenhuma primitiva atual atende sozinha: `FileTransaction` não registra inode; `IdentityFileTransaction` é CREATE/KEEP-only. Não alterar esses contratos globais por conveniência da fase 08.
+
+A implementação proposta é uma terceira abstração, `IdentityMutationTransaction`, em `setup_core/identity_mutation.py`. Captura identidade por descritor (device/inode, UID/GID, modo, tamanho, SHA-256 e link count), opera em caminhos relativos a dirfd com `O_DIRECTORY | O_NOFOLLOW`, e usa arquivos de stage/backup ocultos no mesmo diretório do destino.
+
+- CREATE promove por hard link no-replace.
+- KEEP apenas verifica objeto já gerenciado, sem adoção implícita.
+- UPDATE usa `renameat2(RENAME_EXCHANGE)`; o stage passa a manter o objeto anterior como backup.
+- REMOVE move o objeto para backup com `renameat2(RENAME_NOREPLACE)`.
+- Rollback verifica identidades dos dois lados antes de exchange/restauração/remoção. Qualquer divergência preserva os objetos e deixa journal de recuperação.
+- Journal versionado PREPARED/COMMITTED/rollback_failed é fsyncado antes de efeitos. Recovery examina identidades reais de destino/stage/backup, não confia só em flags de progresso. activation_pending permite retry do reload/validação.
+- Backups da última sincronização permanecem disponíveis até rollback ou até a próxima sincronização estar totalmente confirmada.
+
+O formato legado da fase 08 não contém inode: leitura/status pode reconhecê-lo estritamente, rollback é recusado e uma nova instalação só pode ser no-op após validação exata de todos os arquivos e do estado efetivo. UPDATE/REMOVE sobre estado legado falha fechado; nenhuma adoção/conversão automática.
+
+A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` foi testado somente como primitiva no ambiente Linux de desenvolvimento; nenhuma transação completa foi implementada ou executada no CachyOS. A fase 08 não deve ser instalada/revertida até que a suíte de crash/recovery/rollback esteja aprovada.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1238,21 +1256,23 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
 2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
 3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
-4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`. O relatório `log/info/001_fase01_session_slice_20261221T033434_440441Z.txt` registra 79 testes, 32 arquivos Python compilados em memória e sucesso de `--status`/`--dry-run` das fases 01/02; `FINAL_RESULT=PASS`. Nenhum modo de instalação ou rollback foi executado.
-5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` no instante observado. Nenhum override foi removido/recriado e nenhum install/rollback foi executado.
-6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada.
-7. [x] Migrar a fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode.
-8. [x] Concluir a migração Python da fase 07 e aprovar a CI: 209 testes em Python 3.12 e 209 em Python 3.14. O relatório host `007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`, coletado às 03:54:53 UTC, registra 54 fontes compiladas, 209 testes PASS em Python 3.14.10, os três drop-ins EXACT, manifesto legado VALID_COMMITTED, status/dry-run PASS, snapshot inalterado e OOMD/cgroups PASS. Nenhuma instalação, reversão ou alteração do host foi executada. O rollback do formato legado continua bloqueado por ausência de identidade inode. `NEXT.sh` foi removido após a revisão.
-9. [x] Fazer auditoria estática inicial da fase 08 e registrar as lacunas em stats/054. A ferramenta permanece especializada e o catálogo não foi alterado. **Integração da transação com o contrato comum permanece pendente.**
-10. [x] Criar a primeira suíte `tests/test_phase08.py` com testes isolados de catálogo, padrões/precedência, geração de drop-ins, arquivos preexistentes e compatibilidade exata do Kando. A cobertura de transação/journal/rollback ainda não está completa.
-11. [ ] Projetar e testar uma transação para CREATE/KEEP/UPDATE/REMOVE com identidade por objeto, preservação de snapshots e recovery seguro. Não substituir a transação atual por `IdentityFileTransaction` isoladamente.
-12. [ ] Tornar `sync --status` e `sync --dry-run` estritamente sem escrita privada ou validar uma estratégia de lock somente leitura sem criação de diretório/arquivo.
-13. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho. Fazer as alterações do catálogo somente com evidência de unidades reais.
-14. [ ] Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
-15. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-16. [ ] Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
-17. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-18. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
+4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`; coleta e proveniência user.control registradas nos relatórios 001/003.
+5. [x] Migrar a fase 04 para Python com helper root transacional; CI e host: 106 testes, fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot.
+6. [x] Migrar a fase 05 sysctl/Udev para Python, helper root fixo/autenticado e journal por inode; CI e validação host somente leitura aprovadas. Rollback do journal legado sem inode continua bloqueado.
+7. [x] Concluir migração Python da fase 07 e aprovar CI/host. Relatório 007: 54 fontes compiladas, 209 testes PASS no host, os três drop-ins EXACT, manifesto legado VALID_COMMITTED, status/dry-run e snapshot PASS, OOMD/cgroups PASS. Nenhuma instalação/rollback foi executada. `NEXT.sh` removido.
+8. [x] Auditar a fase 08 e preservar o CLI especializado/catálogo TOML; registrar as lacunas de journal, identidade, filesystem e testes em stats/054.
+9. [x] Criar a primeira suíte isolada de catálogo/padrões/precedência/geração/Kando; CI aprovada com 228 testes em Python 3.12/3.14.
+10. [x] Tornar status/dry-run/validação do catálogo livres de criação de diretório privado e lock file; flock compartilhado/exclusivo no diretório de catálogo; CI aprovada com 232 testes em Python 3.12/3.14.
+11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
+12. [ ] Implementar a nova primitiva e integrar a fase 08 com journal versionado, preservando a compatibilidade legada estrita. Não modificar os contratos existentes de `FileTransaction`/`IdentityFileTransaction`.
+13. [ ] Adicionar testes isolados completos de crash/recovery/rollback, substituição externa por inode diferente e igual conteúdo, symlinks/ancestrais, hardlinks, concorrência e activation_pending; aprovar matriz Python 3.12/3.14.
+14. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run` da fase 08; não instalar nem reverter.
+15. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+16. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+17. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+18. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+19. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+20. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material, sem editar registros históricos.
 
 ### 16.2 Saneamento dos runners
 
@@ -1368,5 +1388,6 @@ oomctl --no-pager dump
 | 1.42 | 22/12/2026 | Remove criação de estado privado/lock file dos modos de leitura da fase 08, usa flock compartilhado/exclusivo no diretório de catálogo e acrescenta testes de regressão; identidade transacional continua pendente. |
 | 1.43 | 22/12/2026 | Corrige o import de `unittest.mock.patch` ausente no novo harness de testes read-only da fase 08 após a primeira CI; implementação de produção não foi alterada. |
 | 1.44 | 22/12/2026 | Registra a CI aprovada da refatoração read-only da fase 08: 232 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; transação identity-safe permanece pendente. |
+| 1.45 | 22/12/2026 | Define a arquitetura IdentityMutationTransaction para CREATE/KEEP/UPDATE/REMOVE, renameat2, backups por inode, journal PREPARED/COMMITTED e recuperação; implementação e testes completos ficam como próximas etapas. |
 
 **Fim da especificação mestre do projeto setup.**

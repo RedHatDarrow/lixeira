@@ -319,11 +319,16 @@ observed the legacy Kando scope override as missing and the service/scope
 drop-ins as exact. Do not recreate the missing legacy override or change the
 catalogue without new evidence and an explicit policy requirement.
 
-The phase-08 CLI/read-only lifecycle and isolated tests have now been updated;
+The read-only lifecycle CI `50972022290` passed 232 tests under Python 3.12
+and 232 under Python 3.14. The phase-08 CLI/read-only lifecycle and isolated tests have now been updated;
 the TOML catalogue, installed drop-ins and host configuration remain unchanged.
-The remaining work is identity-safe CREATE/KEEP/UPDATE/REMOVE journaling,
-recovery/rollback tests, and a stronger fd-relative filesystem boundary before
-preparing a host collector.
+The selected architecture is a new `IdentityMutationTransaction` using
+same-directory stages/backups, hard-link no-replace for CREATE,
+`renameat2(RENAME_EXCHANGE)` for UPDATE, and `renameat2(RENAME_NOREPLACE)` for
+REMOVE, with object identities and a recoverable journal. The design and
+acceptance criteria are in docs/stats/061. This is a design decision only;
+production transaction code is not yet implemented. The next work is
+implementation plus isolated crash/recovery/rollback tests.
 
 ## Runner
 
