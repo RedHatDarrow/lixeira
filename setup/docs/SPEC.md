@@ -569,6 +569,10 @@ O rollback de uma geração COMMITTED restaura os objetos anteriores por identid
 A intenção de reancoragem é persistida pelo transactor antes de alterar os arquivos: a geração KEEP validada é gravada como alvo de recuperação em `previous_generation` do journal corrente, cujo estado passa a `rollback_failed`. O rollback então restaura os objetos por identidade. Somente depois de todas as operações, callbacks e validações terminarem sem divergências o transactor promove atomicamente a geração KEEP como journal ativo. Se houver interrupção antes, durante ou depois da restauração dos arquivos, `recover()` retoma a reversão de modo idempotente e promove o mesmo alvo persistido. Assim não existe janela entre apagar o journal revertido e criar o journal KEEP.
 
 Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes. Se a geração ativa já contém somente KEEP e não possui diretórios criados, sync --rollback é um no-op e preserva o journal. O primeiro rollback da primeira instalação, composta de CREATE, não tem objetos anteriores para reancorar e remove manifesto, drop-ins e journal normalmente. A transação de ancoragem não ativa systemd nem altera os arquivos restaurados; a ativação/reload ocorreu no rollback anterior.
+### 8.14 Estado da CI da integração
+
+A correção do harness foi validada no workflow #80 (51144945374), com 307 testes em Python 3.12 e 3.14. A verificação de identidade do manifesto foi validada no workflow #82 (51147113070), com 308 testes em cada versão, e os commits documentais correspondentes passaram nos workflows #83 (51147525524) e #85 (51149647252), com 308 e 309 testes em cada versão, respectivamente. A correção de durabilidade da reancoragem descrita em 8.13 foi validada no workflow #84 (51148893380), com 309 testes em Python 3.12 e 309 em Python 3.14. O coletor da fase 08, seus testes e a documentação passaram no workflow #86 (51150931196), com 319 testes em Python 3.12 e 319 em Python 3.14. Nenhuma dessas execuções constitui validação host. Não executar install/rollback no CachyOS para testar.
+
 ### 8.15 Coleta host somente leitura da fase 08
 
 O coletor `tools/info/010_auditar_fase08_readonly.py` é executado como usuário normal e deve:
@@ -581,11 +585,6 @@ O coletor `tools/info/010_auditar_fase08_readonly.py` é executado como usuário
 - gravar relatório novo em `log/info/` com modo privado.
 
 A coleta não instala, reverte, recarrega/reinicia systemd, altera propriedades runtime, chama Polkit/pkexec/sudo nem executa o runner central. Um resultado PASS confirma somente que os modos de leitura e os snapshots permaneceram estáveis naquele momento; não autoriza instalação. A saída do dry-run contém conteúdo gerado e deve permanecer somente em memória, nunca no relatório.
- 
-### 8.14 Estado da CI da integração
-
-A correção do harness foi validada no workflow #80 (51144945374), com 307 testes em Python 3.12 e 3.14. A verificação de identidade do manifesto foi validada no workflow #82 (51147113070), com 308 testes em cada versão, e o commit documental correspondente passou novamente no workflow #83 (308 testes em cada versão). Nenhuma dessas execuções constitui validação host. A correção de durabilidade da reancoragem descrita em 8.13 foi validada no workflow #84 (51148893380), com 309 testes aprovados em Python 3.12 e 309 em Python 3.14. Nenhuma execução constitui validação host; nenhum install/rollback deve ser executado no CachyOS para testar.
-
 
 ## 9. zram e parâmetros de memória do kernel
 

@@ -736,6 +736,17 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Coletor:** adicionado `tools/info/010_auditar_fase08_readonly.py`, com testes próprios, para compilar em memória, executar unittest completo e invocar somente `sync --status`/ `sync --dry-run`. Verifica ancestry privada, metadados do estado e snapshots antes/depois do catálogo, journal, manifesto, diretórios e drop-ins. Saída bruta é descartada; relatório contém apenas estados e identificadores allowlisted.
 - **Salvaguardas:** usuário normal obrigatório, stdin fechado, shell desativado, ambiente mínimo; nenhum install/rollback, systemctl, daemon-reload, Polkit, sudo ou runner central. O dry-run pode imprimir conteúdo gerado, mas essa saída fica somente em memória e não entra no relatório.
 - **Especificação:** seção 8.15 e revisão 1.59 registram o contrato do coletor. `NEXT.sh` permanece ausente até a CI do coletor e a revisão final.
-- **Validação:** commit do coletor e documentação preparado para CI; coleta host ainda não foi executada.
+- **Validação:** GitHub Actions workflow #86 (`51150931196`) passou nos dois jobs: 319 testes em Python 3.12 e 319 em Python 3.14. Coleta host ainda não foi executada.
 - **Próximo passo:** aprovar matriz Python 3.12/3.14; somente depois criar `NEXT.sh` como último commit e solicitar uma execução host estritamente read-only.
+
+## 1.65 — CI do coletor read-only da fase 08 aprovada (22/12/2026)
+
+- **Commit validado:** `05db23ab16e220098389d1059fca71205b2ee1e2`, branch `main`.
+- **Workflow:** GitHub Actions #86 (`51150931196`) concluído com sucesso nos dois jobs.
+- **Python 3.12:** 319 testes aprovados em 1.802 s.
+- **Python 3.14:** 319 testes aprovados em 1.932 s.
+- **Testes do coletor:** comandos limitados a status/dry-run, isolamento do ambiente, validação de ancestry, metadados do estado privado, snapshots e sanitização do relatório.
+- **Demais verificações:** compileall, sintaxe Bash da fase 07 e validação de sintaxe do `NEXT.sh` quando presente passaram.
+- **Limite:** o coletor ainda não foi executado no CachyOS. Nenhum install/rollback, systemctl, Polkit ou sudo foi chamado. `NEXT.sh` continua ausente.
+- **Próximo passo:** após a CI documental, criar `NEXT.sh` como último commit e solicitar a execução da coleta somente leitura.
 

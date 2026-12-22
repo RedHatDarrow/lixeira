@@ -327,23 +327,21 @@ with the journal; an identical-content inode replacement could escape that
 read-only consistency check. The shared consistency gate now verifies the
 manifest through DirectoryChain/capture_object_at, and a regression test
 covers replacement by a new inode. GitHub Actions workflow #82 (run 51147113070) passed both jobs: Python 3.12 ran 308 tests in 1.454 s and Python 3.14 ran 308 tests in 1.044 s. The new same-content/new-inode regression passed in both environments.
-Static audit also found a crash window between restoring previous objects
-and writing the KEEP anchor. The rollback now persists its KEEP recovery
-target in the identity journal before reversing files, so recover() can
-complete and promote the anchor after interruption. GitHub Actions workflow #84 (run 51148893380) passed both jobs: Python 3.12 ran 309 tests in 2.017 s and Python 3.14 ran 309 tests in 1.596 s. The interrupted-rollback recovery regression passed in both environments.
-Do not run sync --install or sync --rollback on the host. Continue the static
-audit of remaining path-based helpers and private-state ancestry, then prepare
-a sanitized read-only host collector for sync --status and sync --dry-run,
-with before/after snapshots.
+The static audit corrected two identity-v3 gaps: status now compares the
+current manifest inode with the journal, and rollback persists its KEEP
+recovery target before restoring managed files. Both corrections passed
+the Python 3.12/3.14 CI matrix.
+Do not run sync --install or sync --rollback on the host.
 
-Collector `tools/info/010_auditar_fase08_readonly.py` performs the host-only
-read-only validation after CI approval. It compiles Python sources in memory,
-runs the complete unittest suite, invokes only
-`08_app_policy.py sync --status` and `sync --dry-run`, and compares metadata
-snapshots of the catalogue, private state, identity journal, manifest, and
-managed drop-in paths. It discards raw subprocess output and writes a
-sanitized report to `log/info/`. It refuses root execution and unsafe private
-state ancestry. It never calls install, rollback, systemctl, Polkit or sudo.
+Collector `tools/info/010_auditar_fase08_readonly.py` is ready for host review.
+It compiles Python sources in memory, runs the complete unittest suite,
+invokes only `08_app_policy.py sync --status` and `sync --dry-run`, and
+compares metadata snapshots of the catalogue, private state, identity
+journal, manifest, and managed drop-in paths. It discards raw subprocess
+output and writes a sanitized report to `log/info/`. The collector and its
+tests passed workflow #86 with 319 tests in both Python 3.12 and 3.14.
+It refuses root execution and unsafe private state ancestry. It never calls
+install, rollback, systemctl, Polkit or sudo. Host collection has not yet run.
 
 ## Runner
 
