@@ -96,6 +96,22 @@ class CommandResult:
     timed_out: bool = False
     spawn_error: bool = False
 
+@dataclass(frozen=True)
+class TestIssue:
+    kind: str
+    identifier: str
+    exception_type: str
+
+
+MAX_TEST_IDENTIFIERS = 12
+TEST_HEADER_RE = re.compile(r"(?m)^(FAIL|ERROR): (.+)$")
+SAFE_TEST_HEADER_RE = re.compile(
+    r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \\(([A-Za-z0-9_.]+)\\)"
+)
+SAFE_EXCEPTION_RE = re.compile(
+    r"(?m)^([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
+)
+
 
 def has_symlink_component(path: Path) -> bool:
     absolute = Path(os.path.abspath(path))
@@ -195,6 +211,28 @@ def result_state(result: CommandResult) -> str:
     if result.spawn_error:
         return "ERROR"
     return "PASS" if result.returncode == 0 else "FAIL"
+
+
+
+def parse_test_issues(output: str) -> list[TestIssue]:
+    """Extract only static unittest identifiers and exception class names."""
+    headers = list(TEST_HEADER_RE.finditer(output))
+    issues: list[TestIssue] = []
+    for index, header in enumerate(headers):
+        safe_header = SAFE_TEST_HEADER_RE.fullmatch(header.group(0))
+        if safe_header is None:
+            continue
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(output)
+        block = output[header.start():end]
+        exceptions = SAFE_EXCEPTION_RE.findall(block)
+        issues.append(
+            TestIssue(
+                kind=safe_header.group(1),
+                identifier=safe_header.group(3),
+                exception_type=exceptions[-1] if exceptions else "UNKNOWN",
+            )
+        )
+    return issues
 
 
 def classify_dry_run(result: CommandResult) -> tuple[str, str]:
@@ -592,6 +630,16 @@ def render_report(
         "",
         "FASE 07 — ARQUIVOS GERENCIADOS",
     ]
+    issues = parse_test_issues(tests.output)
+    lines.append(f"unittest_issue_count: {len(issues)}")
+    for index, issue in enumerate(issues[:MAX_TEST_IDENTIFIERS], start=1):
+        lines.append(
+            f"unittest_issue_{index:02d}: {issue.kind} {issue.identifier} {issue.exception_type}"
+        )
+    if len(issues) > MAX_TEST_IDENTIFIERS:
+        lines.append(f"unittest_issues_omitted: {len(issues) - MAX_TEST_IDENTIFIERS}")
+    if tests.returncode not in {None, 0} and not issues:
+        lines.append("unittest_issue_diagnostic: UNCLASSIFIED")
     for label, state in sorted(phase07_file_states.items()):
         lines.append(f"phase07_file_{label}: {state}")
     lines.extend([

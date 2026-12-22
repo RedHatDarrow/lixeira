@@ -260,10 +260,21 @@ record these values. The first host report returned USER_MANAGER_UNAVAILABLE
 and UNAVAILABLE for systemd-derived checks; inspection found that the
 collector itself had omitted both bus variables. Keep that report as
 historical evidence, not as proof that the host manager was unavailable.
-A fresh host collection is required before interpreting the live phase-07
-state. The first report records phase07_manifest=VALID_COMMITTED and exact
-contents for all three phase-07 drop-ins; its legacy manifest still lacks
-device/inode identity, so that limitation remains unchanged.
+The corrected collection at
+`log/info/007_fase07_auditoria_somente_leitura_20261222T004932_696124Z.txt`
+(2026-12-22 00:49:32 UTC) confirms that the user manager, runtime preflight,
+OOMD prerequisite, active cgroup memory.low/io.weight, and phase-07 dry-run
+all pass. All three managed phase-07 drop-ins are exact, the legacy manifest
+is valid/committed, and the Kando service/scope drop-ins remain exact with no
+legacy scope override present. The manifest still lacks device/inode identity.
+The report's global result is FAIL only because 173 host unittest cases ended
+with exit code 1; the GitHub Actions run for commit `1a2955f` passed the same
+173-test suite. At this point the collector discards the failing test names
+and exception details, so the discrepancy is not yet diagnosed. A follow-up
+collector revision records only bounded static test identifiers and exception
+class names; it never includes exception messages or traceback paths.
+Neither report records install, rollback, Polkit, persistent configuration
+writes, runtime resource-control writes, daemon reload, or unit starts.
 
 ## Automated validation
 

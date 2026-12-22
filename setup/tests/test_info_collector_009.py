@@ -58,6 +58,80 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         self.assertNotIn("DISPLAY", env)
         self.assertNotIn("WAYLAND_DISPLAY", env)
 
+    def test_unittest_issue_parser_extracts_static_identifiers_and_exception_types(self):
+        output = (
+            "FAIL: test_alpha (test_core.CoreTests.test_alpha)\\n"
+            "Traceback (most recent call last):\\n"
+            '  File "/home/private/test.py", line 4, in test_alpha\\n'
+            "PermissionError: /home/private/secret\\n"
+            "ERROR: test_beta (test_runner.RunnerTests.test_beta)\\n"
+            "Traceback (most recent call last):\\n"
+            "AssertionError: private host data\\n"
+        )
+        issues = MODULE.parse_test_issues(output)
+        self.assertEqual(len(issues), 2)
+        self.assertEqual(
+            [(item.kind, item.identifier, item.exception_type) for item in issues],
+            [
+                ("FAIL", "test_core.CoreTests.test_alpha", "PermissionError"),
+                ("ERROR", "test_runner.RunnerTests.test_beta", "AssertionError"),
+            ],
+        )
+        self.assertNotIn("/home/private", str(issues))
+        self.assertNotIn("private host data", str(issues))
+
+    def test_unittest_issue_report_is_bounded_and_excludes_tracebacks(self):
+        failures = "".join(
+            f"FAIL: test_case_{index} (test_sample.SampleTests.test_case_{index})\\n"
+            "Traceback (most recent call last):\\n"
+            "AssertionError: /home/private/secret\\n"
+            for index in range(13)
+        )
+        common = dict(
+            collected_at="2026-12-22T00:00:00+00:00",
+            compiled=("PASS", 50, 0),
+            tests=MODULE.CommandResult(1, "Ran 173 tests in 1.0s\\n" + failures),
+            bash_syntax=MODULE.CommandResult(0),
+            phase07_dry_run=MODULE.CommandResult(0),
+            private_state_state="PASS",
+            catalogue_state="PASS",
+            phase07_file_states={"app_parent": "EXACT"},
+            manifest_state="VALID_COMMITTED",
+            runtime_state="PASS",
+            oomd_state="PASS",
+            cgroup_memory_state="PASS",
+            cgroup_io_state="PASS",
+            kando_files={"service_dropin": "EXACT"},
+        )
+        report = MODULE.render_report(**common)
+        self.assertIn("unittest_issue_count: 13", report)
+        self.assertIn("unittest_issue_01: FAIL test_sample.SampleTests.test_case_0 AssertionError", report)
+        self.assertIn("unittest_issues_omitted: 1", report)
+        self.assertNotIn("/home/private", report)
+        self.assertNotIn("Traceback", report)
+
+    def test_unittest_nonzero_exit_without_safe_identifiers_is_unclassified(self):
+        common = dict(
+            collected_at="2026-12-22T00:00:00+00:00",
+            compiled=("PASS", 50, 0),
+            tests=MODULE.CommandResult(1, "failure contains /home/private details"),
+            bash_syntax=MODULE.CommandResult(0),
+            phase07_dry_run=MODULE.CommandResult(0),
+            private_state_state="PASS",
+            catalogue_state="PASS",
+            phase07_file_states={"app_parent": "EXACT"},
+            manifest_state="VALID_COMMITTED",
+            runtime_state="PASS",
+            oomd_state="PASS",
+            cgroup_memory_state="PASS",
+            cgroup_io_state="PASS",
+            kando_files={"service_dropin": "EXACT"},
+        )
+        report = MODULE.render_report(**common)
+        self.assertIn("unittest_issue_count: 0", report)
+        self.assertIn("unittest_issue_diagnostic: UNCLASSIFIED", report)
+        self.assertNotIn("/home/private", report)
+
     def test_phase07_manifest_accepts_exact_committed_format2(self):
         self.assertEqual(MODULE.parse_phase07_manifest(self.manifest_text()), "VALID_COMMITTED")
 
