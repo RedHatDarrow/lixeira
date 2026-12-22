@@ -619,9 +619,9 @@ Esta seção integra a sequência de todos os registros separados. A ordem é pr
 
 ## 17. Estado atual e plano de continuidade
 
-### 17.1 CI atual fase 08
+### 17.1 CI da revisão imediatamente anterior à correção
 
-HEAD auditado: f7a5abd1704ecfa9ef41348b6ae071020ade9039. Workflow 50993290649 falhou nos dois jobs: Python 3.12 (157428687072) e Python 3.14 (157428687440). Em ambos, NEXT.sh check, compileall e Bash syntax PASS; a suíte executou 307 testes e teve dois errors: test_legacy_drift_is_refused_without_rewrite e test_legacy_exact_state_is_noop_and_is_not_converted. Ambos chamam os.chmod em tests/test_phase08.py sem import os, causando NameError. É uma falha conhecida do harness, mas CI segue reprovada até correção e rerun. Não houve coleta host fase 08.
+Parent HEAD auditado: ee06789086fbb8f3544897cfab820ace65d50436. Workflow #79 (51132829011) falhou nos dois jobs: Python 3.12 (157907796596) e Python 3.14 (157907795613). Em ambos, NEXT.sh check, compileall e Bash syntax PASS; a suíte executou 307 testes e teve dois errors: test_legacy_drift_is_refused_without_rewrite e test_legacy_exact_state_is_noop_and_is_not_converted. Ambos chamam os.chmod em tests/test_phase08.py sem import os, causando NameError. A correção do harness está registrada na entrada 1.58; a CI do commit corretivo ainda precisa passar nos dois ambientes. Não houve coleta host fase 08.
 
 ### 17.2 Salvaguardas
 
@@ -636,12 +636,10 @@ HEAD auditado: f7a5abd1704ecfa9ef41348b6ae071020ade9039. Workflow 50993290649 fa
 
 ### 17.3 Próximas etapas
 
-1. Corrigir import os em tests/test_phase08.py.
-2. Rodar suíte completa sob ummask 077, PYTHONPATH=setup/src, compileall e bash -n.
-3. Obter CI PASS em Python 3.12 e 3.14; analisar qualquer falha nova.
-4. Auditar setup/src/08_app_policy.py: helpers Path-based, _ensure_private_state_directory, ancestry/TOCTOU, manifesto-journal consistency, callbacks, recovery/cleanup e preservação de objetos externos.
-5. Preparar coletor host sanitizado que execute apenas sync --status e sync --dry-run, capturando snapshots antes/depois.
-6. Revisar relatório antes de discutir qualquer install. sync --install e sync --rollback não devem ser usados para testar.
+1. Confirmar a CI do commit corretivo em Python 3.12 e 3.14; analisar qualquer falha nova.
+2. Auditar setup/src/08_app_policy.py: helpers Path-based, _ensure_private_state_directory, ancestry/TOCTOU, manifesto-journal consistency, callbacks, recovery/cleanup e preservação de objetos externos.
+3. Preparar coletor host sanitizado que execute apenas sync --status e sync --dry-run, capturando snapshots antes/depois.
+4. Revisar o relatório antes de discutir qualquer install. sync --install e sync --rollback não devem ser usados para testar.
 
 ### 17.4 Ações proibidas
 
@@ -660,3 +658,15 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - Distinguir teste local/mock, CI, coleta host e instalação real.
 
 **Fim da consolidação integral — 22/12/2026.**
+
+---
+
+## 1.58 — Correção do harness de testes da fase 08 (22/12/2026)
+
+- **Base:** branch `main`, parent HEAD `ee06789086fbb8f3544897cfab820ace65d50436`.
+- **Evidência anterior:** GitHub Actions workflow #79 (`51132829011`) executou 307 testes em Python 3.12 e 3.14; ambos os jobs falharam com dois erros `NameError: name 'os' is not defined` nos testes de migração do manifesto legado. Compilação Python e sintaxe Bash passaram.
+- **Correção:** adicionado somente `import os` ao bloco de imports de `tests/test_phase08.py`, necessário aos dois usos existentes de `os.chmod()`. Nenhum teste, fixture ou código de produção foi reescrito.
+- **Documentação:** `docs/README-python-setup.md` e o estado/plano de continuidade desta consolidação distinguem a CI anterior reprovada da matriz acionada pela correção, ainda pendente neste registro.
+- **Escopo:** `src/`, `data/` e `docs/SPEC.md` não foram alterados; não houve instalação, rollback, Polkit, sudo, daemon-reload, coleta ou execução no host. `NEXT.sh` permanece ausente.
+- **Validação:** a suíte completa não foi executada neste ambiente de desenvolvimento; a validação automatizada definitiva será a matriz GitHub Actions Python 3.12/3.14 acionada pelo commit. Não declarar a fase 08 aprovada antes dos dois resultados PASS.
+- **Próximo passo:** verificar a nova execução da CI; somente após ambos os jobs passarem, prosseguir com a auditoria estática dos helpers path-based e preparar a coleta host sanitizada de `sync --status`/ `sync --dry-run`. `sync --install` e `sync --rollback` continuam proibidos como testes.

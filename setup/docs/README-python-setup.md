@@ -312,18 +312,22 @@ catalogue directory; mutations use exclusive lock. No persistent lock file
 is created. Read-only modes do not create the private state directory when
 it is absent; first install creates it with mode 0700.
 
-Current CI at HEAD f7a5abd1704ecfa9ef41348b6ae071020ade9039:
-workflow 50993290649 failed both Python 3.12/3.14 jobs. Each ran 307 tests
-and had two errors in test_phase08.py: test_legacy_drift_is_refused_without_rewrite
-and test_legacy_exact_state_is_noop_and_is_not_converted call os.chmod
-without importing os, causing NameError. compileall and Bash syntax passed.
-Fix the harness and rerun the complete matrix before treating phase 08 as
-approved. No phase-08 host collection has been performed.
+The latest completed CI before this correction was workflow run #79
+(51132829011) on parent HEAD ee06789086fbb8f3544897cfab820ace65d50436.
+Both Python 3.12 and 3.14 jobs ran 307 tests and failed with two errors:
+test_legacy_drift_is_refused_without_rewrite and
+test_legacy_exact_state_is_noop_and_is_not_converted called os.chmod without
+importing os, causing NameError. compileall and Bash syntax passed.
+
+This revision adds the missing standard-library import to the test harness.
+The GitHub Actions matrix triggered by this commit is pending; phase 08 is
+not approved until both Python 3.12 and 3.14 jobs pass. No phase-08 host
+collection has been performed.
 
 Do not run sync --install or sync --rollback on the host. Next steps are:
-fix the missing test import, rerun Python 3.12/3.14 CI, statically audit
-remaining path-based helpers and private-state ancestry/races, then prepare
-a sanitized read-only host collector for status/dry-run.
+confirm both CI jobs pass, statically audit remaining path-based helpers
+and private-state ancestry/races, then prepare a sanitized read-only host
+collector for status/dry-run.
 
 ## Runner
 
