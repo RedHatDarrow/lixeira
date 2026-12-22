@@ -57,6 +57,38 @@ def fail(message: str, code: int = 1) -> None:
     raise PolicyError(message)
 
 
+def acquire_catalogue_lock(catalog_path: Path, *, exclusive: bool) -> int:
+    """Lock the existing catalogue directory without creating a lock file."""
+    directory = catalog_path.expanduser().absolute().parent
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+    try:
+        fd = os.open(directory, flags)
+    except OSError as exc:
+        fail(f"Cannot open catalogue directory for coordination: {directory}: {exc}")
+    lock_mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+    try:
+        fcntl.flock(fd, lock_mode | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        fail("Another app-policy operation is already using this catalogue.")
+    except OSError as exc:
+        os.close(fd)
+        fail(f"Cannot lock catalogue directory {directory}: {exc}")
+    return fd
+
+
+def release_catalogue_lock(fd: int) -> None:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def sha256_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -335,6 +367,10 @@ def load_catalog(path: Path) -> dict[str, Any]:
 
 
 def catalogue_backup(path: Path, state_dir: Path) -> None:
+    if state_dir.is_symlink():
+        fail(f"Refusing symlinked state directory: {state_dir}")
+    if state_dir.exists() and not state_dir.is_dir():
+        fail(f"State path is not a directory: {state_dir}")
     if not path.exists():
         return
     backup_dir = state_dir / "catalog-backups"
@@ -767,9 +803,12 @@ def sync_catalogue(
 ) -> int:
     manifest_path = state_dir / MANIFEST_NAME
     transaction_path = state_dir / TRANSACTION_NAME
-    state_dir.mkdir(parents=True, exist_ok=True)
     if state_dir.is_symlink():
         fail(f"Refusing symlinked state directory: {state_dir}")
+    if mode == "install":
+        state_dir.mkdir(parents=True, exist_ok=True)
+    elif state_dir.exists() and not state_dir.is_dir():
+        fail(f"State path is not a directory: {state_dir}")
 
     old_manifest = load_manifest(manifest_path)
     probe_file = systemd_dir / "app-.service.d" / "10-prefix-probe.conf"
@@ -935,6 +974,13 @@ def sync_catalogue(
 
 def run_rollback(systemd_dir: Path, state_dir: Path, no_reload: bool = False) -> int:
     transaction_path = state_dir / TRANSACTION_NAME
+    if state_dir.is_symlink():
+        fail(f"Refusing symlinked state directory: {state_dir}")
+    if not state_dir.exists():
+        info("Não existe transação anterior para reverter.")
+        return 0
+    if not state_dir.is_dir():
+        fail(f"State path is not a directory: {state_dir}")
     raw = safe_read_file(transaction_path)
     if raw is None:
         info("Não existe transação anterior para reverter.")
@@ -1147,36 +1193,36 @@ def main() -> int:
     args = parser.parse_args()
     catalog_path = args.catalog.expanduser()
     state_dir = args.state_dir.expanduser()
-    lock_dir = state_dir
-    if lock_dir.is_symlink():
-        print(f"ERRO: diretório de estado é um symlink: {lock_dir}", file=sys.stderr)
-        return 1
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = lock_dir / "app-policy.lock"
-    if lock_path.is_symlink():
-        print(f"ERRO: arquivo de lock é um symlink: {lock_path}", file=sys.stderr)
-        return 1
+    lock_fd: int | None = None
 
     try:
-        with lock_path.open("a", encoding="utf-8") as lock_stream:
-            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
-            if args.command == "units":
-                return command_list_units()
-            if args.command in {"list", "groups", "validate", "add", "remove", "set-group", "rename", "add-unit", "remove-unit"}:
-                return mutate_catalog(args, catalog_path, state_dir)
+        if args.command != "units":
+            if args.command == "sync":
+                exclusive = bool(args.install or args.rollback)
+            else:
+                exclusive = args.command in {"add", "remove", "set-group", "rename", "add-unit", "remove-unit"}
+            lock_fd = acquire_catalogue_lock(catalog_path, exclusive=exclusive)
 
-            systemd_dir = args.systemd_dir.expanduser()
-            if args.rollback:
-                return run_rollback(systemd_dir, state_dir, no_reload=args.no_reload)
-            data = load_catalog(catalog_path)
-            mode = "dry-run" if args.dry_run else "install" if args.install else "status"
-            return sync_catalogue(data, catalog_path, systemd_dir, state_dir, mode, no_reload=args.no_reload)
+        if args.command == "units":
+            return command_list_units()
+        if args.command in {"list", "groups", "validate", "add", "remove", "set-group", "rename", "add-unit", "remove-unit"}:
+            return mutate_catalog(args, catalog_path, state_dir)
+
+        systemd_dir = args.systemd_dir.expanduser()
+        if args.rollback:
+            return run_rollback(systemd_dir, state_dir, no_reload=args.no_reload)
+        data = load_catalog(catalog_path)
+        mode = "dry-run" if args.dry_run else "install" if args.install else "status"
+        return sync_catalogue(data, catalog_path, systemd_dir, state_dir, mode, no_reload=args.no_reload)
     except PolicyError as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Interrompido pelo usuário.", file=sys.stderr)
         return 130
+    finally:
+        if lock_fd is not None:
+            release_catalogue_lock(lock_fd)
 
 
 if __name__ == "__main__":

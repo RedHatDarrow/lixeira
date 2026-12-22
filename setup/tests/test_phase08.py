@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -274,6 +276,63 @@ class Phase08CatalogueTests(unittest.TestCase):
                 MODULE.validate_existing_state(
                     root, None, {}, {relative: MODULE.LEGACY_KANDO_SCOPE_CONTENT}
                 )
+
+
+
+
+
+class Phase08ReadOnlyLifecycleTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.state = self.root / "state"
+        self.systemd_dir = self.root / "systemd" / "user"
+        self.systemd_dir.mkdir(parents=True)
+        self.catalog = PROJECT / "data" / "app-policy.toml"
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def run_command(self, arguments: list[str]) -> int:
+        argv = [
+            "08_app_policy.py",
+            "--catalog", str(self.catalog),
+            "--state-dir", str(self.state),
+            *arguments,
+        ]
+        with patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+            return MODULE.main()
+
+    def test_sync_dry_run_does_not_create_state_or_lock_files(self) -> None:
+        result = self.run_command([
+            "sync", "--dry-run", "--systemd-dir", str(self.systemd_dir)
+        ])
+        self.assertEqual(result, 0)
+        self.assertFalse(self.state.exists())
+        self.assertFalse((self.state / "app-policy.lock").exists())
+
+    def test_sync_status_does_not_create_state_or_lock_files(self) -> None:
+        result = self.run_command([
+            "sync", "--status", "--systemd-dir", str(self.systemd_dir)
+        ])
+        self.assertEqual(result, 0)
+        self.assertFalse(self.state.exists())
+        self.assertFalse((self.state / "app-policy.lock").exists())
+
+    def test_catalogue_validation_does_not_create_state_or_lock_files(self) -> None:
+        result = self.run_command(["validate"])
+        self.assertEqual(result, 0)
+        self.assertFalse(self.state.exists())
+        self.assertFalse((self.state / "app-policy.lock").exists())
+
+    def test_directory_lock_serializes_reader_and_writer_without_lock_file(self) -> None:
+        fd = MODULE.acquire_catalogue_lock(self.catalog, exclusive=False)
+        try:
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.acquire_catalogue_lock(self.catalog, exclusive=True)
+        finally:
+            MODULE.release_catalogue_lock(fd)
+        self.assertFalse(self.state.exists())
 
 
 if __name__ == "__main__":

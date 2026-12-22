@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.41  
+**Versão:** 1.42  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -513,7 +513,7 @@ Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro
 
 A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. A primeira matriz CI encontrou dois erros de fixture: os padrões de prefixo dos testes estavam sem o sufixo obrigatório `.service`. A correção foi limitada aos dados de teste; nenhuma lógica de produção foi alterada. O ciclo completo de escrita, journal, recovery e rollback continua sem cobertura. A matriz CI `50970112841` aprovou 228 testes em Python 3.12 e 228 em Python 3.14, com `compileall` e sintaxe Bash PASS. As duas falhas da primeira execução foram exclusivamente fixtures sem sufixo `.service` e estão registradas em stats/056.
 
-O fluxo de leitura cria o diretório privado de estado e o lock antes de despachar `sync --status` ou `sync --dry-run`. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
+A revisão encontrou originalmente criação do diretório privado e do lock antes de despachar os modos de leitura. O registro 058 corrige esse comportamento: comandos de leitura usam flock compartilhado no diretório existente do catálogo, comandos de escrita usam flock exclusivo no mesmo diretório, e `sync --status`/`sync --dry-run` não criam diretório de estado nem lock file. O descritor de diretório é aberto com `O_DIRECTORY`/`O_NOFOLLOW`; a coordenação é advisory e cobre invocações que compartilham o mesmo diretório de catálogo. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
 
 A próxima integração deve preservar os comandos de catálogo e implementar suporte transacional completo a CREATE/KEEP/UPDATE/REMOVE, incluindo identidade, snapshots anteriores, rollback condicional e recuperação. `IdentityFileTransaction` sozinha não atende UPDATE/REMOVE. Nenhuma correção da fase 08 ou alteração de política/catalogue está autorizada apenas por esta auditoria. O relatório host 007 mais recente observou o override legado do scope Kando como ausente e os drop-ins service/scope gerados como exatos; não criar ou remover regras com base somente nessa observação.
 
@@ -1365,5 +1365,6 @@ oomctl --no-pager dump
 | 1.39 | 22/12/2026 | Adiciona a primeira suíte isolada `tests/test_phase08.py` para catálogo, validação, precedência, geração de regras, paths e migração legada do Kando; mantém transação completa e modos somente leitura como pendências. |
 | 1.40 | 22/12/2026 | Corrige fixtures da suíte inicial da fase 08: padrões de prefixo systemd agora usam o sufixo completo `.service`, conforme o contrato do catálogo; nenhuma lógica de produção foi modificada. |
 | 1.41 | 22/12/2026 | Registra a matriz CI da primeira suíte da fase 08 aprovada com 228 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; transação/rollback permanecem pendentes. |
+| 1.42 | 22/12/2026 | Remove criação de estado privado/lock file dos modos de leitura da fase 08, usa flock compartilhado/exclusivo no diretório de catálogo e acrescenta testes de regressão; identidade transacional continua pendente. |
 
 **Fim da especificação mestre do projeto setup.**

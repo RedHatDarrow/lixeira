@@ -284,8 +284,10 @@ modes (`sync --dry-run`, `sync --status`, `sync --install`,
 
 The initial static review found that the custom synchronization path is not
 yet aligned with the shared filesystem/transaction guarantees:
-- `main()` creates the private state directory and lock before dispatch,
-  including for status/dry-run;
+- this was corrected in stats/058: catalogue reads and sync status/dry-run
+  use a shared advisory directory lock; catalogue/sync writes use an exclusive
+  lock on the same existing catalogue directory, without a persistent lock file;
+  read-only sync modes no longer create the private state directory;
 - its transaction journal stores before/after content snapshots, while
   rollback verifies content rather than the identity (device/inode) of each
   created, updated or removed object;
@@ -308,10 +310,11 @@ observed the legacy Kando scope override as missing and the service/scope
 drop-ins as exact. Do not recreate the missing legacy override or change the
 catalogue without new evidence and an explicit policy requirement.
 
-No phase-08 code, catalogue entry, installed drop-in or host configuration was
-changed during this audit. The next step is to add dedicated isolated tests
-and design the transaction/readonly-path integration before changing the
-implementation or preparing a host collector.
+The phase-08 CLI/read-only lifecycle and isolated tests have now been updated;
+the TOML catalogue, installed drop-ins and host configuration remain unchanged.
+The remaining work is identity-safe CREATE/KEEP/UPDATE/REMOVE journaling,
+recovery/rollback tests, and a stronger fd-relative filesystem boundary before
+preparing a host collector.
 
 ## Runner
 
