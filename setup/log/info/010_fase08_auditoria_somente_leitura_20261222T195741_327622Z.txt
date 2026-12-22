@@ -1,0 +1,50 @@
+AUDITORIA SANITIZADA — FASE 08 / APP POLICY
+Coletado em UTC: 2026-12-22T19:57:41+00:00
+Escopo: compilação em memória, unittest, sync --status, sync --dry-run e snapshots antes/depois.
+
+VALIDAÇÃO DE CÓDIGO
+python_compile: PASS
+python_sources_compiled: 61
+python_compile_failures: 0
+unittest_result: PASS
+unittest_count: 319
+unittest_exit_code: 0
+python_runtime: 3.14.10
+unittest_issue_count: 0
+
+FASE 08 — ESTADO PRIVADO
+phase08_state_directory: UNSAFE_METADATA
+phase08_state_ancestry: PASS
+phase08_manifest_present: YES
+
+FASE 08 — MODOS SOMENTE LEITURA
+phase08_status: ERROR
+phase08_status_exit_code: 1
+phase08_managed_file_health: UNCLASSIFIED
+phase08_managed_exact_count: 0
+phase08_managed_missing_count: 0
+phase08_managed_changed_count: 0
+phase08_dry_run: ERROR
+phase08_dry_run_exit_code: 1
+
+SNAPSHOT ANTES/DEPOIS
+phase08_readonly_paths_unchanged: PASS
+
+GARANTIAS DE ESCOPO
+persistent_system_configuration_write_attempted: NO
+systemd_daemon_reload_or_unit_start_attempted: NO
+sync_install_or_rollback_attempted: NO
+polkit_or_sudo_invoked: NO
+subprocess_shell_used: NO
+raw_command_output_written: NO
+host_paths_or_user_identifiers_written: NO
+file_contents_or_hashes_written: NO
+
+RESULTADO_GLOBAL: FAIL
+
+INTERPRETAÇÃO
+- A saída bruta dos subprocessos foi mantida somente em memória e descartada.
+- O relatório preserva apenas estados allowlisted, contagens, IDs estáticos de testes e tipos de exceção.
+- NO_MANAGED_STATE é compatível com um primeiro dry-run; não significa que a política esteja instalada.
+- O snapshot cobre catálogo, estado privado, journal, manifesto, diretórios e drop-ins relevantes.
+- Este diagnóstico não autoriza sync --install, sync --rollback ou execução do runner central.
