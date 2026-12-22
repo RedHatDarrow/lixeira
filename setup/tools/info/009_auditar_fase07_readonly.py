@@ -634,10 +634,13 @@ def render_report(
     return "\n".join(lines)
 
 
-def minimal_environment(home: Path) -> dict[str, str]:
+def minimal_environment(home: Path, *, uid: int) -> dict[str, str]:
+    runtime_dir = f"/run/user/{uid}"
     return {
         "PATH": "/usr/bin:/bin",
         "HOME": str(home),
+        "XDG_RUNTIME_DIR": runtime_dir,
+        "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime_dir}/bus",
         "LC_ALL": "C",
         "LANG": "C",
         "PYTHONPATH": str(SRC),
@@ -659,7 +662,7 @@ def collect() -> str:
     home = Path(account.pw_dir)
     if not home.is_absolute() or not home.is_dir():
         raise RuntimeError("home directory unavailable")
-    env = minimal_environment(home)
+    env = minimal_environment(home, uid=os.getuid())
 
     compiled = compile_python_sources()
     tests = run_command(

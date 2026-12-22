@@ -252,6 +252,19 @@ paths are unsafe. Its report is written under log/info/ with prefix
 007_fase07_auditoria_somente_leitura. No install/rollback or systemd
 configuration write is part of the collection.
 
+The collector's subprocess environment explicitly sets
+XDG_RUNTIME_DIR=/run/user/<uid> and
+DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus for connections to the
+user systemd manager. It does not inherit the full desktop environment or
+record these values. The first host report returned USER_MANAGER_UNAVAILABLE
+and UNAVAILABLE for systemd-derived checks; inspection found that the
+collector itself had omitted both bus variables. Keep that report as
+historical evidence, not as proof that the host manager was unavailable.
+A fresh host collection is required before interpreting the live phase-07
+state. The first report records phase07_manifest=VALID_COMMITTED and exact
+contents for all three phase-07 drop-ins; its legacy manifest still lacks
+device/inode identity, so that limitation remains unchanged.
+
 ## Automated validation
 
 The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It checks `bash -n NEXT.sh`, the syntax of the legacy phase-07 Bash script, compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The successful run for commit `4432b2b` (workflow `50932130446`, job `157226872503`) passed both Bash syntax checks, compileall and **172 tests, OK**, including the new phase-07 collector tests. This CI validates code only and does not replace the read-only checks on the CachyOS host; the phase-07 host report remains pending.

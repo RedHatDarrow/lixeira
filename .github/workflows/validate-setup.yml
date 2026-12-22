@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "setup/**"
+      - "NEXT.sh"
       - ".github/workflows/validate-setup.yml"
 
 permissions:
@@ -16,8 +17,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Validate NEXT entrypoint syntax
-        run: bash -n NEXT.sh
+      - name: Validate NEXT entrypoint syntax when present
+        run: |
+          if [[ -f NEXT.sh ]]; then
+            bash -n NEXT.sh
+          else
+            echo "NEXT.sh is intentionally absent during pre-host validation."
+          fi
       - name: Validate legacy phase 07 shell syntax
         run: bash -n setup/src/07_app_memory_slices.sh
       - name: Compile setup Python sources

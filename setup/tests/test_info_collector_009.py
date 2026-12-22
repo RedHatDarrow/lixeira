@@ -31,6 +31,33 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         values.update(overrides or {})
         return ("\n".join(f"{key}={value}" for key, value in values.items()) + "\n").encode("ascii")
 
+    def test_minimal_environment_sets_user_systemd_bus_without_inheriting_session_variables(self):
+        env = MODULE.minimal_environment(Path("/home/test-user"), uid=4242)
+        runtime_dir = "/run/user/4242"
+
+        self.assertEqual(env["XDG_RUNTIME_DIR"], runtime_dir)
+        self.assertEqual(
+            env["DBUS_SESSION_BUS_ADDRESS"],
+            f"unix:path={runtime_dir}/bus",
+        )
+        self.assertEqual(
+            set(env),
+            {
+                "PATH",
+                "HOME",
+                "XDG_RUNTIME_DIR",
+                "DBUS_SESSION_BUS_ADDRESS",
+                "LC_ALL",
+                "LANG",
+                "PYTHONPATH",
+                "PYTHONDONTWRITEBYTECODE",
+                "SYSTEMD_PAGER",
+                "SYSTEMD_COLORS",
+            },
+        )
+        self.assertNotIn("DISPLAY", env)
+        self.assertNotIn("WAYLAND_DISPLAY", env)
+
     def test_phase07_manifest_accepts_exact_committed_format2(self):
         self.assertEqual(MODULE.parse_phase07_manifest(self.manifest_text()), "VALID_COMMITTED")
 
