@@ -41,6 +41,8 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [034_ci_correcao_coletor009_e_preparacao_host_2026-12-22.md](stats/034_ci_correcao_coletor009_e_preparacao_host_2026-12-22.md): registra os 173 testes aprovados após a correção do ambiente D-Bus e a preparação final do NEXT.sh para a nova coleta sanitizada no CachyOS.
   - [035_diagnostico_unittest_coletor009_fase07_2026-12-22.md](stats/035_diagnostico_unittest_coletor009_fase07_2026-12-22.md): registra a auditoria host da fase 07 com pré-requisitos/runtime PASS, a falha da suíte no CachyOS e a ampliação sanitizada do coletor para identificar testes sem divulgar tracebacks.
   - [036_correcao_escapes_diagnostico_coletor009_2026-12-22.md](stats/036_correcao_escapes_diagnostico_coletor009_2026-12-22.md): registra a falha de dois testes na primeira CI da instrumentação diagnóstica e corrige os escapes da regex e das fixtures unittest.
+  - [037_validacao_ci_diagnostico_coletor009_fase07_2026-12-22.md](stats/037_validacao_ci_diagnostico_coletor009_fase07_2026-12-22.md): confirma a CI aprovada da instrumentação sanitizada, com 176 testes, compileall e verificações Bash concluídos, e prepara a nova coleta host.
+
 
 
 - Antes de continuar o projeto, leia **todos** os arquivos existentes em `stats/`, em ordem numérica. Um registro posterior pode atualizar explicitamente uma informação anterior, mas não apaga nem substitui o histórico. O histórico Git é complementar e nunca substitui esses registros. Toda etapa material deve acrescentar um novo arquivo numerado e incluí-lo no mesmo commit das alterações que documenta.

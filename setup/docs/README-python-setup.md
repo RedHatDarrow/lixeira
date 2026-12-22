@@ -279,6 +279,12 @@ the generated regex had over-escaped parentheses and the synthetic unittest
 fixtures contained literal backslash-n sequences. The implementation and
 host policy were not changed by that failure; the regex and fixtures are
 corrected in the follow-up revision.
+The corrected diagnostic collector is validated by GitHub Actions run
+`50941895734`, job `157259803709`, for commit `41ba4ce`: both Bash
+syntax checks and Python compileall passed, and the complete suite reported
+**176 tests, OK**. This is automated code validation, not a replacement for
+the host audit. A final `NEXT.sh` entrypoint is restored for one more
+sanitized host collection; it only runs collector 009 as the regular user.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.
 
