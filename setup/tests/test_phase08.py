@@ -1,0 +1,280 @@
+from __future__ import annotations
+
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[1]
+SRC = PROJECT / "src"
+
+SPEC = importlib.util.spec_from_file_location("phase08_under_test", SRC / "08_app_policy.py")
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Could not load phase-08 implementation.")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+def sample_catalog() -> dict[str, object]:
+    return {
+        "version": 1,
+        "default_group": "graphical",
+        "groups": {
+            "graphical": {
+                "slice": "app-graphical.slice",
+                "oom_preference": "none",
+            },
+            "interactive": {
+                "slice": "app-interactive.slice",
+                "oom_preference": "avoid",
+            },
+            "session_graphical": {
+                "slice": "session-graphical.slice",
+                "oom_preference": "none",
+            },
+        },
+        "applications": [
+            {
+                "id": "kitty",
+                "name": "Kitty",
+                "group": "interactive",
+                "service_units": ["app-Hyprland-kitty@.service"],
+                "scope_units": [],
+            },
+            {
+                "id": "firefox",
+                "name": "Firefox",
+                "group": "graphical",
+                "service_units": ["app-firefox@.service"],
+                "scope_units": [],
+            },
+            {
+                "id": "noctalia",
+                "name": "Noctalia",
+                "group": "session_graphical",
+                "service_units": ["app-Hyprland-noctalia@.service"],
+                "scope_units": [],
+            },
+            {
+                "id": "kando",
+                "name": "Kando",
+                "group": "interactive",
+                "service_units": ["app-Hyprland-kando@.service"],
+                "scope_units": ["app-menu.kando.Kando-.scope"],
+            },
+        ],
+    }
+
+
+class Phase08CatalogueTests(unittest.TestCase):
+    def test_repository_catalogue_loads_and_contains_expected_kando_units(self) -> None:
+        catalogue = MODULE.load_catalog(PROJECT / "data" / "app-policy.toml")
+        self.assertEqual(catalogue["version"], 1)
+        self.assertEqual(len(catalogue["applications"]), 10)
+        kando = next(item for item in catalogue["applications"] if item["id"] == "kando")
+        self.assertIn("app-Hyprland-kando@.service", kando["service_units"])
+        self.assertIn("app-menu.kando.Kando-.scope", kando["scope_units"])
+
+    def test_valid_unit_patterns_accept_exact_template_and_prefix(self) -> None:
+        self.assertTrue(MODULE.valid_unit_pattern("app-example.service", "service"))
+        self.assertTrue(MODULE.valid_unit_pattern("app-example@.service", "service"))
+        self.assertTrue(MODULE.valid_unit_pattern("app-menu.example-.scope", "scope"))
+
+    def test_valid_unit_patterns_reject_wildcards_and_wrong_suffixes(self) -> None:
+        self.assertFalse(MODULE.valid_unit_pattern("app-*.service", "service"))
+        self.assertFalse(MODULE.valid_unit_pattern("app-example.scope", "service"))
+        self.assertFalse(MODULE.valid_unit_pattern("app-.service", "service"))
+        self.assertFalse(MODULE.valid_unit_pattern("app-example.service", "unknown"))
+
+    def test_catalogue_accepts_hierarchical_dash_prefix_rules(self) -> None:
+        catalogue = sample_catalog()
+        catalogue["applications"] = [
+            {
+                "id": "desktop",
+                "name": "Desktop",
+                "group": "interactive",
+                "service_units": ["app-kde-"],
+                "scope_units": [],
+            },
+            {
+                "id": "dolphin",
+                "name": "Dolphin",
+                "group": "graphical",
+                "service_units": ["app-kde-dolphin-"],
+                "scope_units": [],
+            },
+        ]
+        self.assertEqual(MODULE.validate_catalog(catalogue), [])
+
+    def test_catalogue_rejects_ambiguous_template_and_prefix_overlap(self) -> None:
+        catalogue = sample_catalog()
+        catalogue["applications"] = [
+            {
+                "id": "desktop",
+                "name": "Desktop",
+                "group": "interactive",
+                "service_units": ["app-hypr-"],
+                "scope_units": [],
+            },
+            {
+                "id": "kitty",
+                "name": "Kitty",
+                "group": "graphical",
+                "service_units": ["app-hypr-kitty@.service"],
+                "scope_units": [],
+            },
+        ]
+        errors = MODULE.validate_catalog(catalogue)
+        self.assertTrue(any("Ambiguous overlapping service rules" in error for error in errors))
+
+    def test_catalogue_rejects_duplicate_application_ids(self) -> None:
+        catalogue = sample_catalog()
+        catalogue["applications"].append(dict(catalogue["applications"][0]))
+        errors = MODULE.validate_catalog(catalogue)
+        self.assertTrue(any("Duplicate application id" in error for error in errors))
+
+    def test_specificity_prefers_exact_then_template_then_prefix(self) -> None:
+        unit = "app-hypr-kitty@work.service"
+        patterns = [
+            ("service", "app-hypr-", "graphical"),
+            ("service", "app-hypr-kitty@.service", "interactive"),
+            ("service", unit, "session_graphical"),
+        ]
+        self.assertEqual(
+            MODULE.select_matching_pattern(unit, "service", patterns),
+            (unit, "session_graphical"),
+        )
+        self.assertIsNone(MODULE.select_matching_pattern(unit, "scope", patterns))
+
+    def test_equal_best_patterns_in_different_groups_fail_closed(self) -> None:
+        unit = "app-example.service"
+        patterns = [
+            ("service", unit, "graphical"),
+            ("service", unit, "interactive"),
+        ]
+        with self.assertRaises(MODULE.PolicyError):
+            MODULE.select_matching_pattern(unit, "service", patterns)
+
+    def test_build_desired_keeps_generic_rule_and_explicit_overrides(self) -> None:
+        desired, unit_groups = MODULE.build_desired(sample_catalog())
+        generic = f"app-.service.d/{MODULE.DEFAULT_DROPIN_BASENAME}"
+        kitty = f"app-Hyprland-kitty@.service.d/{MODULE.DROPIN_BASENAME}"
+        kando_scope = f"app-menu.kando.Kando-.scope.d/{MODULE.DROPIN_BASENAME}"
+        firefox = f"app-firefox@.service.d/{MODULE.DROPIN_BASENAME}"
+
+        self.assertIn(generic, desired)
+        self.assertIn(kitty, desired)
+        self.assertIn(kando_scope, desired)
+        self.assertNotIn(firefox, desired)
+        self.assertIn("Slice=app-graphical.slice", desired[generic])
+        self.assertIn("ManagedOOMPreference=avoid", desired[kitty])
+        self.assertIn("Slice=app-interactive.slice", desired[kando_scope])
+        self.assertEqual(unit_groups[("service", "app-Hyprland-kitty@.service")], "interactive")
+        self.assertEqual(unit_groups[("scope", "app-menu.kando.Kando-.scope")], "interactive")
+
+    def test_identify_pending_only_flags_non_default_apps_without_units(self) -> None:
+        catalogue = sample_catalog()
+        catalogue["applications"].append(
+            {
+                "id": "pending",
+                "name": "Pending",
+                "group": "interactive",
+                "service_units": [],
+                "scope_units": [],
+            }
+        )
+        pending = MODULE.identify_pending(catalogue)
+        self.assertEqual([item["id"] for item in pending], ["pending"])
+
+    def test_render_catalog_round_trips_through_toml(self) -> None:
+        rendered = MODULE.render_catalog(sample_catalog())
+        parsed = MODULE.tomllib.loads(rendered)
+        expected = sample_catalog()
+        expected["applications"] = sorted(expected["applications"], key=lambda item: item["id"])
+        self.assertEqual(parsed, expected)
+
+    def test_load_catalog_rejects_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / "catalog.toml"
+            target.write_text(MODULE.render_catalog(sample_catalog()), encoding="utf-8")
+            link = root / "catalog-link.toml"
+            link.symlink_to(target)
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.load_catalog(link)
+
+    def test_load_catalog_rejects_invalid_toml(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "catalog.toml"
+            path.write_text("version = [", encoding="utf-8")
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.load_catalog(path)
+
+    def test_target_path_rejects_parent_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.target_path(Path(temporary), "../outside.conf")
+
+    def test_validate_existing_state_refuses_unmanaged_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            relative = "app-example.service.d/90-policy.conf"
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            target.write_text("manual content\n", encoding="utf-8")
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.validate_existing_state(root, None, {relative: "managed content\n"}, {})
+
+    def test_validate_existing_state_marks_removed_managed_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            relative = "app-example.service.d/90-policy.conf"
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            target.write_text("managed content\n", encoding="utf-8")
+            manifest = {"files": {relative: {"content": "managed content\n"}}}
+            before, after = MODULE.validate_existing_state(root, manifest, {}, {})
+            self.assertEqual(before[relative], "managed content\n")
+            self.assertIsNone(after[relative])
+
+    def test_validate_existing_state_refuses_modified_managed_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            relative = "app-example.service.d/90-policy.conf"
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            target.write_text("external replacement\n", encoding="utf-8")
+            manifest = {"files": {relative: {"content": "managed content\n"}}}
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.validate_existing_state(root, manifest, {}, {})
+
+    def test_kando_legacy_cleanup_requires_exact_content(self) -> None:
+        relative = MODULE.LEGACY_KANDO_SCOPE_REL
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            target.write_text(MODULE.LEGACY_KANDO_SCOPE_CONTENT, encoding="utf-8")
+            before, after = MODULE.validate_existing_state(
+                root, None, {}, {relative: MODULE.LEGACY_KANDO_SCOPE_CONTENT}
+            )
+            self.assertEqual(before[relative], MODULE.LEGACY_KANDO_SCOPE_CONTENT)
+            self.assertIsNone(after[relative])
+
+    def test_kando_legacy_cleanup_preserves_unrecognized_content(self) -> None:
+        relative = MODULE.LEGACY_KANDO_SCOPE_REL
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / relative
+            target.parent.mkdir(parents=True)
+            target.write_text("[Scope]\nSlice=other.slice\n", encoding="utf-8")
+            with self.assertRaises(MODULE.PolicyError):
+                MODULE.validate_existing_state(
+                    root, None, {}, {relative: MODULE.LEGACY_KANDO_SCOPE_CONTENT}
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

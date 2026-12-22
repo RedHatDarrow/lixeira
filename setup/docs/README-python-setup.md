@@ -291,8 +291,10 @@ yet aligned with the shared filesystem/transaction guarantees:
   created, updated or removed object;
 - filesystem access has no uniform no-follow and ancestry/identity protocol
   across reads, writes, lock and state paths;
-- there is no dedicated `tests/test_phase08.py`; current runner tests cover
-  registry wiring/fingerprint but not catalogue/sync/rollback behavior.
+- the new `tests/test_phase08.py` covers the deterministic catalogue, pattern
+  precedence, desired rules, existing-file conflicts, path validation and the
+  exact Kando legacy payload; full transaction and rollback coverage remains
+  pending.
 
 `IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
 replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized

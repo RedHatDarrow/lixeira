@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.38  
+**Versão:** 1.39  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -511,7 +511,7 @@ Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro
 
 ### 8.6 Auditoria inicial do contrato transacional da fase 08
 
-A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. Não há ainda uma suíte dedicada `tests/test_phase08.py`; os testes atuais de runner cobrem somente o registry e o fingerprint da ferramenta.
+A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. Ainda não cobre o ciclo completo de escrita, journal, recovery e rollback.
 
 O fluxo de leitura cria o diretório privado de estado e o lock antes de despachar `sync --status` ou `sync --dry-run`. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
 
@@ -1244,14 +1244,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 7. [x] Migrar a fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode.
 8. [x] Concluir a migração Python da fase 07 e aprovar a CI: 209 testes em Python 3.12 e 209 em Python 3.14. O relatório host `007_fase07_auditoria_somente_leitura_20261222T035453_032409Z.txt`, coletado às 03:54:53 UTC, registra 54 fontes compiladas, 209 testes PASS em Python 3.14.10, os três drop-ins EXACT, manifesto legado VALID_COMMITTED, status/dry-run PASS, snapshot inalterado e OOMD/cgroups PASS. Nenhuma instalação, reversão ou alteração do host foi executada. O rollback do formato legado continua bloqueado por ausência de identidade inode. `NEXT.sh` foi removido após a revisão.
 9. [x] Fazer auditoria estática inicial da fase 08 e registrar as lacunas em stats/054. A ferramenta permanece especializada e o catálogo não foi alterado. **Integração da transação com o contrato comum permanece pendente.**
-10. [ ] Adicionar testes dedicados da fase 08 e projetar uma transação que suporte CREATE/KEEP/UPDATE/REMOVE com identidade por objeto, preservação de snapshots e recuperação segura. Não substituir a transação atual por `IdentityFileTransaction` isoladamente.
-11. [ ] Tornar `sync --status` e `sync --dry-run` estritamente sem escrita privada ou validar uma estratégia de lock somente leitura sem criação de diretório/arquivo.
-12. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho. Fazer as alterações do catálogo somente com evidência de unidades reais.
-13. [ ] Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
-14. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-15. [ ] Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
-16. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-17. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
+10. [x] Criar a primeira suíte `tests/test_phase08.py` com testes isolados de catálogo, padrões/precedência, geração de drop-ins, arquivos preexistentes e compatibilidade exata do Kando. A cobertura de transação/journal/rollback ainda não está completa.
+11. [ ] Projetar e testar uma transação para CREATE/KEEP/UPDATE/REMOVE com identidade por objeto, preservação de snapshots e recovery seguro. Não substituir a transação atual por `IdentityFileTransaction` isoladamente.
+12. [ ] Tornar `sync --status` e `sync --dry-run` estritamente sem escrita privada ou validar uma estratégia de lock somente leitura sem criação de diretório/arquivo.
+13. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho. Fazer as alterações do catálogo somente com evidência de unidades reais.
+14. [ ] Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
+15. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+16. [ ] Manter no registry somente fases de instalação aprovadas e revisadas. O runner não deve ser chamado no autostart; quando o usuário inicia setup.py manualmente, ele percorre a allowlist em sequência e pede confirmação individual.
+17. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+18. Atualizar docs/SPEC.md quando houver mudança normativa e, **em todo passo material**, acrescentar um novo registro numerado em docs/stats/, sem editar os registros anteriores.
 
 ### 16.2 Saneamento dos runners
 
@@ -1361,5 +1362,6 @@ oomctl --no-pager dump
 | 1.36 | 22/12/2026 | Migra a fase 07 para Python com IdentityFileTransaction, compatibilidade FORMAT=2 sem rollback, baseline para recuperação e status/dry-run sem escrita privada; CI e validação host pendentes. |
 | 1.37 | 22/12/2026 | Registra CI da fase 07/coletor 009 aprovada: 209 testes em Python 3.12 e 3.14, compileall e Bash syntax PASS; próxima ação é coleta host somente leitura via NEXT.sh. |
 | 1.38 | 22/12/2026 | Fecha a validação host da fase 07 com o relatório 007 (209 testes, status/dry-run e snapshot PASS), registra a auditoria estática inicial da fase 08 e especifica a necessidade de testes e transação identidade-safe que preserve UPDATE/REMOVE sem quebrar o CLI especializado. |
+| 1.39 | 22/12/2026 | Adiciona a primeira suíte isolada `tests/test_phase08.py` para catálogo, validação, precedência, geração de regras, paths e migração legada do Kando; mantém transação completa e modos somente leitura como pendências. |
 
 **Fim da especificação mestre do projeto setup.**
