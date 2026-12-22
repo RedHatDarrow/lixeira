@@ -1,0 +1,198 @@
+AUDITORIA SANITIZADA — SCOPES E SERVIÇOS TRANSITÓRIOS
+Coletado em UTC: 2026-12-22T21:52:16+00:00
+Escopo: systemd --user; somente unidades carregadas que correspondem a padrões allowlisted.
+
+PRÉ-CONDIÇÕES
+user_manager_environment: READY
+catalogue_validation: PASS
+
+SCOPES
+scope_scan: PASS
+scope_matched_total: 6
+scope_unclassified_total: 4
+
+scope_dolphin_count: 0
+scope_dolphin_query_failed: 0
+scope_dolphin_active: 0
+scope_dolphin_inactive: 0
+scope_dolphin_failed: 0
+scope_dolphin_catalogue_explicit: 0
+scope_dolphin_catalogue_undeclared: 0
+scope_dolphin_policy_aligned: 0
+scope_dolphin_policy_divergent: 0
+scope_dolphin_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_dolphin_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_ghostty_count: 0
+scope_ghostty_query_failed: 0
+scope_ghostty_active: 0
+scope_ghostty_inactive: 0
+scope_ghostty_failed: 0
+scope_ghostty_catalogue_explicit: 0
+scope_ghostty_catalogue_undeclared: 0
+scope_ghostty_policy_aligned: 0
+scope_ghostty_policy_divergent: 0
+scope_ghostty_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_ghostty_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_kitty_count: 3
+scope_kitty_query_failed: 0
+scope_kitty_active: 3
+scope_kitty_inactive: 0
+scope_kitty_failed: 0
+scope_kitty_catalogue_explicit: 0
+scope_kitty_catalogue_undeclared: 3
+scope_kitty_policy_aligned: 0
+scope_kitty_policy_divergent: 0
+scope_kitty_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=3,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_kitty_oom_distribution: NONE=3,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_vivaldi_count: 1
+scope_vivaldi_query_failed: 0
+scope_vivaldi_active: 1
+scope_vivaldi_inactive: 0
+scope_vivaldi_failed: 0
+scope_vivaldi_catalogue_explicit: 0
+scope_vivaldi_catalogue_undeclared: 1
+scope_vivaldi_policy_aligned: 0
+scope_vivaldi_policy_divergent: 0
+scope_vivaldi_slice_distribution: APP=1,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_vivaldi_oom_distribution: NONE=1,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_chromium_count: 1
+scope_chromium_query_failed: 0
+scope_chromium_active: 1
+scope_chromium_inactive: 0
+scope_chromium_failed: 0
+scope_chromium_catalogue_explicit: 0
+scope_chromium_catalogue_undeclared: 1
+scope_chromium_policy_aligned: 0
+scope_chromium_policy_divergent: 0
+scope_chromium_slice_distribution: APP=1,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_chromium_oom_distribution: NONE=1,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_firefox_count: 0
+scope_firefox_query_failed: 0
+scope_firefox_active: 0
+scope_firefox_inactive: 0
+scope_firefox_failed: 0
+scope_firefox_catalogue_explicit: 0
+scope_firefox_catalogue_undeclared: 0
+scope_firefox_policy_aligned: 0
+scope_firefox_policy_divergent: 0
+scope_firefox_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_firefox_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+scope_kando_count: 1
+scope_kando_query_failed: 0
+scope_kando_active: 1
+scope_kando_inactive: 0
+scope_kando_failed: 0
+scope_kando_catalogue_explicit: 1
+scope_kando_catalogue_undeclared: 0
+scope_kando_policy_aligned: 1
+scope_kando_policy_divergent: 0
+scope_kando_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=1,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_kando_oom_distribution: NONE=0,AVOID=1,OMIT=0,UNSET=0,OTHER=0
+scope_rofi_count: 0
+scope_rofi_query_failed: 0
+scope_rofi_active: 0
+scope_rofi_inactive: 0
+scope_rofi_failed: 0
+scope_rofi_catalogue_explicit: 0
+scope_rofi_catalogue_undeclared: 0
+scope_rofi_policy_aligned: 0
+scope_rofi_policy_divergent: 0
+scope_rofi_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+scope_rofi_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+
+SERVIÇOS
+service_scan: PASS
+service_matched_total: 3
+
+service_dolphin_count: 0
+service_dolphin_query_failed: 0
+service_dolphin_active: 0
+service_dolphin_catalogue_explicit: 0
+service_dolphin_catalogue_default: 0
+service_dolphin_policy_aligned: 0
+service_dolphin_policy_divergent: 0
+service_dolphin_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_dolphin_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+service_ghostty_count: 0
+service_ghostty_query_failed: 0
+service_ghostty_active: 0
+service_ghostty_catalogue_explicit: 0
+service_ghostty_catalogue_default: 0
+service_ghostty_policy_aligned: 0
+service_ghostty_policy_divergent: 0
+service_ghostty_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_ghostty_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+service_kitty_count: 1
+service_kitty_query_failed: 0
+service_kitty_active: 1
+service_kitty_catalogue_explicit: 1
+service_kitty_catalogue_default: 0
+service_kitty_policy_aligned: 1
+service_kitty_policy_divergent: 0
+service_kitty_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=1,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_kitty_oom_distribution: NONE=0,AVOID=1,OMIT=0,UNSET=0,OTHER=0
+service_vivaldi_count: 1
+service_vivaldi_query_failed: 0
+service_vivaldi_active: 1
+service_vivaldi_catalogue_explicit: 0
+service_vivaldi_catalogue_default: 1
+service_vivaldi_policy_aligned: 1
+service_vivaldi_policy_divergent: 0
+service_vivaldi_slice_distribution: APP=0,APP_GRAPHICAL=1,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_vivaldi_oom_distribution: NONE=1,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+service_chromium_count: 0
+service_chromium_query_failed: 0
+service_chromium_active: 0
+service_chromium_catalogue_explicit: 0
+service_chromium_catalogue_default: 0
+service_chromium_policy_aligned: 0
+service_chromium_policy_divergent: 0
+service_chromium_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_chromium_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+service_firefox_count: 0
+service_firefox_query_failed: 0
+service_firefox_active: 0
+service_firefox_catalogue_explicit: 0
+service_firefox_catalogue_default: 0
+service_firefox_policy_aligned: 0
+service_firefox_policy_divergent: 0
+service_firefox_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_firefox_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+service_kando_count: 1
+service_kando_query_failed: 0
+service_kando_active: 1
+service_kando_catalogue_explicit: 1
+service_kando_catalogue_default: 0
+service_kando_policy_aligned: 1
+service_kando_policy_divergent: 0
+service_kando_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=1,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_kando_oom_distribution: NONE=0,AVOID=1,OMIT=0,UNSET=0,OTHER=0
+service_rofi_count: 0
+service_rofi_query_failed: 0
+service_rofi_active: 0
+service_rofi_catalogue_explicit: 0
+service_rofi_catalogue_default: 0
+service_rofi_policy_aligned: 0
+service_rofi_policy_divergent: 0
+service_rofi_slice_distribution: APP=0,APP_GRAPHICAL=0,APP_INTERACTIVE=0,SESSION=0,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0
+service_rofi_oom_distribution: NONE=0,AVOID=0,OMIT=0,UNSET=0,OTHER=0
+
+GARANTIAS DE PRIVACIDADE E ESCOPO
+unit_names_written: NO
+dynamic_unit_identifiers_or_pids_written: NO
+unit_descriptions_or_process_arguments_written: NO
+control_group_paths_or_environment_values_written: NO
+raw_systemctl_output_written: NO
+non_allowlisted_unit_names_written: NO
+system_manager_or_root_commands_invoked: NO
+persistent_configuration_or_runtime_state_changed: NO
+install_or_rollback_attempted: NO
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- A coleta é uma fotografia das unidades carregadas no gerenciador do usuário neste instante.
+- Contagem zero significa apenas que nenhum match estava carregado nesta coleta; não prova ausência histórica.
+- Scopes sem padrão explícito no catálogo são reportados como não declarados, sem inventar política.
+- Diferenças entre Slice/ManagedOOMPreference e a política do catálogo são evidência para revisão, não uma autorização para alterar o TOML.
+- Unidades não reconhecidas são descartadas individualmente; somente a contagem agregada de scopes não classificados é preservada.
+- Nenhuma unidade é iniciada, parada, recarregada ou modificada.
