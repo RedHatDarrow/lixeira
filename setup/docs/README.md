@@ -56,6 +56,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md](stats/049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md): mantém no manifesto a ativação systemd pendente e repete o callback no rollback seguinte mesmo após remover os drop-ins.
   - [050_inferencia_ativacao_transacao_identidade_2026-12-22.md](stats/050_inferencia_ativacao_transacao_identidade_2026-12-22.md): infere activation_required a partir dos callbacks supplied para preservar o comportamento transacional existente e o retry de ativação.
   - [051_migracao_fase07_python_transacao_identidade_2026-12-22.md](stats/051_migracao_fase07_python_transacao_identidade_2026-12-22.md): migra a fase 07 para Python com journal por identidade, compatibilidade estrita do legado e status/dry-run sem escrita privada.
+  - [052_coletor_fase07_python_readonly_2026-12-22.md](stats/052_coletor_fase07_python_readonly_2026-12-22.md): atualiza o coletor 009 para status/dry-run Python, leitura sanitizada do manifesto por identidade e comparação de snapshots antes/depois.
 
 
 

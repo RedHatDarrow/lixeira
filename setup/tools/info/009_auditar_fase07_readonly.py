@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sanitized, read-only host audit for the legacy phase-07 app-slice script."""
+"""Sanitized, read-only host audit for the Python phase-07 app-slice component."""
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import pwd
 import re
@@ -18,7 +19,8 @@ PROJECT_ROOT = Path(__file__).absolute().parents[2]
 SRC = PROJECT_ROOT / "src"
 TESTS = PROJECT_ROOT / "tests"
 TOOLS = PROJECT_ROOT / "tools"
-PHASE07 = SRC / "07_app_memory_slices.sh"
+PHASE07 = SRC / "07_app_memory_slices.py"
+PHASE07_BASH = SRC / "07_app_memory_slices.sh"
 CATALOG = PROJECT_ROOT / "data" / "app-policy.toml"
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
 REPORT_PREFIX = "007_fase07_auditoria_somente_leitura"
@@ -182,6 +184,107 @@ def inspect_phase07_private_state(home: Path, *, uid: int, gid: int) -> str:
             return "UNSAFE_PRIVATE_FILE"
 
     return "PASS"
+
+
+def snapshot_phase07_readonly_paths(home: Path, systemd_dir: Path) -> tuple[tuple[str, tuple], ...]:
+    """Capture metadata for every path that the phase-07 read-only modes must leave untouched."""
+    state_dir = home / ".local" / "state" / "hypr-setup"
+    targets = {
+        "state_directory": state_dir,
+        "legacy_manifest": state_dir / "07_app_memory_slices_4g.manifest",
+        "legacy_log": state_dir / "07_app_memory_slices_4g.log",
+        "legacy_lock": state_dir / "07_app_memory_slices_4g.lock",
+        "component_log": state_dir / "07_app_memory_slices.log",
+        "setup_log": state_dir / "setup.log",
+        "locks_directory": state_dir / "locks",
+        "identity_lock": state_dir / "locks" / "07_app_memory_slices.lock",
+        "transactions_directory": state_dir / "transactions",
+        "identity_manifest": state_dir / "transactions" / "07_app_memory_slices.json",
+        "user_systemd_directory": systemd_dir,
+        "app_dropin_directory": systemd_dir / "app.slice.d",
+        "graphical_dropin_directory": systemd_dir / "app-graphical.slice.d",
+        "interactive_dropin_directory": systemd_dir / "app-interactive.slice.d",
+    }
+    for label, (relative, _content) in PHASE07_FILES.items():
+        targets[f"dropin_{label}"] = systemd_dir / relative
+
+    result: list[tuple[str, tuple]] = []
+    fields = (
+        "st_dev", "st_ino", "st_mode", "st_uid", "st_gid",
+        "st_nlink", "st_size", "st_mtime_ns", "st_ctime_ns",
+    )
+    for label, path in sorted(targets.items()):
+        if has_symlink_component(path):
+            state = ("SYMLINK",)
+        else:
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                state = ("MISSING",)
+            except OSError:
+                state = ("UNREADABLE",)
+            else:
+                state = ("PRESENT", *(getattr(info, field) for field in fields))
+        result.append((label, state))
+    return tuple(result)
+
+
+def inspect_identity_manifest(path: Path, *, uid: int, gid: int) -> str:
+    """Read only the identity transaction's bounded, private schema and expose its state only."""
+    if has_symlink_component(path):
+        return "UNSAFE_PATH"
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return "ABSENT"
+    except OSError:
+        return "UNREADABLE"
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or (before.st_uid, before.st_gid) != (uid, gid)
+        or stat.S_IMODE(before.st_mode) != 0o600
+        or before.st_nlink != 1
+    ):
+        return "UNSAFE_METADATA"
+    if before.st_size > 4 * 1024 * 1024:
+        return "OVERSIZED"
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                return "CHANGED_DURING_READ"
+            raw = stream.read(4 * 1024 * 1024 + 1)
+            after = os.fstat(stream.fileno())
+        current = path.lstat()
+    except OSError:
+        return "UNREADABLE"
+    stable = ("st_dev", "st_ino", "st_uid", "st_gid", "st_mode", "st_size", "st_nlink", "st_mtime_ns", "st_ctime_ns")
+    if (
+        len(raw) > 4 * 1024 * 1024
+        or tuple(getattr(before, key) for key in stable) != tuple(getattr(after, key) for key in stable)
+        or tuple(getattr(before, key) for key in stable) != tuple(getattr(current, key) for key in stable)
+    ):
+        return "CHANGED_DURING_READ"
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return "INVALID"
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != 1
+        or data.get("component") != "07_app_memory_slices"
+        or data.get("transaction_kind") != "identity-create-only-v1"
+        or data.get("state") not in {"prepared", "committed", "rollback_failed"}
+        or not isinstance(data.get("files"), dict)
+        or not isinstance(data.get("metadata"), dict)
+    ):
+        return "INVALID"
+    return {
+        "prepared": "VALID_PREPARED",
+        "committed": "VALID_COMMITTED",
+        "rollback_failed": "VALID_ROLLBACK_FAILED",
+    }[data["state"]]
 
 
 def run_command(argv: list[str], *, env: dict[str, str], timeout: int) -> CommandResult:
@@ -573,6 +676,9 @@ def render_report(
     cgroup_memory_state: str,
     cgroup_io_state: str,
     kando_files: dict[str, str],
+    phase07_status: CommandResult | None = None,
+    readonly_state_unchanged: str = "PASS",
+    identity_manifest_state: str = "ABSENT",
 ) -> str:
     compile_state, compile_count, compile_failures = compiled
     test_state = result_state(tests)
@@ -591,6 +697,11 @@ def render_report(
     runtime_ok = runtime_state == "PASS"
     oomd_ok = oomd_state == "PASS"
     private_state_ok = private_state_state == "PASS"
+    status_state = result_state(phase07_status) if phase07_status is not None else "PASS"
+    identity_manifest_ok = identity_manifest_state in {"ABSENT", "VALID_COMMITTED"}
+    if manifest_state == "VALID_COMMITTED" and identity_manifest_state != "ABSENT":
+        identity_manifest_ok = False
+    readonly_state_ok = readonly_state_unchanged == "PASS"
     cgroup_memory_ok = cgroup_memory_state == "PASS" or (
         manifest_state == "ABSENT" and cgroup_memory_state in {"PARTIAL", "NOT_CREATED"}
     )
@@ -603,9 +714,12 @@ def render_report(
         and bash_state == "PASS"
         and catalogue_state == "PASS"
         and dry_state == "PASS"
+        and status_state == "PASS"
+        and readonly_state_ok
         and private_state_ok
         and files_ok
         and manifest_ok
+        and identity_manifest_ok
         and runtime_ok
         and oomd_ok
         and cgroup_memory_ok
@@ -647,7 +761,12 @@ def render_report(
         lines.append(f"phase07_file_{label}: {state}")
     lines.extend([
         f"phase07_manifest: {manifest_state}",
-        "phase07_manifest_records_device_inode: NO",
+        "phase07_legacy_manifest_records_device_inode: NO",
+        f"phase07_identity_manifest: {identity_manifest_state}",
+        "phase07_identity_manifest_records_device_inode: " + ("YES" if identity_manifest_state == "VALID_COMMITTED" else "NO"),
+        f"phase07_status: {status_state}",
+        f"phase07_status_exit_code: {phase07_status.returncode if phase07_status is not None and phase07_status.returncode is not None else 'UNAVAILABLE'}",
+        f"phase07_readonly_state_unchanged: {readonly_state_unchanged}",
         "phase07_dry_run: " + dry_state,
         "phase07_dry_run_reason_code: " + dry_reason,
         f"phase07_private_state_preflight: {private_state_state}",
@@ -669,17 +788,17 @@ def render_report(
         "systemd_daemon_reload_or_unit_start_attempted: NO",
         "install_or_rollback_attempted: NO",
         "pkexec_or_sudo_invoked: NO",
-        "phase07_dry_run_private_log_lock_state_write_possible: YES",
+        "phase07_dry_run_private_log_lock_state_write_possible: NO",
         "report_contains_host_paths_or_raw_command_output: NO",
         "",
         "RESULTADO_GLOBAL: " + ("PASS" if overall else "FAIL"),
         "",
         "INTERPRETAÇÃO",
-        "- O dry-run pode criar o diretório privado de estado, gravar o log e truncar/recriar o lock local; não aplica drop-ins nem inicia/recarrega unidades.",
-        "- A presença de conteúdo exato sem manifesto significa configuração preexistente não reivindicada pela fase 07.",
-        "- O manifesto Bash atual não registra device/inode; rollback por conteúdo apenas não é prova suficiente de identidade.",
+        "- --status e --dry-run da fase Python usam logging de console; não criam logs, diretórios ou locks e não iniciam/recarregam unidades.",
+        "- O snapshot antes/depois deve permanecer idêntico para confirmar que os modos somente leitura não alteraram estado ou drop-ins.",
+        "- O manifesto Bash FORMAT=2 não registra device/inode; seu rollback continua recusado. O manifesto Python registra identidade de objetos.",
         "- A auditoria não testa enforcement de IOWeight no scheduler do dispositivo e não recomenda BFQ/IOCost.",
-        "- Nenhum resultado autoriza --install ou --rollback. A migração Python deve corrigir os bloqueios registrados antes de qualquer mudança.",
+        "- Nenhum resultado autoriza --install, --rollback ou a execução do runner central.",
         "",
     ])
     return "\n".join(lines)
@@ -707,8 +826,15 @@ def collect() -> str:
     for directory in (SRC, TESTS, TOOLS):
         if directory.is_symlink() or not directory.is_dir():
             raise RuntimeError("project directory missing or unsafe")
-    if PHASE07.is_symlink() or not PHASE07.is_file() or CATALOG.is_symlink() or not CATALOG.is_file():
-        raise RuntimeError("phase source or catalogue unavailable")
+    if (
+        PHASE07.is_symlink()
+        or not PHASE07.is_file()
+        or PHASE07_BASH.is_symlink()
+        or not PHASE07_BASH.is_file()
+        or CATALOG.is_symlink()
+        or not CATALOG.is_file()
+    ):
+        raise RuntimeError("phase source, compatibility stub or catalogue unavailable")
     account = pwd.getpwuid(os.getuid())
     home = Path(account.pw_dir)
     if not home.is_absolute() or not home.is_dir():
@@ -721,26 +847,39 @@ def collect() -> str:
         env=env,
         timeout=TEST_TIMEOUT,
     )
-    bash_syntax = run_command(["bash", "-n", str(PHASE07)], env=env, timeout=30)
+    bash_syntax = run_command(["bash", "-n", str(PHASE07_BASH)], env=env, timeout=30)
     private_state_state = inspect_phase07_private_state(home, uid=os.getuid(), gid=os.getgid())
+    systemd_dir = home / ".config" / "systemd" / "user"
+    state_before = snapshot_phase07_readonly_paths(home, systemd_dir)
     if private_state_state == "PASS":
+        phase07_status = run_command(
+            [sys.executable, str(PHASE07), "--status"],
+            env=env,
+            timeout=COMMAND_TIMEOUT,
+        )
         phase07_dry_run = run_command(
-            ["bash", str(PHASE07), "--dry-run"],
+            [sys.executable, str(PHASE07), "--dry-run"],
             env=env,
             timeout=COMMAND_TIMEOUT,
         )
     else:
-        # Do not invoke the legacy script: it chmods STATE_DIR and opens/truncates
-        # its log/lock before reaching the actual dry-run branch.
+        phase07_status = CommandResult(1, "LOCAL_STATE_UNSAFE")
         phase07_dry_run = CommandResult(1, "LOCAL_STATE_UNSAFE")
+    state_after = snapshot_phase07_readonly_paths(home, systemd_dir)
+    readonly_state_unchanged = "PASS" if state_before == state_after else "CHANGED"
     catalogue_state, _ = load_kando_policy(CATALOG)
-    systemd_dir = home / ".config" / "systemd" / "user"
     phase07_file_states = {
         label: inspect_regular_file(systemd_dir / relative, content, uid=os.getuid(), gid=os.getgid())
         for label, (relative, content) in PHASE07_FILES.items()
     }
+    state_dir = home / ".local" / "state" / "hypr-setup"
     manifest_state = inspect_manifest(
-        home / ".local" / "state" / "hypr-setup" / "07_app_memory_slices_4g.manifest",
+        state_dir / "07_app_memory_slices_4g.manifest",
+        uid=os.getuid(),
+        gid=os.getgid(),
+    )
+    identity_manifest_state = inspect_identity_manifest(
+        state_dir / "transactions" / "07_app_memory_slices.json",
         uid=os.getuid(),
         gid=os.getgid(),
     )
@@ -785,6 +924,9 @@ def collect() -> str:
         cgroup_memory_state=cgroup_memory_state,
         cgroup_io_state=cgroup_io_state,
         kando_files=kando_files,
+        phase07_status=phase07_status,
+        readonly_state_unchanged=readonly_state_unchanged,
+        identity_manifest_state=identity_manifest_state,
     )
 
 

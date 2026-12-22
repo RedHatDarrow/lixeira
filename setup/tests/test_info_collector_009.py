@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 import unittest
@@ -132,6 +133,50 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         self.assertIn("unittest_issue_count: 0", report)
         self.assertIn("unittest_issue_diagnostic: UNCLASSIFIED", report)
         self.assertNotIn("/home/private", report)
+
+    def test_identity_manifest_accepts_private_committed_journal(self):
+        with TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "07_app_memory_slices.json"
+            payload = {
+                "schema": 1,
+                "component": "07_app_memory_slices",
+                "state": "committed",
+                "transaction_kind": "identity-create-only-v1",
+                "metadata": {},
+                "files": {},
+            }
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            path.chmod(0o600)
+            self.assertEqual(
+                MODULE.inspect_identity_manifest(path, uid=os.getuid(), gid=os.getgid()),
+                "VALID_COMMITTED",
+            )
+
+    def test_identity_manifest_rejects_hardlinks_and_invalid_schema(self):
+        with TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "07_app_memory_slices.json"
+            path.write_text('{"schema":1}', encoding="utf-8")
+            path.chmod(0o600)
+            self.assertEqual(
+                MODULE.inspect_identity_manifest(path, uid=os.getuid(), gid=os.getgid()),
+                "INVALID",
+            )
+            os.link(path, Path(temporary_directory) / "external-link")
+            self.assertEqual(
+                MODULE.inspect_identity_manifest(path, uid=os.getuid(), gid=os.getgid()),
+                "UNSAFE_METADATA",
+            )
+
+    def test_read_only_snapshot_detects_private_state_changes(self):
+        with TemporaryDirectory() as temporary_directory:
+            home = Path(temporary_directory)
+            systemd_dir = home / ".config/systemd/user"
+            systemd_dir.mkdir(parents=True)
+            before = MODULE.snapshot_phase07_readonly_paths(home, systemd_dir)
+            state_dir = home / ".local/state/hypr-setup"
+            state_dir.mkdir(parents=True, mode=0o700)
+            changed = MODULE.snapshot_phase07_readonly_paths(home, systemd_dir)
+            self.assertNotEqual(before, changed)
 
     def test_phase07_manifest_accepts_exact_committed_format2(self):
         self.assertEqual(MODULE.parse_phase07_manifest(self.manifest_text()), "VALID_COMMITTED")
@@ -274,6 +319,32 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
         state, reason = MODULE.classify_dry_run(unknown)
         self.assertEqual((state, reason), ("FAIL", "UNCLASSIFIED_FAILURE"))
         self.assertNotIn("/home/example", reason)
+
+    def test_report_fails_if_status_fails_or_read_only_snapshot_changes(self):
+        common = dict(
+            collected_at="2026-12-22T00:00:00+00:00",
+            compiled=("PASS", 50, 0),
+            tests=MODULE.CommandResult(0, "Ran 200 tests in 1.0s\nOK\n"),
+            bash_syntax=MODULE.CommandResult(0),
+            phase07_dry_run=MODULE.CommandResult(0),
+            phase07_status=MODULE.CommandResult(1, "private details"),
+            readonly_state_unchanged="CHANGED",
+            private_state_state="PASS",
+            catalogue_state="PASS",
+            phase07_file_states={"app_parent": "EXACT"},
+            manifest_state="VALID_COMMITTED",
+            identity_manifest_state="ABSENT",
+            runtime_state="PASS",
+            oomd_state="PASS",
+            cgroup_memory_state="PASS",
+            cgroup_io_state="PASS",
+            kando_files={"service_dropin": "EXACT"},
+        )
+        report = MODULE.render_report(**common)
+        self.assertIn("phase07_status: FAIL", report)
+        self.assertIn("phase07_readonly_state_unchanged: CHANGED", report)
+        self.assertIn("RESULTADO_GLOBAL: FAIL", report)
+        self.assertNotIn("private details", report)
 
     def test_report_is_sanitized_and_private_state_is_required_for_global_pass(self):
         common = dict(
