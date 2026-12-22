@@ -71,6 +71,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [064_restaurar_modulo_identity_mutation_arvore_git_2026-12-22.md](stats/064_restaurar_modulo_identity_mutation_arvore_git_2026-12-22.md): registra que a árvore anterior omitiu o módulo identity_mutation.py ao corrigir o fixture, identifica o ModuleNotFoundError e restaura o caminho.
   - [065_ci_aprovada_primitivas_identity_mutation_2026-12-22.md](stats/065_ci_aprovada_primitivas_identity_mutation_2026-12-22.md): confirma a aprovação de 246 testes em Python 3.12 e 3.14, compileall e sintaxe Bash para as primitivas fd-relative.
   - [066_transacao_identity_mutation_fase08_primeiro_nucleo_2026-12-22.md](stats/066_transacao_identity_mutation_fase08_primeiro_nucleo_2026-12-22.md): adiciona o primeiro núcleo file-level CREATE/KEEP/UPDATE/REMOVE, journal por identidade, rollback/recovery e 34 testes isolados; CI e integração à fase 08 ainda pendentes.
+  - [067_ciclo_vida_diretorios_identity_mutation_fase08_2026-12-22.md](stats/067_ciclo_vida_diretorios_identity_mutation_fase08_2026-12-22.md): avança o journal para v2 e adiciona criação/promoção/rollback de diretórios-pai por identidade, com stages ocultos e 47 testes locais; CI pendente.
 
 
 

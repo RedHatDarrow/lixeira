@@ -333,28 +333,33 @@ the CI sequence are recorded in stats/062–065. The final workflow
 with `compileall` and Bash syntax validation. The earlier fixture and Git-tree
 failures were corrected and retained in the incremental history.
 
-The first file-level high-level layer is now present in
-`setup_core/identity_mutation_transaction.py`. It exposes
-`IdentityMutationRequest` and `IdentityMutationTransaction` for CREATE,
-KEEP, UPDATE and REMOVE, plus `dry_run()`, `status()`, `apply()`,
-`rollback()` and `recover()`. It uses a private versioned journal, identity
-checks through dirfds, directory locking, same-directory stages/backups,
-conditional rollback, and retryable `activation_pending`. The new
-`tests/test_identity_mutation_transaction.py` contains 34 isolated tests.
+The first file-level identity transaction is present in
+`setup_core/identity_mutation_transaction.py`. Commit `829e08e` passed the
+full CI matrix under Python 3.12 and 3.14, including `compileall`, Bash syntax
+checks and the complete test suite (workflow `50987718803`).
 
-Local syntax compilation and all 34 tests passed in a temporary development
-harness that supplied a substitute implementation of the low-level primitive
-interface. This is preliminary local evidence only: CI against the repository's
-real `identity_mutation.py` is pending and must be the acceptance gate.
+The transaction now uses journal `identity-mutation-v2` / schema 2. In
+addition to CREATE/KEEP/UPDATE/REMOVE file operations, it plans and journals
+missing parent directories for CREATE. Directory components are inspected
+through dirfds with no-follow checks. New directories are first created under
+a random hidden stage name, opened and identity-checked, journaled while the FD
+is held, then promoted with `renameat2(RENAME_NOREPLACE)`. Rollback removes
+only identity-matching, empty directories in reverse order; pre-existing
+directories are never owned or removed. Identity postconditions are checked
+before and after activation/validation callbacks and before COMMITTED.
 
-Important limits remain: all target parent directories must already exist;
-the class does not yet create or roll back managed directory trees. One active
-journal blocks a subsequent `apply()` until rollback; generation handoff and
-backup cleanup after a later successful commit are not implemented. A stage
-whose identity was not persisted is preserved and leaves `rollback_failed`.
-There is no integration with `08_app_policy.py`, no legacy manifest/transaction
-compatibility, and no host or live systemd validation. Do not call
-`sync --install` or `sync --rollback` to test this layer.
+The suite now contains 47 tests. Local syntax compilation and all 47 tests
+passed in the temporary development harness, which still substitutes the
+low-level primitive interface. CI against the repository's real
+`identity_mutation.py` for this directory-lifecycle revision is pending and
+remains the acceptance gate.
+
+Important limits remain: v1 journals are not converted automatically. One
+active journal still blocks a subsequent `apply()` until rollback; generation
+handoff and backup cleanup after a later successful commit are not implemented.
+There is no integration with `08_app_policy.py`, no legacy
+manifest/transaction compatibility, and no host or live systemd validation.
+Do not call `sync --install` or `sync --rollback` to test this layer.
 
 ## Runner
 

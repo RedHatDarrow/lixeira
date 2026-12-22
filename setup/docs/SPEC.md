@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.50  
+**Versão:** 1.51  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -543,17 +543,25 @@ A sequência de CI dessa camada está encerrada: a primeira execução `50974173
 
 ### 8.9 Primeiro núcleo file-level da transação identity mutation
 
-Foi introduzido `src/setup_core/identity_mutation_transaction.py`, com `IdentityMutationRequest` e `IdentityMutationTransaction`, sem alterar `FileTransaction` ou `IdentityFileTransaction`. O núcleo implementa CREATE/KEEP/UPDATE/REMOVE por identidade de objeto e dirfd:
+Foi introduzido \`src/setup_core/identity_mutation_transaction.py\`, com \`IdentityMutationRequest\` e \`IdentityMutationTransaction\`, sem alterar \`FileTransaction\` ou \`IdentityFileTransaction\`. O núcleo implementa CREATE/KEEP/UPDATE/REMOVE por identidade de objeto e dirfd:
 - CREATE usa stage e hard link no-replace;
 - KEEP verifica a identidade explícita de um objeto pré-existente;
-- UPDATE usa `renameat2(RENAME_EXCHANGE)` e mantém o objeto anterior como backup;
-- REMOVE usa `renameat2(RENAME_NOREPLACE)` para guardar o objeto em backup.
+- UPDATE usa \`renameat2(RENAME_EXCHANGE)\` e mantém o objeto anterior como backup;
+- REMOVE usa \`renameat2(RENAME_NOREPLACE)\` para guardar o objeto em backup.
 
-O journal versionado `identity-mutation-v1` registra identidade dos objetos e dos diretórios-pai, é protegido por diretório privado e flock advisory, e mantém estados `prepared`, `committed` e `rollback_failed`. `apply()`, `rollback()` e `recover()` fazem classificação por objetos efetivos em vez de confiar somente em flags de progresso. `activation_pending` permite retry da ativação externa.
+O primeiro commit usava journal \`identity-mutation-v1\`. O commit seguinte confirmou a CI desse núcleo: Python 3.12 e 3.14, \`compileall\`, sintaxe Bash e suíte completa passaram no workflow \`50987718803\`. O registro 066 preserva a descrição da primeira implementação. A implementação corrente avança o journal para v2, descrito em 8.10; não migrar automaticamente um formato desconhecido ou anterior.
 
-A primeira suíte `tests/test_identity_mutation_transaction.py` contém 34 testes isolados. A compilação sintática e os 34 testes passaram localmente em harness temporário com substituto da interface das primitivas; **a CI do novo núcleo usando o módulo real continua pendente**. O registro 066 documenta a implementação e as limitações.
+### 8.10 Ciclo de vida identity-safe dos diretórios-pai
 
-Esta ainda não é a integração da fase 08. Os diretórios-pai dos alvos precisam existir; não há criação/rollback identity-safe desses diretórios. Um journal ativo bloqueia o próximo `apply()` até rollback; rotação de gerações e limpeza dos backups após um novo commit completo não foram implementadas. Se um stage existir sem identidade persistida, a recuperação falha fechada e o preserva. O manifesto legado da fase 08 ainda não é interpretado, convertido ou revertido por esta camada. Não executar `sync --install` ou `sync --rollback` nem conectar a classe ao fluxo real antes de completar os próximos itens e aprovar a CI.
+O journal corrente usa \`identity-mutation-v2\` / schema 2 e possui uma tabela \`directories\`. Para cada diretório ausente usado por um CREATE, registra caminho, pai, identidade do pai, identidade capturada do diretório e nome temporário. A hierarquia permitida é percorrida componente a componente com \`DirectoryChain\`, \`O_DIRECTORY | O_NOFOLLOW\`, \`lstat\` e comparação de \`fstat\`. Symlinks e componentes que não sejam diretórios reais são recusados. KEEP/UPDATE/REMOVE não criam pais ausentes.
+
+Diretórios novos não são criados diretamente no nome final. Um stage oculto e imprevisível \`.identity-dir-<128-bit-hex>\` é criado no próprio pai, aberto sem seguir symlinks, fixado em modo 0755 e sincronizado. A identidade é persistida enquanto o FD está aberto; a promoção ao nome final usa \`renameat2(RENAME_NOREPLACE)\`. O nome final é verificado contra o mesmo descritor. Antes de criar stages de arquivos, as operações CREATE recebem a identidade do diretório-pai criado e essa associação é persistida.
+
+Rollback remove primeiro os objetos de arquivo e depois os diretórios em ordem inversa. Um stage/nome final só é removido por \`rmdir\` depois de confirmar identidade device/inode/owner/mode e somente se estiver vazio. Diretórios preexistentes não entram no journal e nunca são removidos. Se o diretório/stage existir sem identidade persistida, ou tiver sido substituído, o objeto é preservado e a transação fica \`rollback_failed\`. Verificações das identidades dos diretórios são repetidas antes e depois dos callbacks de ativação/validação e antes de COMMITTED.
+
+A suíte tem 47 testes locais no harness temporário, ainda com a interface low-level substituída; a CI desta revisão com o módulo real está pendente. A implementação e suas fronteiras estão em stats/067. O formato v1 não é convertido automaticamente; a integração da fase 08 não deve ocorrer antes da CI e da conclusão da rotação de gerações/backups.
+
+A rotação/handoff entre gerações de journal, a limpeza de backups da geração anterior somente após a nova geração estar completamente validada/confirmada, compatibilidade estrita com o estado legado de fase 08 e integração do fluxo \`08_app_policy.py\` continuam pendentes. Não executar \`sync --install\` ou \`sync --rollback\` para testar.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1285,16 +1293,18 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 10. [x] Tornar status/dry-run/validação do catálogo livres de criação de diretório privado e lock file; flock compartilhado/exclusivo no diretório de catálogo; CI aprovada com 232 testes em Python 3.12/3.14.
 11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
 12. [x] Implementar as primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062 e aprovar 246 testes em Python 3.12/3.14 na CI (stats/065).
-13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos de `FileTransaction`/`IdentityFileTransaction`; 34 testes locais em harness isolado, CI ainda pendente (stats/066).
-14. [ ] Completar ciclo de vida identity-safe dos diretórios-pai, rotação/handoff de gerações do journal e retenção/limpeza de backups; ampliar cobertura crash/recovery/rollback, symlinks/ancestrais, hardlinks, concorrência e activation_pending; aprovar CI Python 3.12/3.14 com as primitivas reais.
-15. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar a compatibilidade legada sem conversão ou adoção automática.
-16. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
-17. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
-18. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-19. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-20. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-21. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-22. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material, sem editar registros históricos.
+13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos compartilhados; CI do commit 829e08e aprovada em Python 3.12/3.14 (workflow 50987718803; stats/066).
+14. [ ] Aprovar na CI o ciclo de vida identity-safe dos diretórios-pai: criação via stage oculto, identidade persistida, promoção no-replace, rollback/recovery e 47 casos locais; implementação registrada em stats/067.
+15. [ ] Implementar handoff/rotação de gerações do journal e retenção/limpeza de backups somente depois do novo sync estar completamente validado e confirmado.
+16. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar compatibilidade legada estrita sem conversão ou adoção automática.
+17. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
+18. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+19. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+20. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+21. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+22. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+23. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+
 
 ### 16.2 Saneamento dos runners
 
@@ -1416,5 +1426,6 @@ oomctl --no-pager dump
 | 1.48 | 22/12/2026 | Corrige a árvore Git que omitiu `setup_core/identity_mutation.py` durante a correção do fixture; restaura o módulo e registra a causa na CI 50974647916, sem alterar a implementação. |
 | 1.49 | 22/12/2026 | Registra a CI aprovada das primitivas identity mutation: 246 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; classe transacional ainda pendente. |
 | 1.50 | 22/12/2026 | Adiciona o primeiro núcleo file-level IdentityMutationTransaction e 34 testes locais em harness isolado; CI real, ciclo de diretórios, rotação de backups e integração à fase 08 continuam pendentes. |
+| 1.51 | 22/12/2026 | Avança a transação para journal v2 e adiciona diretórios-pai via stage dirfd/no-follow, rename no-replace, rollback por identidade e 47 testes locais; CI da revisão e rotação de gerações/backups pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

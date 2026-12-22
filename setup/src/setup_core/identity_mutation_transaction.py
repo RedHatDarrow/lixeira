@@ -1,7 +1,7 @@
 """Identity-bound, fd-relative transactions for CREATE/KEEP/UPDATE/REMOVE.
 
-This layer deliberately requires existing target parent directories. It does not
-create systemd drop-in directories or integrate with phase 08 yet.
+The layer journals and creates missing parent directories. It is not integrated
+with phase 08 and does not rotate committed journal generations yet.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ from .identity_mutation import (
     validate_entry_name,
 )
 
-JOURNAL_KIND = "identity-mutation-v1"
-JOURNAL_SCHEMA = 1
+JOURNAL_KIND = "identity-mutation-v2"
+JOURNAL_SCHEMA = 2
 MAX_JOURNAL_BYTES = 1024 * 1024
 
 
@@ -55,11 +55,10 @@ def _identity(value: Any) -> MutationObjectIdentity | None:
 
 
 class IdentityMutationTransaction:
-    """Apply identity-checked file mutations with a recoverable JSON journal.
+    """Apply identity-checked file and parent-directory mutations.
 
-    The journal directory and every target parent must already exist. Targets
-    are constrained to caller-supplied roots and are always accessed through
-    retained DirectoryChain descriptors.
+    The journal directory and allowed roots must already exist. Missing target
+    parent directories are journaled and created top-down through dirfds.
     """
 
     def __init__(
@@ -103,6 +102,32 @@ class IdentityMutationTransaction:
                 validate_entry_name(part)
             return candidate
         raise ConflictError(f"Transaction path is outside the allowed roots: {candidate}")
+
+    def _validate_directory_path(self, path: Path) -> Path:
+        raw = Path(path).expanduser()
+        if ".." in raw.parts:
+            raise ConflictError("Directory paths containing parent traversal are refused.")
+        candidate = Path(os.path.abspath(raw))
+        for root in self.allowed_roots:
+            try:
+                candidate.relative_to(root)
+            except ValueError:
+                continue
+            return candidate
+        raise ConflictError(f"Directory path is outside the allowed roots: {candidate}")
+
+    @staticmethod
+    def _valid_directory_identity(value: Any) -> bool:
+        keys = {"device", "inode", "uid", "gid", "mode"}
+        return (
+            isinstance(value, dict)
+            and set(value) == keys
+            and all(isinstance(value[key], int) and not isinstance(value[key], bool) for key in keys)
+            and value["device"] >= 0
+            and value["inode"] > 0
+            and min(value["uid"], value["gid"], value["mode"]) >= 0
+            and value["mode"] <= 0o7777
+        )
 
     @staticmethod
     def _directory_identity(dir_fd: int) -> dict[str, int]:
@@ -193,6 +218,168 @@ class IdentityMutationTransaction:
         except FileNotFoundError:
             return False
 
+    def _selected_root(self, target: Path) -> Path:
+        candidates: list[Path] = []
+        for root in self.allowed_roots:
+            try:
+                target.relative_to(root)
+            except ValueError:
+                continue
+            candidates.append(root)
+        if not candidates:
+            raise ConflictError(f"Transaction path is outside the allowed roots: {target}")
+        return max(candidates, key=lambda item: len(item.parts))
+
+    def _plan_missing_parent_directories(
+        self, requests: Iterable[IdentityMutationRequest]
+    ) -> list[dict[str, Any]]:
+        planned: dict[str, dict[str, Any]] = {}
+        for request in requests:
+            target = self._validate_allowed(request.path)
+            root = self._selected_root(target)
+            relative_parent = target.parent.relative_to(root)
+            if not relative_parent.parts:
+                continue
+            current_path = root
+            missing_parent = False
+            with DirectoryChain(root) as chain:
+                current_fd = chain.fd
+                owned_fd: int | None = None
+                try:
+                    for component in relative_parent.parts:
+                        child_path = current_path / component
+                        if missing_parent:
+                            planned.setdefault(
+                                str(child_path),
+                                {
+                                    "path": str(child_path),
+                                    "parent": str(current_path),
+                                    "parent_identity": None,
+                                    "identity": None,
+                                    "stage_name": f".identity-dir-{secrets.token_hex(16)}",
+                                },
+                            )
+                            current_path = child_path
+                            continue
+                        try:
+                            entry = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+                        except FileNotFoundError:
+                            if request.operation != "CREATE":
+                                raise ConflictError(
+                                    f"Only CREATE may target a path below missing directories: {target}"
+                                )
+                            planned.setdefault(
+                                str(child_path),
+                                {
+                                    "path": str(child_path),
+                                    "parent": str(current_path),
+                                    "parent_identity": self._directory_identity(current_fd),
+                                    "identity": None,
+                                    "stage_name": f".identity-dir-{secrets.token_hex(16)}",
+                                },
+                            )
+                            missing_parent = True
+                            current_path = child_path
+                            continue
+                        if not stat.S_ISDIR(entry.st_mode):
+                            raise ConflictError(f"A target parent component is not a real directory: {child_path}")
+                        flags = (
+                            os.O_RDONLY
+                            | os.O_DIRECTORY
+                            | os.O_NOFOLLOW
+                            | getattr(os, "O_CLOEXEC", 0)
+                        )
+                        try:
+                            child_fd = os.open(component, flags, dir_fd=current_fd)
+                        except OSError as exc:
+                            raise ConflictError(f"Directory component changed while opening: {child_path}") from exc
+                        opened = os.fstat(child_fd)
+                        if (
+                            not stat.S_ISDIR(opened.st_mode)
+                            or (entry.st_dev, entry.st_ino) != (opened.st_dev, opened.st_ino)
+                        ):
+                            os.close(child_fd)
+                            raise ConflictError(f"Directory component changed while opening: {child_path}")
+                        if owned_fd is not None:
+                            os.close(owned_fd)
+                        owned_fd = child_fd
+                        current_fd = child_fd
+                        current_path = child_path
+                finally:
+                    if owned_fd is not None:
+                        os.close(owned_fd)
+            if missing_parent and request.operation != "CREATE":
+                raise ConflictError(f"Only CREATE may create missing parent directories: {target}")
+        return sorted(planned.values(), key=lambda item: (len(Path(item["path"]).parts), item["path"]))
+
+    def _create_planned_directories(self, journal: dict[str, Any]) -> None:
+        directory_by_path = {item["path"]: item for item in journal["directories"]}
+        for item in journal["directories"]:
+            parent_path = Path(item["parent"])
+            if item["parent_identity"] is None:
+                parent_item = directory_by_path.get(str(parent_path))
+                if parent_item is None or parent_item["identity"] is None:
+                    raise ConflictError(f"The parent directory has no journaled identity: {parent_path}")
+                item["parent_identity"] = dict(parent_item["identity"])
+                self._write_journal(journal)
+            with DirectoryChain(parent_path) as parent:
+                self._verify_directory_identity(parent.fd, item["parent_identity"])
+                final_name = Path(item["path"]).name
+                stage_name = item["stage_name"]
+                os.mkdir(stage_name, 0o700, dir_fd=parent.fd)
+                fsync_directory_fd(parent.fd)
+                flags = (
+                    os.O_RDONLY
+                    | os.O_DIRECTORY
+                    | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0)
+                )
+                stage_fd = os.open(stage_name, flags, dir_fd=parent.fd)
+                try:
+                    stage_entry = os.stat(stage_name, dir_fd=parent.fd, follow_symlinks=False)
+                    stage_opened = os.fstat(stage_fd)
+                    if (
+                        not stat.S_ISDIR(stage_entry.st_mode)
+                        or not stat.S_ISDIR(stage_opened.st_mode)
+                        or (stage_entry.st_dev, stage_entry.st_ino)
+                        != (stage_opened.st_dev, stage_opened.st_ino)
+                    ):
+                        raise ConflictError(f"Staged directory identity mismatch: {stage_name}")
+                    os.fchmod(stage_fd, 0o755)
+                    os.fsync(stage_fd)
+                    item["identity"] = self._directory_identity(stage_fd)
+                    self._write_journal(journal)
+                    # Keep the stage FD open across promotion. The final name is
+                    # accepted only if it still points to this exact open object.
+                    rename_no_replace_at(parent.fd, stage_name, final_name)
+                    final_entry = os.stat(final_name, dir_fd=parent.fd, follow_symlinks=False)
+                    final_opened = os.fstat(stage_fd)
+                    if (
+                        not stat.S_ISDIR(final_entry.st_mode)
+                        or (final_entry.st_dev, final_entry.st_ino)
+                        != (final_opened.st_dev, final_opened.st_ino)
+                        or self._directory_identity(stage_fd) != item["identity"]
+                    ):
+                        raise ConflictError(f"Promoted directory identity mismatch: {item['path']}")
+                finally:
+                    os.close(stage_fd)
+
+    def _bind_created_parent_identities(self, journal: dict[str, Any]) -> None:
+        directories = {item["path"]: item for item in journal["directories"]}
+        for operation in journal["operations"]:
+            if operation["parent_identity"] is not None:
+                continue
+            parent_path = str(Path(operation["path"]).parent)
+            directory = directories.get(parent_path)
+            if directory is None or directory["identity"] is None:
+                raise ConflictError(f"Target parent was not created by this transaction: {parent_path}")
+            with DirectoryChain(parent_path) as parent:
+                identity = self._directory_identity(parent.fd)
+                if identity != directory["identity"]:
+                    raise ConflictError(f"Created target parent changed identity: {parent_path}")
+                operation["parent_identity"] = identity
+                self._write_journal(journal)
+
     def _read_journal(self) -> tuple[dict[str, Any] | None, MutationObjectIdentity | None]:
         with DirectoryChain(self.journal_path.parent) as chain:
             if self._journal_parent_identity is None:
@@ -256,7 +443,8 @@ class IdentityMutationTransaction:
             not isinstance(data, dict)
             or set(data) != {
                 "schema", "kind", "component", "state", "created_at",
-                "journal_parent_identity", "activation_required", "activation_pending", "operations",
+                "journal_parent_identity", "activation_required", "activation_pending",
+                "directories", "operations",
             }
             or data.get("schema") != JOURNAL_SCHEMA
             or data.get("kind") != JOURNAL_KIND
@@ -265,11 +453,66 @@ class IdentityMutationTransaction:
             or not isinstance(data.get("activation_required"), bool)
             or not isinstance(data.get("activation_pending"), bool)
             or (data.get("activation_pending") and not data.get("activation_required"))
+            or not isinstance(data.get("directories"), list)
             or not isinstance(data.get("operations"), list)
         ):
             raise ConflictError("Transaction journal schema or component is invalid.")
         if self._journal_parent_identity is None or data.get("journal_parent_identity") != self._journal_parent_identity:
             raise ConflictError("Journal parent directory identity does not match its recorded identity.")
+
+        directory_paths: set[str] = set()
+        directory_records: dict[str, dict[str, Any]] = {}
+        staged_directory_paths: set[str] = set()
+        previous_depth = 0
+        for item in data["directories"]:
+            keys = {"path", "parent", "parent_identity", "identity", "stage_name"}
+            if not isinstance(item, dict) or set(item) != keys:
+                raise ConflictError("Malformed directory entry in transaction journal.")
+            if not isinstance(item["path"], str) or not isinstance(item["parent"], str):
+                raise ConflictError("Malformed directory path in transaction journal.")
+            path = self._validate_allowed(Path(item["path"]))
+            parent = self._validate_directory_path(Path(item["parent"]))
+            if str(path) != item["path"] or str(parent) != item["parent"] or path.parent != parent:
+                raise ConflictError("Non-canonical or inconsistent directory path in transaction journal.")
+            if item["path"] in directory_paths:
+                raise ConflictError("Duplicate directory path in transaction journal.")
+            if item["path"] in {str(Path(op.get("path", ""))) for op in data["operations"] if isinstance(op, dict)}:
+                raise ConflictError("A transaction target cannot also be a managed directory.")
+            depth = len(path.parts)
+            if depth < previous_depth:
+                raise ConflictError("Managed directories are not ordered parent-first.")
+            previous_depth = depth
+            parent_identity = item["parent_identity"]
+            if parent_identity is not None and not self._valid_directory_identity(parent_identity):
+                raise ConflictError("Malformed parent identity in directory journal entry.")
+            identity = item["identity"]
+            stage_name = item["stage_name"]
+            if not isinstance(stage_name, str):
+                raise ConflictError("Malformed staged-directory name in journal.")
+            validate_entry_name(stage_name)
+            prefix = ".identity-dir-"
+            suffix = stage_name[len(prefix):] if stage_name.startswith(prefix) else ""
+            if len(suffix) != 32 or any(char not in "0123456789abcdef" for char in suffix):
+                raise ConflictError("Unsafe staged-directory name in journal.")
+            staged_path = str(parent / stage_name)
+            if staged_path in staged_directory_paths:
+                raise ConflictError("Duplicate staged-directory path in journal.")
+            staged_directory_paths.add(staged_path)
+            if identity is not None and not self._valid_directory_identity(identity):
+                raise ConflictError("Malformed created-directory identity in journal.")
+            if identity is not None and parent_identity is None:
+                raise ConflictError("A captured directory identity requires a captured parent identity.")
+            if identity is None and data["state"] == "committed":
+                raise ConflictError("A committed journal cannot contain an unrecorded directory identity.")
+            if parent_identity is None and item["parent"] not in directory_paths:
+                raise ConflictError("A planned directory parent is not listed before its child.")
+            if item["parent"] in directory_records and parent_identity is not None:
+                parent_record = directory_records[item["parent"]]
+                if parent_record["identity"] is None or parent_identity != parent_record["identity"]:
+                    raise ConflictError("Child directory parent identity differs from its parent record.")
+            directory_paths.add(item["path"])
+            directory_records[item["path"]] = item
+
         seen: set[str] = set()
         for item in data["operations"]:
             keys = {"path", "operation", "before", "after", "stage_name", "backup_name", "parent_identity"}
@@ -282,32 +525,31 @@ class IdentityMutationTransaction:
                 raise ConflictError("Non-canonical or duplicate transaction target.")
             seen.add(item["path"])
             parent_identity = item["parent_identity"]
-            identity_keys = {"device", "inode", "uid", "gid", "mode"}
-            if (
-                not isinstance(parent_identity, dict)
-                or set(parent_identity) != identity_keys
-                or any(
-                    not isinstance(parent_identity[key], int) or isinstance(parent_identity[key], bool)
-                    for key in identity_keys
-                )
-                or parent_identity["device"] < 0
-                or parent_identity["inode"] <= 0
-                or min(parent_identity["uid"], parent_identity["gid"], parent_identity["mode"]) < 0
-                or parent_identity["mode"] > 0o7777
-            ):
-                raise ConflictError("Malformed parent-directory identity in transaction journal.")
             op = item["operation"]
+            if parent_identity is None:
+                if op != "CREATE" or str(target.parent) not in directory_records:
+                    raise ConflictError("Only a CREATE below a journaled new directory may lack parent identity.")
+            elif not self._valid_directory_identity(parent_identity):
+                raise ConflictError("Malformed parent-directory identity in transaction journal.")
+            elif str(target.parent) in directory_records:
+                parent_record_identity = directory_records[str(target.parent)]["identity"]
+                if parent_record_identity is None or parent_identity != parent_record_identity:
+                    raise ConflictError("Operation parent identity differs from its managed directory record.")
             if op not in {"CREATE", "KEEP", "UPDATE", "REMOVE"}:
                 raise ConflictError("Unknown transaction operation.")
             before = _identity(item["before"])
             after = _identity(item["after"])
+            if data["state"] == "committed" and parent_identity is None:
+                raise ConflictError("A committed operation must have a recorded target-parent identity.")
             if op == "CREATE" and (before is not None or item["stage_name"] is None or item["backup_name"] is not None):
                 raise ConflictError("Malformed CREATE journal entry.")
-            if op == "KEEP" and (before is None or after is not None or item["stage_name"] is not None or item["backup_name"] is not None):
+            if op in {"CREATE", "UPDATE"} and data["state"] == "committed" and after is None:
+                raise ConflictError("A committed content mutation must have a recorded after identity.")
+            if op == "KEEP" and (before is None or after is not None or item["stage_name"] is not None or item["backup_name"] is not None or parent_identity is None):
                 raise ConflictError("Malformed KEEP journal entry.")
-            if op == "UPDATE" and (before is None or item["stage_name"] is None or item["backup_name"] is not None):
+            if op == "UPDATE" and (before is None or item["stage_name"] is None or item["backup_name"] is not None or parent_identity is None):
                 raise ConflictError("Malformed UPDATE journal entry.")
-            if op == "REMOVE" and (before is None or after is not None or item["stage_name"] is not None or item["backup_name"] is None):
+            if op == "REMOVE" and (before is None or after is not None or item["stage_name"] is not None or item["backup_name"] is None or parent_identity is None):
                 raise ConflictError("Malformed REMOVE journal entry.")
             for name in (item["stage_name"], item["backup_name"]):
                 if name is not None:
@@ -413,6 +655,10 @@ class IdentityMutationTransaction:
             if request.operation != "CREATE" and not isinstance(request.expected_before, MutationObjectIdentity):
                 raise ValueError(f"{request.operation} requires an expected_before identity")
             result.append(IdentityMutationRequest(path, request.operation, request.expected_before, request.content, request.mode))
+        targets = [item.path for item in result]
+        for target in targets:
+            if any(other != target and target in other.parents for other in targets):
+                raise ConflictError("A transaction target cannot also be a parent directory of another target.")
         return sorted(result, key=lambda item: str(item.path))
 
     def dry_run(self, requests: Iterable[IdentityMutationRequest]) -> list[tuple[Path, str]]:
@@ -423,9 +669,21 @@ class IdentityMutationTransaction:
         journal, _journal_id = self._read_journal()
         if journal is not None:
             raise TransactionError("A previous identity mutation journal exists; rollback or inspect it first.")
+        normalized = self._normalize_requests(requests)
+        planned = self._plan_missing_parent_directories(normalized)
+        planned_paths = {item["path"] for item in planned}
         output: list[tuple[Path, str]] = []
-        for request in self._normalize_requests(requests):
-            current = self._capture(request.path)
+        for request in normalized:
+            missing_parent = (
+                str(request.path.parent) in planned_paths
+                or any(str(parent) in planned_paths for parent in request.path.parent.parents)
+            )
+            if missing_parent:
+                if request.operation != "CREATE":
+                    raise ConflictError(f"Only CREATE may target a path below missing directories: {request.path}")
+                current = None
+            else:
+                current = self._capture(request.path)
             if request.operation == "CREATE":
                 if current is not None:
                     raise ConflictError(f"CREATE target already exists: {request.path}")
@@ -473,36 +731,49 @@ class IdentityMutationTransaction:
         if not normalized:
             return False
 
+        planned_directories = self._plan_missing_parent_directories(normalized)
+        planned_paths = {item["path"] for item in planned_directories}
         operations: list[dict[str, Any]] = []
         for request in normalized:
             target = request.path
-            parent, name = self._open_parent(target)
-            try:
-                current = capture_object_at(parent.fd, name) if self._exists_at(parent.fd, name) else None
-                if request.operation == "CREATE":
-                    if current is not None:
-                        raise ConflictError(f"CREATE target already exists: {target}")
-                elif current != request.expected_before:
-                    raise ConflictError(f"Target identity differs from expected_before: {target}")
-                if request.operation in {"CREATE", "UPDATE"}:
-                    stage_name = f".{name}.identity-{secrets.token_hex(8)}"
-                else:
-                    stage_name = None
-                if request.operation == "REMOVE":
-                    backup_name = f".{name}.identity-backup-{secrets.token_hex(8)}"
-                else:
-                    backup_name = None
-                operations.append({
-                    "path": str(target),
-                    "operation": request.operation,
-                    "before": current.to_json() if current else None,
-                    "parent_identity": self._directory_identity(parent.fd),
-                    "after": None,
-                    "stage_name": stage_name,
-                    "backup_name": backup_name,
-                })
-            finally:
-                parent.close()
+            parent_path = str(target.parent)
+            parent_missing = parent_path in planned_paths or any(
+                str(parent) in planned_paths for parent in target.parent.parents
+            )
+            if parent_missing:
+                if request.operation != "CREATE":
+                    raise ConflictError(f"Only CREATE may target a path below missing directories: {target}")
+                current = None
+                parent_identity = None
+            else:
+                parent, name = self._open_parent(target)
+                try:
+                    current = capture_object_at(parent.fd, name) if self._exists_at(parent.fd, name) else None
+                    parent_identity = self._directory_identity(parent.fd)
+                finally:
+                    parent.close()
+            if request.operation == "CREATE":
+                if current is not None:
+                    raise ConflictError(f"CREATE target already exists: {target}")
+            elif current != request.expected_before:
+                raise ConflictError(f"Target identity differs from expected_before: {target}")
+            if request.operation in {"CREATE", "UPDATE"}:
+                stage_name = f".{target.name}.identity-{secrets.token_hex(8)}"
+            else:
+                stage_name = None
+            if request.operation == "REMOVE":
+                backup_name = f".{target.name}.identity-backup-{secrets.token_hex(8)}"
+            else:
+                backup_name = None
+            operations.append({
+                "path": str(target),
+                "operation": request.operation,
+                "before": current.to_json() if current else None,
+                "parent_identity": parent_identity,
+                "after": None,
+                "stage_name": stage_name,
+                "backup_name": backup_name,
+            })
 
         journal: dict[str, Any] = {
             "schema": JOURNAL_SCHEMA,
@@ -513,10 +784,13 @@ class IdentityMutationTransaction:
             "journal_parent_identity": dict(self._journal_parent_identity or {}),
             "activation_required": activate is not None or rollback_activate is not None,
             "activation_pending": False,
+            "directories": planned_directories,
             "operations": operations,
         }
         self._write_journal(journal)
         try:
+            self._create_planned_directories(journal)
+            self._bind_created_parent_identities(journal)
             request_by_path = {str(item.path): item for item in normalized}
             for operation in journal["operations"]:
                 if operation["operation"] not in {"CREATE", "UPDATE"}:
@@ -576,6 +850,7 @@ class IdentityMutationTransaction:
                     parent.close()
 
             self._verify_applied_operations(journal)
+            self._verify_applied_directories(journal)
             if activate is not None:
                 journal["activation_pending"] = True
                 self._write_journal(journal)
@@ -583,6 +858,7 @@ class IdentityMutationTransaction:
             if validate is not None:
                 validate()
             self._verify_applied_operations(journal)
+            self._verify_applied_directories(journal)
             journal["state"] = "committed"
             journal["activation_pending"] = False
             self._write_journal(journal)
@@ -640,6 +916,43 @@ class IdentityMutationTransaction:
             finally:
                 parent.close()
 
+    def _verify_applied_directories(self, journal: dict[str, Any]) -> None:
+        for item in journal["directories"]:
+            parent_path = Path(item["parent"])
+            with DirectoryChain(parent_path) as parent:
+                self._verify_directory_identity(parent.fd, item["parent_identity"])
+                final_name = Path(item["path"]).name
+                if self._exists_at(parent.fd, item["stage_name"]):
+                    raise ConflictError(f"Staged directory remains after promotion: {item['stage_name']}")
+                expected = item["identity"]
+                if expected is None:
+                    raise ConflictError(f"Created directory identity is missing: {item['path']}")
+                try:
+                    entry = os.stat(final_name, dir_fd=parent.fd, follow_symlinks=False)
+                except FileNotFoundError as exc:
+                    raise ConflictError(f"Created directory disappeared before commit: {item['path']}") from exc
+                if not stat.S_ISDIR(entry.st_mode):
+                    raise ConflictError(f"Created directory was replaced by a non-directory: {item['path']}")
+                flags = (
+                    os.O_RDONLY
+                    | os.O_DIRECTORY
+                    | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0)
+                )
+                try:
+                    child_fd = os.open(final_name, flags, dir_fd=parent.fd)
+                except OSError as exc:
+                    raise ConflictError(f"Could not verify created directory without following symlinks: {item['path']}") from exc
+                try:
+                    opened = os.fstat(child_fd)
+                    if (
+                        (entry.st_dev, entry.st_ino) != (opened.st_dev, opened.st_ino)
+                        or self._directory_identity(child_fd) != expected
+                    ):
+                        raise ConflictError(f"Created directory identity changed before commit: {item['path']}")
+                finally:
+                    os.close(child_fd)
+
     def rollback(
         self,
         *,
@@ -668,6 +981,12 @@ class IdentityMutationTransaction:
             target = Path(operation["path"])
             parent: DirectoryChain | None = None
             try:
+                if operation["parent_identity"] is None:
+                    if operation["operation"] != "CREATE":
+                        failures.append(f"Missing parent identity for non-CREATE target; preserving: {target}")
+                    # CREATE cannot acquire a stage or affect its target until
+                    # its parent identity has been persisted.
+                    continue
                 parent, name = self._open_parent(target, operation["parent_identity"])
                 kind = operation["operation"]
                 before = _identity(operation["before"])
@@ -743,6 +1062,87 @@ class IdentityMutationTransaction:
             finally:
                 if parent is not None:
                     parent.close()
+
+        directory_records = {item["path"]: item for item in journal["directories"]}
+        for item in reversed(journal["directories"]):
+            directory_path = Path(item["path"])
+            parent_path = Path(item["parent"])
+            parent_identity = item["parent_identity"]
+            expected_identity = item["identity"]
+            if parent_identity is None:
+                parent_record = directory_records.get(str(parent_path))
+                if parent_record is not None:
+                    parent_identity = parent_record["identity"]
+            if parent_identity is None:
+                # The parent is another planned directory whose identity was
+                # never captured. Its own record will classify any remaining
+                # object; do not traverse an unknown directory here.
+                continue
+            try:
+                with DirectoryChain(parent_path) as parent:
+                    self._verify_directory_identity(parent.fd, parent_identity)
+                    final_name = directory_path.name
+                    stage_name = item["stage_name"]
+                    final_exists = self._exists_at(parent.fd, final_name)
+                    stage_exists = self._exists_at(parent.fd, stage_name)
+                    if expected_identity is None:
+                        if final_exists or stage_exists:
+                            failures.append(f"Directory exists but its identity was never journaled; preserving: {directory_path}")
+                        continue
+
+                    def matches_directory(name: str) -> bool:
+                        try:
+                            entry = os.stat(name, dir_fd=parent.fd, follow_symlinks=False)
+                        except FileNotFoundError:
+                            return False
+                        if not stat.S_ISDIR(entry.st_mode):
+                            return False
+                        flags = (
+                            os.O_RDONLY
+                            | os.O_DIRECTORY
+                            | os.O_NOFOLLOW
+                            | getattr(os, "O_CLOEXEC", 0)
+                        )
+                        try:
+                            fd = os.open(name, flags, dir_fd=parent.fd)
+                        except OSError:
+                            return False
+                        try:
+                            opened = os.fstat(fd)
+                            return (
+                                stat.S_ISDIR(opened.st_mode)
+                                and (entry.st_dev, entry.st_ino) == (opened.st_dev, opened.st_ino)
+                                and self._directory_identity(fd) == expected_identity
+                            )
+                        finally:
+                            os.close(fd)
+
+                    final_matches = final_exists and matches_directory(final_name)
+                    stage_matches = stage_exists and matches_directory(stage_name)
+                    if final_exists and stage_exists:
+                        if stage_matches and not final_matches:
+                            try:
+                                os.rmdir(stage_name, dir_fd=parent.fd)
+                                fsync_directory_fd(parent.fd)
+                            except OSError as exc:
+                                failures.append(f"Staged directory could not be removed; preserving: {stage_name}: {exc}")
+                        else:
+                            failures.append(f"Created directory and stage paths are both occupied; preserving: {directory_path}")
+                        continue
+                    if not final_exists and not stage_exists:
+                        continue
+                    candidate = final_name if final_exists else stage_name
+                    matches = final_matches if final_exists else stage_matches
+                    if not matches:
+                        failures.append(f"Created directory identity changed; preserving: {directory_path}")
+                        continue
+                    try:
+                        os.rmdir(candidate, dir_fd=parent.fd)
+                        fsync_directory_fd(parent.fd)
+                    except OSError as exc:
+                        failures.append(f"Created directory is not empty or could not be removed; preserving: {directory_path}: {exc}")
+            except Exception as exc:
+                failures.append(f"{directory_path}: {exc}")
 
         if journal.get("activation_pending"):
             if activate is None:

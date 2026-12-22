@@ -156,11 +156,185 @@ class IdentityMutationTransactionTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             self.tx.dry_run([request, request])
 
-    def test_missing_target_parent_is_not_created(self) -> None:
+    def test_dry_run_plans_missing_parent_without_creating_it(self) -> None:
+        target = self.root / "missing" / "nested" / "target.conf"
+        output = self.tx.dry_run([self.request(target, "CREATE", content=b"x")])
+        self.assertEqual(output, [(target, "CREATE")])
+        self.assertFalse(target.parent.exists())
+        self.assertFalse(self.journal.exists())
+
+    def test_create_creates_and_rollback_removes_nested_parent_directories(self) -> None:
+        target = self.root / "new-parent" / "nested" / "target.conf"
+        self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        journal = self.tx.status()
+        self.assertEqual(len(journal["directories"]), 2)
+        self.assertTrue(target.parent.is_dir())
+        self.assertEqual(stat.S_IMODE(target.parent.stat().st_mode), 0o755)
+        self.assertEqual(target.read_bytes(), b"managed")
+        self.tx.rollback()
+        self.assertFalse(target.exists())
+        self.assertFalse((self.root / "new-parent").exists())
+
+    def test_multiple_creates_share_one_planned_parent_directory(self) -> None:
+        parent = self.root / "shared" / "nested"
+        first = parent / "first.conf"
+        second = parent / "second.conf"
+        self.tx.apply([
+            self.request(first, "CREATE", content=b"first"),
+            self.request(second, "CREATE", content=b"second"),
+        ])
+        journal = self.tx.status()
+        self.assertEqual(len(journal["directories"]), 2)
+        self.assertEqual(first.read_bytes(), b"first")
+        self.assertEqual(second.read_bytes(), b"second")
+        self.tx.rollback()
+        self.assertFalse((self.root / "shared").exists())
+
+    def test_directory_race_after_preflight_is_not_adopted(self) -> None:
+        target = self.root / "raced-parent" / "target.conf"
+        import setup_core.identity_mutation_transaction as mutation
+        real_rename = mutation.rename_no_replace_at
+        def race_final_directory(fd, source, destination):
+            if source.startswith(".identity-dir-") and destination == "raced-parent":
+                os.mkdir(destination, 0o755, dir_fd=fd)
+            real_rename(fd, source, destination)
+        with patch.object(mutation, "rename_no_replace_at", side_effect=race_final_directory):
+            with self.assertRaises(TransactionError):
+                self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        self.assertTrue(target.parent.is_dir())
+        self.assertIsNone(self.tx.status())
+        self.assertFalse(target.exists())
+        self.assertFalse(list(self.root.glob(".identity-dir-*")))
+
+    def test_existing_parent_directories_are_never_removed(self) -> None:
+        parent = self.root / "existing-parent"
+        parent.mkdir()
+        target = parent / "target.conf"
+        self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        self.assertEqual(self.tx.status()["directories"], [])
+        self.tx.rollback()
+        self.assertTrue(parent.is_dir())
+        self.assertFalse(target.exists())
+
+    def test_missing_parent_is_rejected_for_keep_and_update(self) -> None:
         target = self.root / "missing" / "target.conf"
+        bogus = MutationObjectIdentity(1, 2, os.getuid(), os.getgid(), 0o644, 1, "0" * 64)
+        for operation in ("KEEP", "UPDATE", "REMOVE"):
+            with self.subTest(operation=operation):
+                request = self.request(target, operation, bogus, b"new" if operation == "UPDATE" else None)
+                with self.assertRaises(ConflictError):
+                    self.tx.dry_run([request])
+        self.assertFalse(target.parent.exists())
+
+    def test_file_component_in_target_parent_path_is_rejected(self) -> None:
+        parent = self.root / "not-a-directory"
+        parent.write_text("file")
+        target = parent / "target.conf"
         with self.assertRaises(ConflictError):
             self.tx.dry_run([self.request(target, "CREATE", content=b"x")])
+
+    def test_crash_after_mkdir_before_identity_journal_fails_closed(self) -> None:
+        target = self.root / "new-parent" / "target.conf"
+        import setup_core.identity_mutation_transaction as mutation
+        real_mkdir = mutation.os.mkdir
+        def crash_after_mkdir(name, mode=0o777, *, dir_fd=None):
+            real_mkdir(name, mode, dir_fd=dir_fd)
+            if name.startswith(".identity-dir-"):
+                raise KeyboardInterrupt("simulated crash after mkdir before identity persistence")
+        with patch.object(mutation.os, "mkdir", side_effect=crash_after_mkdir):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        with self.assertRaises(TransactionError):
+            recovered.recover()
         self.assertFalse(target.parent.exists())
+        self.assertTrue(list(self.root.glob(".identity-dir-*")))
+        self.assertEqual(recovered.status()["state"], "rollback_failed")
+
+    def test_crash_before_first_mkdir_leaves_no_directory_and_recovers_cleanly(self) -> None:
+        target = self.root / "new-parent" / "nested" / "target.conf"
+        import setup_core.identity_mutation_transaction as mutation
+        def crash_before_any_directory(name, mode=0o777, *, dir_fd=None):
+            raise KeyboardInterrupt("simulated crash before first mkdir")
+        with patch.object(mutation.os, "mkdir", side_effect=crash_before_any_directory):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        self.assertTrue(recovered.recover())
+        self.assertFalse((self.root / "new-parent").exists())
+        self.assertIsNone(recovered.status())
+
+    def test_crash_after_staged_directory_identity_is_journaled_recovers_cleanly(self) -> None:
+        target = self.root / "new-parent" / "target.conf"
+        import setup_core.identity_mutation_transaction as mutation
+        real_rename = mutation.rename_no_replace_at
+        def crash_before_directory_promotion(fd, source, destination):
+            if source.startswith(".identity-dir-") and destination == "new-parent":
+                raise KeyboardInterrupt("simulated crash after stage identity persistence")
+            real_rename(fd, source, destination)
+        with patch.object(mutation, "rename_no_replace_at", side_effect=crash_before_directory_promotion):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        self.assertTrue(list(self.root.glob(".identity-dir-*")))
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        self.assertTrue(recovered.recover())
+        self.assertFalse(target.parent.exists())
+        self.assertFalse(list(self.root.glob(".identity-dir-*")))
+        self.assertIsNone(recovered.status())
+
+    def test_crash_before_nested_mkdir_removes_verified_parent_on_recovery(self) -> None:
+        target = self.root / "new-parent" / "nested" / "target.conf"
+        import setup_core.identity_mutation_transaction as mutation
+        real_mkdir = mutation.os.mkdir
+        calls = 0
+        def crash_before_nested(name, mode=0o777, *, dir_fd=None):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise KeyboardInterrupt("simulated crash before nested mkdir")
+            real_mkdir(name, mode, dir_fd=dir_fd)
+        with patch.object(mutation.os, "mkdir", side_effect=crash_before_nested):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        self.assertTrue(recovered.recover())
+        self.assertFalse((self.root / "new-parent").exists())
+
+    def test_validation_detects_created_parent_replacement_before_commit(self) -> None:
+        target = self.root / "new-parent" / "target.conf"
+        moved = self.root / "original-parent"
+        def replace_parent():
+            target.parent.rename(moved)
+            target.parent.mkdir()
+        with self.assertRaises(TransactionError):
+            self.tx.apply(
+                [self.request(target, "CREATE", content=b"managed")],
+                validate=replace_parent,
+            )
+        self.assertTrue(target.parent.is_dir())
+        self.assertTrue(moved.is_dir())
+        self.assertEqual(self.tx.status()["state"], "rollback_failed")
+
+    def test_rollback_preserves_replaced_created_parent_directory(self) -> None:
+        target = self.root / "new-parent" / "target.conf"
+        self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        parent = target.parent
+        moved = self.root / "original-parent"
+        parent.rename(moved)
+        parent.mkdir()
+        with self.assertRaises(TransactionError):
+            self.tx.rollback()
+        self.assertTrue(parent.is_dir())
+        self.assertEqual(self.tx.status()["state"], "rollback_failed")
+
+    def test_rollback_keeps_created_directory_if_external_file_appears(self) -> None:
+        target = self.root / "new-parent" / "target.conf"
+        self.tx.apply([self.request(target, "CREATE", content=b"managed")])
+        (target.parent / "external.txt").write_text("external")
+        with self.assertRaises(TransactionError):
+            self.tx.rollback()
+        self.assertTrue((target.parent / "external.txt").exists())
+        self.assertTrue(target.parent.is_dir())
 
     def test_symlinked_target_parent_is_rejected(self) -> None:
         real = self.root / "real"
