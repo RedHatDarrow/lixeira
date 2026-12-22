@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "$\{BASH_SOURCE[0]}")" && pwd -P)"
-cd -- "$\{ROOT_DIR}/setup"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+cd -- "${ROOT_DIR}/setup"
 
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
