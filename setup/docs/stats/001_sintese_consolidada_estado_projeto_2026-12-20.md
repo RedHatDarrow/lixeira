@@ -623,7 +623,7 @@ Esta seção integra a sequência de todos os registros separados. A ordem é pr
 
 Commit validado: 94cedd533ed2bcd5307ec0c82933630c42bdd0e8. Workflow #80 (51144945374) passou nos dois jobs. Python 3.12 executou 307 testes em 0.993 s; Python 3.14 executou 307 testes em 1.780 s. Em ambos passaram a verificação de sintaxe do NEXT.sh quando presente, sintaxe Bash da fase 07, compileall e a suíte completa com umask restritivo. A falha anterior do workflow #79, causada pelo import os ausente no harness, está resolvida pela entrada 1.58. A fase 08 está aprovada na CI, mas ainda não houve coleta/validação no host.
 
-The correction was committed as d9a06cb8331f6c9aad1561abc965fcf6fa85e398. GitHub Actions workflow #82 (51147113070) passed both jobs: Python 3.12 ran 308 tests in 1.454 s and Python 3.14 ran 308 tests in 1.044 s. The regression for an identical-content replacement of manifest.json passed in both environments; NEXT syntax validation when present, phase-07 Bash syntax, and compileall also passed.
+The correction was committed as d9a06cb8331f6c9aad1561abc965fcf6fa85e398. GitHub Actions workflow #82 (51147113070) passed both jobs: Python 3.12 ran 308 tests in 1.454 s and Python 3.14 ran 308 tests in 1.044 s. The regression for an identical-content replacement of manifest.json passed in both environments; NEXT syntax validation when present, phase-07 Bash syntax, and compileall also passed. The documentation-only commit 4971332f4a8be01ac088666575371200e2e36702 also passed workflow #83 (51147525524): 308 tests in Python 3.12 and 308 in Python 3.14.
 
 ### 17.2 Salvaguardas
 
@@ -632,7 +632,7 @@ The correction was committed as d9a06cb8331f6c9aad1561abc965fcf6fa85e398. GitHub
 - Arquivo preexistente sem identidade no journal nunca é adotado pelo conteúdo.
 - Legacy content-only só permite install no-op quando tudo é exato; drift bloqueia e rollback legado é recusado.
 - Status/dry-run/validate usam flock no diretório existente e não criam state/lock persistente em leitura.
-- Rollback reancora objetos restaurados com KEEP a partir das identidades before; CREATE e Kando externo ficam excluídos.
+- Rollback persiste a geração KEEP-alvo no journal antes de reverter objetos; recovery promove a âncora após a restauração identity-safe. CREATE e Kando externo ficam excluídos.
 - Override Kando só é removível se caminho/payload históricos são exatos e o catálogo gera a regra substituta. Se ausente, não é criado.
 - Pending apps em grupos não padrão sem unidade mapeada bloqueiam install antes de criar state.
 
@@ -706,4 +706,14 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Demais verificações:** validação de sintaxe do `NEXT.sh` quando presente, sintaxe Bash da fase 07 e `compileall` passaram em ambos os jobs.
 - **Limite:** aprovação é de CI em fixtures temporárias; a fase 08 continua sem coleta/validação host. Nenhum install/rollback, systemctl, Polkit ou alteração de política foi executado. `NEXT.sh` continua ausente e `SPEC.md` permanece inalterada.
 - **Próximo passo:** concluir a auditoria estática de callbacks, recuperação e caminhos auxiliares antes de preparar o coletor host somente leitura para `sync --status` e `sync --dry-run`.
+
+## 1.62 — Reancoragem KEEP recuperável após interrupção do rollback (22/12/2026)
+
+- **Base:** branch `main`, HEAD `4971332f4a8be01ac088666575371200e2e36702`.
+- **Achado:** `run_rollback()` restaurava os objetos por identidade e só depois iniciava uma segunda transação para criar o journal KEEP. Uma interrupção entre `transaction.rollback()` e `transaction.apply(restored_state)` podia deixar o manifesto identity-v3 sem journal ativo; os arquivos restaurados eram preservados, mas a recuperação automática ficava incompleta.
+- **Correção:** `IdentityMutationTransaction.rollback()` aceita agora requests de reancoragem KEEP derivados exclusivamente das identidades `before` de operações KEEP/UPDATE/REMOVE registradas no journal. Antes de qualquer reversão, persiste a geração KEEP como alvo `previous_generation` e marca o journal corrente como `rollback_failed`. Após restaurar e validar os objetos, promove esse alvo como journal ativo; se o processo for interrompido, `recover()` repete a reversão de modo idempotente e conclui a promoção.
+- **Integração e teste:** `run_rollback()` entrega o alvo KEEP ao transactor, sem abrir uma segunda transação depois da remoção do journal antigo. Novo teste de integração interrompe a promoção depois que os arquivos já foram restaurados e confirma que a chamada seguinte de rollback/recovery termina com journal KEEP válido.
+- **Especificação:** seção 8.13 e revisão 1.58 atualizadas para tornar explícita a persistência prévia e a recuperação da intenção de reancoragem.
+- **Validação:** CI do commit desta correção pendente. Testes usam somente fixtures temporárias; nenhum estado host foi acessado ou alterado. Não executar install/rollback no CachyOS; `NEXT.sh` permanece ausente.
+- **Próximo passo:** aprovar CI Python 3.12/3.14; retomar a auditoria de helpers path-based e ancestry privada antes de preparar o coletor somente leitura.
 

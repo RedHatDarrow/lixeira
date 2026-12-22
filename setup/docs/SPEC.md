@@ -562,16 +562,16 @@ A CI desta integração ainda está pendente. A suíte específica adiciona cen�
 
 O override Kando só é elegível à remoção quando o catálogo também gera a regra de scope substituta exata; o dry-run aplica a mesma condição. Um override sem regra substituta é preservado e bloqueia a operação.
 
-### 8.13 Preservação do estado gerenciado após rollback da fase 08
+### 8.13 Preservação recuperável do estado gerenciado após rollback da fase 08
 
-O rollback de uma geração COMMITTED restaura os objetos anteriores por identidade. Depois da restauração, o CLI reconstrói um journal de ancoragem somente com operações KEEP para os objetos que pertenciam ao estado anterior e cuja identidade anterior estava registrada no journal revertido. Isso é feito no mesmo processo, sem inferir inode pelo manifesto. O override Kando legado é excluído dessa reancoragem, pois era um objeto externo conhecido, não um arquivo gerenciado.
+O rollback de uma geração COMMITTED restaura os objetos anteriores por identidade. Antes de iniciar qualquer reversão, o CLI deriva uma geração-alvo somente com operações KEEP para os objetos do estado anterior cuja identidade `before` está registrada no journal revertido. O override Kando legado é excluído dessa reancoragem, pois era um objeto externo conhecido, não um arquivo gerenciado.
 
-Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes. Se a geração ativa já contém somente KEEP e não possui diretórios criados, sync --rollback é um no-op e preserva o journal em vez de deixar um manifesto identity-v3 órfão. O primeiro rollback da primeira instalação, composta de CREATE, remove manifesto, drop-ins e journal normalmente.
+A intenção de reancoragem é persistida pelo transactor antes de alterar os arquivos: a geração KEEP validada é gravada como alvo de recuperação em `previous_generation` do journal corrente, cujo estado passa a `rollback_failed`. O rollback então restaura os objetos por identidade. Somente depois de todas as operações, callbacks e validações terminarem sem divergências o transactor promove atomicamente a geração KEEP como journal ativo. Se houver interrupção antes, durante ou depois da restauração dos arquivos, `recover()` retoma a reversão de modo idempotente e promove o mesmo alvo persistido. Assim não existe janela entre apagar o journal revertido e criar o journal KEEP.
 
-O comportamento está coberto pelos testes de integração phase08; CI ainda pendente no registro 071. A transação de ancoragem não ativa systemd nem altera os arquivos restaurados; a ativação/reload ocorreu no rollback anterior.
+Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes. Se a geração ativa já contém somente KEEP e não possui diretórios criados, sync --rollback é um no-op e preserva o journal. O primeiro rollback da primeira instalação, composta de CREATE, não tem objetos anteriores para reancorar e remove manifesto, drop-ins e journal normalmente. A transação de ancoragem não ativa systemd nem altera os arquivos restaurados; a ativação/reload ocorreu no rollback anterior.
 ### 8.14 Estado da CI da integração
 
-HEAD auditado: f7a5abd1704ecfa9ef41348b6ae071020ade9039. Workflow 50993290649 falhou nos jobs Python 3.12 (157428687072) e Python 3.14 (157428687440). Em ambos, NEXT.sh check, Bash syntax e compileall passaram; a suíte executou 307 testes e teve dois errors: test_legacy_drift_is_refused_without_rewrite e test_legacy_exact_state_is_noop_and_is_not_converted. Os logs registram NameError: name 'os' is not defined nas chamadas os.chmod de tests/test_phase08.py. Não há aprovação CI da integração neste HEAD e não houve coleta host fase08. Corrigir o harness e rerodar a matriz completa antes da auditoria estática e da coleta host.
+A correção do harness foi validada no workflow #80 (51144945374), com 307 testes em Python 3.12 e 3.14. A verificação de identidade do manifesto foi validada no workflow #82 (51147113070), com 308 testes em cada versão, e o commit documental correspondente passou novamente no workflow #83 (308 testes em cada versão). Nenhuma dessas execuções constitui validação host. A correção de durabilidade da reancoragem descrita em 8.13 está incluída nesta revisão e aguarda a matriz CI do commit atual; nenhum install/rollback deve ser executado no CachyOS para testá-la.
 
 
 ## 9. zram e parâmetros de memória do kernel
@@ -1446,5 +1446,6 @@ oomctl --no-pager dump
 | 1.55 | 22/12/2026 | Preserva o estado gerenciado após rollback da fase 08 por reancoragem KEEP identity-safe e torna rollback de geração somente KEEP um no-op; CI pendente. |
 | 1.56 | 22/12/2026 | Exige regra substituta de scope Kando no catálogo antes de remover o override legado; aplica o mesmo gate no dry-run e bloqueia instalação com aplicativos pendentes antes de criar estado. |
 | 1.57 | 22/12/2026 | Estabelece diário técnico único 001, incorpora os registros 001–072 e atualiza governança documental e situação da CI da fase 08. |
+| 1.58 | 22/12/2026 | Torna recuperável a reancoragem KEEP da fase 08: a geração-alvo é persistida no journal antes do rollback, e recovery promove o alvo após reverter os objetos por identidade. |
 
 **Fim da especificação mestre do projeto setup.**

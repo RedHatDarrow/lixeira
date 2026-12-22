@@ -327,10 +327,15 @@ with the journal; an identical-content inode replacement could escape that
 read-only consistency check. The shared consistency gate now verifies the
 manifest through DirectoryChain/capture_object_at, and a regression test
 covers replacement by a new inode. GitHub Actions workflow #82 (run 51147113070) passed both jobs: Python 3.12 ran 308 tests in 1.454 s and Python 3.14 ran 308 tests in 1.044 s. The new same-content/new-inode regression passed in both environments.
+Static audit also found a crash window between restoring previous objects
+and writing the KEEP anchor. The rollback now persists its KEEP recovery
+target in the identity journal before reversing files, so recover() can
+complete and promote the anchor after interruption. This correction is
+pending CI.
 Do not run sync --install or sync --rollback on the host. Continue the static
-audit of callbacks/recovery and remaining path-based helpers, then prepare a
-sanitized read-only host collector for sync --status and sync --dry-run, with
-before/after snapshots.
+audit of remaining path-based helpers and private-state ancestry, then prepare
+a sanitized read-only host collector for sync --status and sync --dry-run,
+with before/after snapshots.
 
 ## Runner
 

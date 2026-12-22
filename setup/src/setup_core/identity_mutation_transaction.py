@@ -1034,13 +1034,77 @@ class IdentityMutationTransaction:
                 finally:
                     os.close(child_fd)
 
+    def _prepare_rollback_reanchor_locked(
+        self, requests: Iterable[IdentityMutationRequest]
+    ) -> None:
+        """Persist the KEEP generation that must remain after rollback."""
+        journal, _journal_id = self._read_journal()
+        if journal is None or journal["state"] != "committed":
+            raise TransactionError("A rollback reanchor requires a committed identity generation.")
+        if journal.get("previous_generation") is not None:
+            self._finalize_previous_generation()
+            journal, _journal_id = self._read_journal()
+            if journal is None or journal["state"] != "committed":
+                raise TransactionError("Previous-generation cleanup did not complete before rollback.")
+
+        normalized = self._normalize_requests(requests)
+        if not normalized:
+            return
+        recorded = {item["path"]: item for item in journal["operations"]}
+        anchor_operations: list[dict[str, Any]] = []
+        for request in normalized:
+            if request.operation != "KEEP":
+                raise ValueError("A rollback reanchor may contain only KEEP requests.")
+            previous = recorded.get(str(request.path))
+            if previous is None or previous["operation"] not in {"KEEP", "UPDATE", "REMOVE"}:
+                raise ConflictError("Rollback reanchor target is not a previously managed object.")
+            before = _identity(previous["before"])
+            if before is None or before != request.expected_before:
+                raise ConflictError("Rollback reanchor identity differs from the recorded before object.")
+            parent_identity = previous["parent_identity"]
+            if parent_identity is None:
+                raise ConflictError("Rollback reanchor target has no recorded parent identity.")
+            anchor_operations.append({
+                "path": str(request.path),
+                "operation": "KEEP",
+                "before": before.to_json(),
+                "after": None,
+                "stage_name": None,
+                "backup_name": None,
+                "parent_identity": parent_identity,
+            })
+
+        anchor_generation = {
+            "schema": JOURNAL_SCHEMA,
+            "kind": JOURNAL_KIND,
+            "component": self.component,
+            "state": "committed",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "journal_parent_identity": self._journal_parent_identity,
+            "activation_required": False,
+            "activation_pending": False,
+            "generation_id": secrets.token_hex(16),
+            "previous_generation": None,
+            "directories": [],
+            "operations": anchor_operations,
+        }
+        self._validate_journal(anchor_generation, _previous=True)
+        # Keep the current journal recoverable until its objects have been
+        # restored. Recovery promotes this committed KEEP target afterwards.
+        journal["state"] = "rollback_failed"
+        journal["previous_generation"] = anchor_generation
+        self._write_journal(journal)
+
     def rollback(
         self,
         *,
         activate: ActivateCallback | None = None,
         validate: ValidateCallback | None = None,
+        reanchor: Iterable[IdentityMutationRequest] | None = None,
     ) -> bool:
         with self._locked(exclusive=True):
+            if reanchor is not None:
+                self._prepare_rollback_reanchor_locked(reanchor)
             return self._rollback_locked(activate=activate, validate=validate)
 
     def _rollback_locked(
@@ -1255,9 +1319,8 @@ class IdentityMutationTransaction:
         if latest is not None and latest_id is not None:
             previous = latest.get("previous_generation")
             if previous is not None:
-                # The new generation never reached a durable COMMITTED state;
-                # restore the exact prior committed journal after its effects
-                # have been identity-checked and reversed.
+                # Promote the persisted recovery target only after every
+                # operation from the current generation has been reversed.
                 self._write_journal(previous)
             else:
                 self._delete_journal(latest_id)

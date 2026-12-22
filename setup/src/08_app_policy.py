@@ -1438,16 +1438,15 @@ def run_rollback(systemd_dir: Path, state_dir: Path, no_reload: bool = False) ->
                 restored_state.append(
                     IdentityMutationRequest(Path(item["path"]), "KEEP", expected_before=identity)
                 )
+            # The transactor persists this KEEP recovery target before
+            # reversing any files. recover() can therefore finish the reanchor
+            # after an interruption without leaving an identity-v3 manifest orphaned.
             transaction.rollback(
                 activate=(lambda: systemctl_call(["daemon-reload"]))
                 if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
                 else None,
+                reanchor=restored_state or None,
             )
-            if restored_state:
-                # Re-anchor the restored, previously managed objects as KEEP.
-                # This keeps the old policy manageable without retaining obsolete
-                # rollback backups or adopting objects from outside the journal.
-                transaction.apply(restored_state)
         else:
             transaction.recover(
                 activate=(lambda: systemctl_call(["daemon-reload"]))

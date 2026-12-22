@@ -450,6 +450,50 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         refreshed = self.phase._identity_transaction(self.systemd, self.state).status()
         self.assertEqual(refreshed["state"], "committed")
 
+    def test_interrupted_rollback_recovers_the_persisted_keep_anchor(self) -> None:
+        self.install()
+        rel = "app-demo.service.d/90-cachyos-app-policy.conf"
+        target = self.systemd / rel
+        original_content = target.read_text(encoding="utf-8")
+        self.data["groups"]["interactive"]["slice"] = "app-interactive-next.slice"
+        self.install()
+
+        transaction_class = self.phase.IdentityMutationTransaction
+        original_write = transaction_class._write_journal
+
+        def interrupt_before_anchor_promotion(transaction, journal):
+            operations = journal.get("operations", [])
+            if (
+                journal.get("state") == "committed"
+                and journal.get("previous_generation") is None
+                and operations
+                and all(item.get("operation") == "KEEP" for item in operations)
+            ):
+                raise KeyboardInterrupt("simulated interruption before KEEP journal promotion")
+            return original_write(transaction, journal)
+
+        with patch.object(
+            transaction_class, "_write_journal", new=interrupt_before_anchor_promotion
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.phase.run_rollback(self.systemd, self.state, no_reload=True)
+
+        pending = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertEqual(pending["state"], "rollback_failed")
+        self.assertIsNotNone(pending["previous_generation"])
+        self.assertEqual(target.read_text(encoding="utf-8"), original_content)
+
+        self.assertEqual(
+            self.phase.run_rollback(self.systemd, self.state, no_reload=True),
+            0,
+        )
+        recovered = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertEqual(recovered["state"], "committed")
+        self.assertIsNone(recovered["previous_generation"])
+        self.assertTrue(recovered["operations"])
+        self.assertTrue(all(item["operation"] == "KEEP" for item in recovered["operations"]))
+        self.assertEqual(target.read_text(encoding="utf-8"), original_content)
+
     def test_legacy_exact_state_is_noop_and_is_not_converted(self) -> None:
         desired = self.desired()
         for rel, content in desired.items():
