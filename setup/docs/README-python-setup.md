@@ -293,8 +293,11 @@ yet aligned with the shared filesystem/transaction guarantees:
   across reads, writes, lock and state paths;
 - the new `tests/test_phase08.py` covers the deterministic catalogue, pattern
   precedence, desired rules, existing-file conflicts, path validation and the
-  exact Kando legacy payload; full transaction and rollback coverage remains
-  pending.
+  exact Kando legacy payload. The first CI attempt caught two fixture patterns
+  missing the `.service` suffix; only test strings were corrected. Matrix run
+  `50970112841` passed **228 tests under Python 3.12 and 228 under Python 3.14**,
+  together with `compileall` and Bash syntax validation. Transaction and
+  rollback coverage remains pending.
 
 `IdentityFileTransaction` is CREATE/KEEP-only and is not a drop-in
 replacement for phase-08 UPDATE/REMOVE operations. Preserve the specialized
