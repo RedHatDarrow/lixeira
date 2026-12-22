@@ -445,3 +445,5 @@ The helper tests use temporary directories and simulated failures; they do
 not alter the live systemd manager or the user's configuration. The collector `003_validar_fase01_session_slice.py` is the host validation
 runner for tests, in-memory compilation, and phase-01/phase-02
 `--status`/`--dry-run`. The phase-01 user.control provenance diagnostic in collector 005 is complete; no root-level `NEXT.sh` remains and no host command is pending. Neither collector may run `--install`, `--auto-install`, `--rollback`, `daemon-reload` or `set-property`.
+
+The phase-08 collector 010 now treats the legacy status marker `OK` as `EXACT` when counting managed drop-ins. This reflects the production `_legacy_status()` output without accepting free-form text or changing the phase-08 component. The dedicated regression is covered by the next CI run.

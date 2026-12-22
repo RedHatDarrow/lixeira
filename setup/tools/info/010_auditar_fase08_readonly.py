@@ -39,7 +39,7 @@ SAFE_EXCEPTION_RE = re.compile(
     r"(?m)^[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*\.)*"
     r"([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
 )
-STATUS_MARKER_RE = re.compile(r"(?m)^[ \t]*(EXACT|AUSENTE|ALTERADO)\s+")
+STATUS_MARKER_RE = re.compile(r"(?m)^[ \t]*(EXACT|OK|AUSENTE|ALTERADO)\s+")
 
 
 @dataclass(frozen=True)
@@ -288,7 +288,7 @@ def parse_test_issues(output: str) -> list[TestIssue]:
 def status_counts(output: str) -> dict[str, int]:
     counts = {"EXACT": 0, "AUSENTE": 0, "ALTERADO": 0}
     for marker in STATUS_MARKER_RE.findall(output):
-        counts[marker] += 1
+        counts["EXACT" if marker == "OK" else marker] += 1
     return counts
 
 

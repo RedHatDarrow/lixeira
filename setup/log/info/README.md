@@ -22,3 +22,5 @@ A segunda coleta da fase 08 (`010_fase08_auditoria_somente_leitura_20261222T2016
 
 
 A manutenção pontual `tools/maintenance/001_reparar_modo_diretorio_fase08.py` pode criar `012_fase08_modo_privado_<timestamp>.txt`. O relatório registra apenas as classes allowlisted dos metadados, a ação aplicada/dispensada e as verificações de identidade e preservação. A ferramenta nunca registra owner numérico, grupo, caminhos do host, conteúdo ou hashes.
+
+O coletor 010 também reconhece `OK` como marcador estático de drop-in íntegro no caminho de status legado e o normaliza como `EXACT`. Caminhos, conteúdos e demais mensagens continuam descartados.
