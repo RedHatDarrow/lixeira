@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.51  
+**Versão:** 1.52  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -561,7 +561,18 @@ Rollback remove primeiro os objetos de arquivo e depois os diretórios em ordem 
 
 A suíte tem 47 testes locais no harness temporário, ainda com a interface low-level substituída; a CI desta revisão com o módulo real está pendente. A implementação e suas fronteiras estão em stats/067. O formato v1 não é convertido automaticamente; a integração da fase 08 não deve ocorrer antes da CI e da conclusão da rotação de gerações/backups.
 
-A rotação/handoff entre gerações de journal, a limpeza de backups da geração anterior somente após a nova geração estar completamente validada/confirmada, compatibilidade estrita com o estado legado de fase 08 e integração do fluxo \`08_app_policy.py\` continuam pendentes. Não executar \`sync --install\` ou \`sync --rollback\` para testar.
+### 8.11 Handoff e rotação de gerações
+
+O journal corrente usa `identity-mutation-v3` / schema 3 e registra `generation_id` e, temporariamente, `previous_generation`. Ao iniciar uma nova transação sobre uma geração COMMITTED, o journal PREPARED da nova geração inclui uma cópia validada da geração anterior. Os backups antigos permanecem intactos durante a preparação e a aplicação.
+
+Se o novo sync for interrompido antes de COMMITTED, o recovery reverte suas mutações e restaura a geração anterior como journal ativo, preservando o rollback que existia antes do início. Após COMMITTED, a classe limpa os backups UPDATE/REMOVE da geração anterior. A limpeza usa identidade exata e é idempotente: backup ausente é aceito como cleanup parcial anterior; backup presente com outro inode/conteúdo é preservado e mantém `previous_generation` pendente no journal COMMITTED atual. `recover()` pode repetir a limpeza. Novos `apply()` e `rollback()` aguardam sua conclusão; `dry_run()` continua somente leitura e recusa uma geração com cleanup pendente.
+
+Depois da limpeza, a geração atual mantém seus próprios backups e é o único ponto de rollback disponível. Reverter a geração atual restaura o estado anterior em arquivos, mas não reativa uma cadeia de gerações antigas já supersedidas. O schema v1/v2 não é convertido automaticamente.
+
+Na limpeza de geração anterior, diretórios criados por ela não são removidos: podem ainda conter saídas utilizadas pela nova geração. Isso pode deixar diretórios vazios antigos, uma escolha conservadora para não remover diretórios ativos. O rollback da geração atual ainda remove, por identidade e apenas se vazios, os diretórios criados pela própria transação.
+
+A implementação e a matriz de testes estão em stats/068. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
+
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1294,16 +1305,17 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
 12. [x] Implementar as primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062 e aprovar 246 testes em Python 3.12/3.14 na CI (stats/065).
 13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos compartilhados; CI do commit 829e08e aprovada em Python 3.12/3.14 (workflow 50987718803; stats/066).
-14. [ ] Aprovar na CI o ciclo de vida identity-safe dos diretórios-pai: criação via stage oculto, identidade persistida, promoção no-replace, rollback/recovery e 47 casos locais; implementação registrada em stats/067.
-15. [ ] Implementar handoff/rotação de gerações do journal e retenção/limpeza de backups somente depois do novo sync estar completamente validado e confirmado.
-16. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar compatibilidade legada estrita sem conversão ou adoção automática.
-17. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
-18. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
-19. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-20. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-21. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-22. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-23. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+14. [x] Implementar e aprovar na CI o ciclo de vida identity-safe dos diretórios-pai; workflow 50989733333, Python 3.12/3.14, compileall e sintaxe Bash PASS (stats/067).
+15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
+16. [ ] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído.
+17. [ ] Integrar a fase 08 e preservar o CLI/catálogo; validar compatibilidade legada estrita sem conversão ou adoção automática.
+18. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
+19. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+20. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+21. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+22. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+23. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+24. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 
 ### 16.2 Saneamento dos runners
@@ -1427,5 +1439,6 @@ oomctl --no-pager dump
 | 1.49 | 22/12/2026 | Registra a CI aprovada das primitivas identity mutation: 246 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; classe transacional ainda pendente. |
 | 1.50 | 22/12/2026 | Adiciona o primeiro núcleo file-level IdentityMutationTransaction e 34 testes locais em harness isolado; CI real, ciclo de diretórios, rotação de backups e integração à fase 08 continuam pendentes. |
 | 1.51 | 22/12/2026 | Avança a transação para journal v2 e adiciona diretórios-pai via stage dirfd/no-follow, rename no-replace, rollback por identidade e 47 testes locais; CI da revisão e rotação de gerações/backups pendentes. |
+| 1.52 | 22/12/2026 | Adiciona journal v3 com generation_id/previous_generation, handoff atômico, cleanup idempotente por identidade e recuperação da geração anterior; 53 testes na suíte, CI v3 pendente. |
 
 **Fim da especificação mestre do projeto setup.**

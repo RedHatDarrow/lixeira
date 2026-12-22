@@ -338,28 +338,33 @@ The first file-level identity transaction is present in
 full CI matrix under Python 3.12 and 3.14, including `compileall`, Bash syntax
 checks and the complete test suite (workflow `50987718803`).
 
-The transaction now uses journal `identity-mutation-v2` / schema 2. In
-addition to CREATE/KEEP/UPDATE/REMOVE file operations, it plans and journals
-missing parent directories for CREATE. Directory components are inspected
-through dirfds with no-follow checks. New directories are first created under
-a random hidden stage name, opened and identity-checked, journaled while the FD
-is held, then promoted with `renameat2(RENAME_NOREPLACE)`. Rollback removes
-only identity-matching, empty directories in reverse order; pre-existing
-directories are never owned or removed. Identity postconditions are checked
-before and after activation/validation callbacks and before COMMITTED.
+The transaction uses journal `identity-mutation-v3` / schema 3. In
+addition to CREATE/KEEP/UPDATE/REMOVE file operations and identity-safe parent
+directory lifecycle, it now supports one-generation handoff. A new PREPARED
+journal embeds the previous COMMITTED generation before applying effects. If
+the new generation fails before COMMITTED, rollback restores the previous
+journal after restoring its file state. Once the new generation is COMMITTED,
+identity-checked cleanup removes only UPDATE/REMOVE backups from the
+superseded generation. Missing backups are treated idempotently; a different
+inode or payload is preserved and leaves cleanup pending. `recover()` retries
+cleanup, while subsequent apply/rollback operations wait for it. The active
+generation retains its own backups for the latest rollback point. Earlier
+generations are not kept as an unlimited rollback chain.
 
-The suite now contains 47 tests. Local syntax compilation and all 47 tests
-passed in the temporary development harness, which still substitutes the
-low-level primitive interface. CI against the repository's real
-`identity_mutation.py` for this directory-lifecycle revision is pending and
-remains the acceptance gate.
+The suite now contains 53 tests, including sequential generations, prepared
+generation recovery, interrupted cleanup, same-bytes/new-inode backup
+replacement, and read-only dry-run with a committed generation. CI for the v3
+handoff is pending. The directory-lifecycle commit `d5113e7` passed both
+Python 3.12 and 3.14 jobs (workflow `50989733333`), including `compileall`,
+Bash syntax checks and the complete suite under restrictive umask.
 
-Important limits remain: v1 journals are not converted automatically. One
-active journal still blocks a subsequent `apply()` until rollback; generation
-handoff and backup cleanup after a later successful commit are not implemented.
-There is no integration with `08_app_policy.py`, no legacy
-manifest/transaction compatibility, and no host or live systemd validation.
-Do not call `sync --install` or `sync --rollback` to test this layer.
+The v1/v2 journal formats are not converted automatically. Superseded
+generation directories are deliberately not pruned during backup cleanup,
+because the current generation may still use them; empty old directories can
+remain. The implementation is still not integrated with `08_app_policy.py`,
+has no legacy manifest/transaction compatibility, and has not been validated
+on the host or against live systemd. Do not call `sync --install` or
+`sync --rollback` to test this layer.
 
 ## Runner
 

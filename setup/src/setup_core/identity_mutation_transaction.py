@@ -30,8 +30,8 @@ from .identity_mutation import (
     validate_entry_name,
 )
 
-JOURNAL_KIND = "identity-mutation-v2"
-JOURNAL_SCHEMA = 2
+JOURNAL_KIND = "identity-mutation-v3"
+JOURNAL_SCHEMA = 3
 MAX_JOURNAL_BYTES = 1024 * 1024
 
 
@@ -438,18 +438,22 @@ class IdentityMutationTransaction:
         self._validate_journal(data)
         return data, journal_id
 
-    def _validate_journal(self, data: Any) -> None:
+    def _validate_journal(self, data: Any, *, _previous: bool = False) -> None:
         if (
             not isinstance(data, dict)
             or set(data) != {
                 "schema", "kind", "component", "state", "created_at",
                 "journal_parent_identity", "activation_required", "activation_pending",
-                "directories", "operations",
+                "generation_id", "previous_generation", "directories", "operations",
             }
             or data.get("schema") != JOURNAL_SCHEMA
             or data.get("kind") != JOURNAL_KIND
             or data.get("component") != self.component
+            or not isinstance(data.get("generation_id"), str)
+            or len(data.get("generation_id", "")) != 32
+            or any(char not in "0123456789abcdef" for char in data.get("generation_id", ""))
             or data.get("state") not in {"prepared", "committed", "rollback_failed"}
+            or (data.get("state") == "committed" and data.get("activation_pending"))
             or not isinstance(data.get("activation_required"), bool)
             or not isinstance(data.get("activation_pending"), bool)
             or (data.get("activation_pending") and not data.get("activation_required"))
@@ -459,6 +463,23 @@ class IdentityMutationTransaction:
             raise ConflictError("Transaction journal schema or component is invalid.")
         if self._journal_parent_identity is None or data.get("journal_parent_identity") != self._journal_parent_identity:
             raise ConflictError("Journal parent directory identity does not match its recorded identity.")
+
+        previous_generation = data.get("previous_generation")
+        if _previous and (
+            data.get("state") != "committed"
+            or data.get("activation_pending")
+            or previous_generation is not None
+        ):
+            raise ConflictError("A previous generation must be a committed leaf journal.")
+        if previous_generation is not None:
+            if _previous:
+                raise ConflictError("Nested previous generations are not supported.")
+            self._validate_journal(previous_generation, _previous=True)
+            if (
+                previous_generation["generation_id"] == data["generation_id"]
+                or previous_generation["journal_parent_identity"] != data["journal_parent_identity"]
+            ):
+                raise ConflictError("Previous generation identity or journal parent is inconsistent.")
 
         directory_paths: set[str] = set()
         directory_records: dict[str, dict[str, Any]] = {}
@@ -624,6 +645,46 @@ class IdentityMutationTransaction:
             self._verify_directory_identity(chain.fd, self._journal_parent_identity)
             self._unlink_verified(chain.fd, self.journal_path.name, expected)
 
+    def _cleanup_generation_backups(self, generation: dict[str, Any]) -> None:
+        """Remove only UPDATE/REMOVE backups of a fully superseded generation."""
+        for operation in reversed(generation["operations"]):
+            kind = operation["operation"]
+            if kind == "UPDATE":
+                backup_name = operation["stage_name"]
+            elif kind == "REMOVE":
+                backup_name = operation["backup_name"]
+            else:
+                continue
+            before = _identity(operation["before"])
+            if before is None or not isinstance(backup_name, str):
+                raise ConflictError("Superseded generation has an incomplete backup identity.")
+            target = Path(operation["path"])
+            parent, _target_name = self._open_parent(target, operation["parent_identity"])
+            try:
+                # Absence is an idempotent result of cleanup interrupted after
+                # unlink/fsync. A present but different inode is never adopted.
+                if self._exists_at(parent.fd, backup_name):
+                    if not before.matches_at(parent.fd, backup_name):
+                        raise ConflictError(
+                            f"Superseded backup identity changed; preserving: {target.parent / backup_name}"
+                        )
+                    self._unlink_verified(parent.fd, backup_name, before)
+            finally:
+                parent.close()
+
+    def _finalize_previous_generation(self) -> bool:
+        """Finish idempotent cleanup after the new generation is committed."""
+        journal, _journal_id = self._read_journal()
+        if journal is None or journal.get("previous_generation") is None:
+            return False
+        if journal["state"] != "committed":
+            raise TransactionError("Previous-generation cleanup is allowed only after COMMITTED.")
+        previous = journal["previous_generation"]
+        self._cleanup_generation_backups(previous)
+        journal["previous_generation"] = None
+        self._write_journal(journal)
+        return True
+
     def _normalize_requests(
         self, requests: Iterable[IdentityMutationRequest]
     ) -> list[IdentityMutationRequest]:
@@ -668,7 +729,10 @@ class IdentityMutationTransaction:
     def _dry_run_locked(self, requests: Iterable[IdentityMutationRequest]) -> list[tuple[Path, str]]:
         journal, _journal_id = self._read_journal()
         if journal is not None:
-            raise TransactionError("A previous identity mutation journal exists; rollback or inspect it first.")
+            if journal["state"] != "committed":
+                raise TransactionError("A previous identity mutation is incomplete; recover it before dry-run.")
+            if journal.get("previous_generation") is not None:
+                raise TransactionError("Committed generation backup cleanup is pending; run recover() before dry-run.")
         normalized = self._normalize_requests(requests)
         planned = self._plan_missing_parent_directories(normalized)
         planned_paths = {item["path"] for item in planned}
@@ -725,8 +789,15 @@ class IdentityMutationTransaction:
         rollback_validate: ValidateCallback | None,
     ) -> bool:
         existing, _existing_id = self._read_journal()
-        if existing is not None:
-            raise TransactionError("A prior identity mutation journal exists; rollback it before applying another transaction.")
+        if existing is not None and existing["state"] != "committed":
+            raise TransactionError("A prior identity mutation is incomplete; recover or roll it back before applying another transaction.")
+        if existing is not None and existing.get("previous_generation") is not None:
+            self._finalize_previous_generation()
+            existing, _existing_id = self._read_journal()
+        previous_generation = (
+            json.loads(json.dumps(existing, ensure_ascii=False))
+            if existing is not None else None
+        )
         normalized = self._normalize_requests(requests)
         if not normalized:
             return False
@@ -784,6 +855,8 @@ class IdentityMutationTransaction:
             "journal_parent_identity": dict(self._journal_parent_identity or {}),
             "activation_required": activate is not None or rollback_activate is not None,
             "activation_pending": False,
+            "generation_id": secrets.token_hex(16),
+            "previous_generation": previous_generation,
             "directories": planned_directories,
             "operations": operations,
         }
@@ -862,7 +935,6 @@ class IdentityMutationTransaction:
             journal["state"] = "committed"
             journal["activation_pending"] = False
             self._write_journal(journal)
-            return True
         except Exception as exc:
             try:
                 self._rollback_locked(
@@ -872,6 +944,15 @@ class IdentityMutationTransaction:
             except Exception as rollback_exc:
                 raise TransactionError(f"Mutation failed ({exc}); rollback also failed ({rollback_exc}).") from rollback_exc
             raise TransactionError(f"Mutation failed and was rolled back: {exc}") from exc
+
+        if journal.get("previous_generation") is not None:
+            try:
+                self._finalize_previous_generation()
+            except Exception as exc:
+                raise TransactionError(
+                    "The new generation is committed, but identity-checked cleanup of the previous generation is pending; run recover() before another apply or rollback."
+                ) from exc
+        return True
 
     def _verify_applied_operations(self, journal: dict[str, Any]) -> None:
         for operation in journal["operations"]:
@@ -971,6 +1052,11 @@ class IdentityMutationTransaction:
         journal, journal_id = self._read_journal()
         if journal is None or journal_id is None:
             return False
+        if journal["state"] == "committed" and journal.get("previous_generation") is not None:
+            self._finalize_previous_generation()
+            journal, journal_id = self._read_journal()
+            if journal is None or journal_id is None:
+                return False
         journal["state"] = "rollback_failed"
         if journal.get("activation_required"):
             journal["activation_pending"] = True
@@ -1167,7 +1253,14 @@ class IdentityMutationTransaction:
 
         latest, latest_id = self._read_journal()
         if latest is not None and latest_id is not None:
-            self._delete_journal(latest_id)
+            previous = latest.get("previous_generation")
+            if previous is not None:
+                # The new generation never reached a durable COMMITTED state;
+                # restore the exact prior committed journal after its effects
+                # have been identity-checked and reversed.
+                self._write_journal(previous)
+            else:
+                self._delete_journal(latest_id)
         return True
 
     def recover(
@@ -1178,6 +1271,8 @@ class IdentityMutationTransaction:
     ) -> bool:
         with self._locked(exclusive=True):
             journal, _journal_id = self._read_journal()
-            if journal is None or journal["state"] == "committed":
+            if journal is None:
                 return False
+            if journal["state"] == "committed":
+                return self._finalize_previous_generation()
             return self._rollback_locked(activate=activate, validate=validate)

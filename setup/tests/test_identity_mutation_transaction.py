@@ -376,13 +376,21 @@ class IdentityMutationTransactionTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertIsNone(self.tx.status())
 
-    def test_committed_journal_blocks_a_second_transaction_until_rollback(self) -> None:
+    def test_committed_journal_allows_next_generation_and_rollback_restores_prior_files(self) -> None:
         target = self.root / "created.conf"
         self.tx.apply([self.request(target, "CREATE", content=b"first")])
+        first_generation_id = self.tx.status()["generation_id"]
         second = self.root / "second.conf"
-        with self.assertRaises(TransactionError):
-            self.tx.apply([self.request(second, "CREATE", content=b"second")])
+        self.tx.apply([self.request(second, "CREATE", content=b"second")])
+        second_generation = self.tx.status()
+        self.assertNotEqual(second_generation["generation_id"], first_generation_id)
+        self.assertIsNone(second_generation["previous_generation"])
+        self.assertTrue(target.exists())
+        self.assertTrue(second.exists())
+        self.tx.rollback()
+        self.assertTrue(target.exists())
         self.assertFalse(second.exists())
+        self.assertIsNone(self.tx.status())
 
 
     def test_recover_after_crash_before_update_stage_creation(self) -> None:
@@ -675,6 +683,167 @@ class IdentityMutationTransactionTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"managed payload")
         self.assertEqual(self.tx.status()["state"], "rollback_failed")
 
+
+    def test_generation_handoff_keeps_only_latest_rollback_point(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        first = self.tx.status()
+        first_backup = first["operations"][0]["stage_name"]
+        first_generation_id = first["generation_id"]
+        self.assertTrue((self.root / first_backup).exists())
+
+        generation_one = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", generation_one, b"generation-two\n")])
+        second = self.tx.status()
+        second_backup = second["operations"][0]["stage_name"]
+        self.assertNotEqual(second["generation_id"], first_generation_id)
+        self.assertIsNone(second["previous_generation"])
+        self.assertFalse((self.root / first_backup).exists())
+        self.assertTrue((self.root / second_backup).exists())
+        generation_two = self.identity(target)
+
+        self.tx.apply([self.request(target, "UPDATE", generation_two, b"generation-three\n")])
+        third = self.tx.status()
+        self.assertFalse((self.root / second_backup).exists())
+        self.assertEqual(target.read_bytes(), b"generation-three\n")
+        self.tx.rollback()
+        self.assertEqual(self.identity(target), generation_two)
+        self.assertIsNone(self.tx.status())
+
+    def test_failed_new_generation_restores_previous_committed_journal(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        first = self.tx.status()
+        first_generation_id = first["generation_id"]
+        generation_one = self.identity(target)
+
+        calls = []
+        def activate():
+            calls.append("activate")
+            if len(calls) == 1:
+                raise RuntimeError("simulated activation failure")
+        with self.assertRaises(TransactionError):
+            self.tx.apply(
+                [self.request(target, "UPDATE", generation_one, b"generation-two\n")],
+                activate=activate,
+            )
+
+        self.assertEqual(calls, ["activate", "activate"])
+        self.assertEqual(target.read_bytes(), b"generation-one\n")
+        restored = self.tx.status()
+        self.assertEqual(restored["generation_id"], first_generation_id)
+        self.assertEqual(restored["state"], "committed")
+        self.assertIsNone(restored["previous_generation"])
+        self.tx.rollback()
+        self.assertEqual(target.read_bytes(), b"original\n")
+        self.assertIsNone(self.tx.status())
+
+    def test_recovery_of_prepared_next_generation_restores_previous_journal(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        first = self.tx.status()
+        first_generation_id = first["generation_id"]
+        generation_one = self.identity(target)
+
+        import setup_core.identity_mutation_transaction as mutation
+        real_exchange = mutation.rename_exchange_at
+        def crash_after_second_generation_exchange(fd, first_name, second_name):
+            real_exchange(fd, first_name, second_name)
+            if first_name.startswith(f".{target.name}.identity-") and second_name == target.name:
+                raise KeyboardInterrupt("simulated crash during next generation")
+        with patch.object(mutation, "rename_exchange_at", side_effect=crash_after_second_generation_exchange):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "UPDATE", generation_one, b"generation-two\n")])
+
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        self.assertTrue(recovered.recover())
+        self.assertEqual(target.read_bytes(), b"generation-one\n")
+        restored = recovered.status()
+        self.assertEqual(restored["generation_id"], first_generation_id)
+        self.assertEqual(restored["state"], "committed")
+        self.tx = recovered
+        self.tx.rollback()
+        self.assertEqual(target.read_bytes(), b"original\n")
+        self.assertIsNone(self.tx.status())
+
+    def test_interrupted_previous_backup_cleanup_is_retryable(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        first_backup = self.tx.status()["operations"][0]["stage_name"]
+        generation_one = self.identity(target)
+
+        import setup_core.identity_mutation_transaction as mutation
+        real_unlink = mutation.IdentityMutationTransaction._unlink_verified
+        def interrupt_previous_backup_cleanup(dir_fd, name, identity, *, expected_nlink=1):
+            if name == first_backup:
+                raise KeyboardInterrupt("simulated crash while cleaning prior generation")
+            return real_unlink(dir_fd, name, identity, expected_nlink=expected_nlink)
+        with patch.object(
+            mutation.IdentityMutationTransaction,
+            "_unlink_verified",
+            side_effect=interrupt_previous_backup_cleanup,
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.tx.apply([self.request(target, "UPDATE", generation_one, b"generation-two\n")])
+
+        pending = self.tx.status()
+        self.assertEqual(pending["state"], "committed")
+        self.assertIsNotNone(pending["previous_generation"])
+        self.assertTrue((self.root / first_backup).exists())
+        recovered = IdentityMutationTransaction("phase08-test", self.journal, allowed_roots=(self.root,))
+        self.assertTrue(recovered.recover())
+        complete = recovered.status()
+        self.assertEqual(complete["state"], "committed")
+        self.assertIsNone(complete["previous_generation"])
+        self.assertFalse((self.root / first_backup).exists())
+        self.assertEqual(target.read_bytes(), b"generation-two\n")
+
+    def test_previous_backup_cleanup_refuses_same_bytes_new_inode(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        first_backup = self.tx.status()["operations"][0]["stage_name"]
+        external_path = self.root / "external-replacement"
+        external_path.write_bytes(b"original\n")
+        external_path.chmod(0o644)
+        os.replace(external_path, self.root / first_backup)
+        external_identity = self.identity(self.root / first_backup)
+        generation_one = self.identity(target)
+
+        with self.assertRaises(TransactionError):
+            self.tx.apply([self.request(target, "UPDATE", generation_one, b"generation-two\n")])
+
+        pending = self.tx.status()
+        self.assertEqual(pending["state"], "committed")
+        self.assertIsNotNone(pending["previous_generation"])
+        self.assertEqual(self.identity(self.root / first_backup), external_identity)
+        self.assertEqual(target.read_bytes(), b"generation-two\n")
+
+    def test_dry_run_accepts_latest_committed_generation(self) -> None:
+        target = self.root / "managed.conf"
+        target.write_bytes(b"original\n")
+        target.chmod(0o644)
+        original = self.identity(target)
+        self.tx.apply([self.request(target, "UPDATE", original, b"generation-one\n")])
+        current = self.identity(target)
+        result = self.tx.dry_run([self.request(target, "UPDATE", current, b"generation-two\n")])
+        self.assertEqual(result, [(target, "UPDATE")])
+        self.assertEqual(target.read_bytes(), b"generation-one\n")
 
 if __name__ == "__main__":
     unittest.main()
