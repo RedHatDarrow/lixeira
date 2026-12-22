@@ -320,7 +320,7 @@ legacy phase-07 Bash syntax check, Python compileall and complete unittest
 suite all passed in both jobs. The missing os import was the only reported
 failure in the previous run; the correction is now CI-validated.
 
-Phase 08 has CI approval, but no phase-08 host collection has been performed.
+Phase 08 has CI approval, but no phase-08 status or dry-run command has yet passed its host preflight. The second sanitized collection found the state-directory owner expected and its mode different from the exact 0700 contract; both phase commands therefore remained NOT_RUN.
 Static audit found that sync --status checked the identity-v3 manifest schema
 and managed-path set but did not compare the manifest file's current identity
 with the journal; an identical-content inode replacement could escape that
@@ -357,9 +357,9 @@ in `docs/stats/001_...` and a separate sequential status document for each
 material step in `docs/stats/002_...`, `003_...`, and onward. Read every
 status file in numeric order; never overwrite an earlier snapshot.
 
-The status for this second host handoff is `docs/stats/003_status_handoff_coleta_fase08_2026-12-22.md`. The final handoff commit includes executable root-level `NEXT.sh`; run `./NEXT.sh` from the repository root as the regular user. No install or rollback mode is part of this collection.
+The second host collection is recorded in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt` and `docs/stats/004_status_metadados_fase08_2026-12-22.md`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
 
-The root-level `NEXT.sh` is added only as the final commit before each host collection. After CI approval, run `./NEXT.sh` from the repository root as the regular user; it changes into `setup/` and invokes only collector 010. The collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
+Collector 011 independently inspects the metadata of the manifest and both journal filenames using `lstat` only. The next handoff will call only `tools/info/011_inspecionar_metadados_fase08_readonly.py`; it will not read file contents or change any host metadata. Do not run chmod/chown, phase-08 install/rollback, systemctl, or the central runner until the new report is reviewed.
 
 ## Runner
 

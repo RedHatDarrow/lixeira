@@ -7,6 +7,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/001_sintese_consolidada_estado_projeto_2026-12-20.md](stats/001_sintese_consolidada_estado_projeto_2026-12-20.md): diário histórico consolidado dos registros antigos 001–072.
 - [stats/002_status_fase08_preflight_2026-12-22.md](stats/002_status_fase08_preflight_2026-12-22.md): fotografia operacional da primeira coleta host da fase 08 e da correção diagnóstica aprovada.
 - [stats/003_status_handoff_coleta_fase08_2026-12-22.md](stats/003_status_handoff_coleta_fase08_2026-12-22.md): aprovação documental do protocolo e instruções para a segunda coleta read-only.
+- [stats/004_status_metadados_fase08_2026-12-22.md](stats/004_status_metadados_fase08_2026-12-22.md): resultado da segunda coleta host e justificativa da inspeção independente dos metadados privados.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.61  
+**Versão:** 1.62  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -106,7 +106,8 @@ setup/
 │   └── stats/
 │       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md (diário histórico consolidado)
 │       ├── 002_status_fase08_preflight_2026-12-22.md (primeiro preflight host)
-│       └── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
+│       ├── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
+│       └── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -582,6 +583,7 @@ O coletor `tools/info/010_auditar_fase08_readonly.py` é executado como usuário
 - recusar ancestry privada com symlink, componentes que não sejam diretórios, owner inesperado ou permissões compartilhadas inseguras;
 - exigir para o diretório privado de estado owner igual ao usuário atual e modo exato 0700; para manifesto/journals, exigir arquivo regular, owner atual, modo 0600 e link count 1;
 - reportar separadamente as classes allowlisted do owner e do modo do diretório privado, sem valores numéricos;
+- quando o diretório bloquear o preflight por modo, classificar independentemente os metadados de `manifest.json`, `identity-transaction.json` e `last-transaction.json` por `lstat`, sem abrir seu conteúdo;
 - marcar os comandos como `NOT_RUN` quando o preflight bloquear a invocação; nunca representar como erro do subprocesso um comando que não foi iniciado;
 - capturar snapshots antes/depois do catálogo, diretório privado, manifesto, journals, diretório systemd e caminhos de drop-ins gerenciados;
 - preservar no relatório somente resultados, contagens, estados allowlisted, IDs estáticos de testes e nomes de classes de exceção;
@@ -594,7 +596,17 @@ A coleta não instala, reverte, recarrega/reinicia systemd, altera propriedades 
 
 O relatório `log/info/010_fase08_auditoria_somente_leitura_20261222T195741_327622Z.txt` registrou: 61 fontes compiladas, 319 testes PASS, ancestry privada PASS e snapshots antes/depois PASS. O diretório privado da fase 08 foi classificado como `UNSAFE_METADATA`; a primeira versão do coletor não separava owner e modo. Por isso, o preflight bloqueou a execução dos dois subprocessos e os reportou incorretamente como ERROR. O status e dry-run reais não foram executados; contagens de drop-ins não foram coletadas. Nenhuma configuração persistente foi escrita, nenhum daemon foi recarregado e install/rollback não foram invocados.
 
-A próxima coleta deve distinguir apenas as classes sanitizadas `EXPECTED/OTHER` para owner e `EXACT_0700/OTHER` para modo, e usar `NOT_RUN` quando o preflight impedir a chamada. Não alterar owner/permissões até identificar qual requisito diverge. A coleta não autoriza instalação.
+A segunda coleta refinada está registrada em §8.17. Ela confirmou que o owner do diretório é o esperado e que somente a classe do modo diverge; os comandos permaneceram `NOT_RUN`.
+
+### 8.17 Segundo resultado host da fase 08
+
+O relatório `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt` registrou 61 fontes compiladas, 321 testes PASS no Python 3.14.10, ancestry PASS e snapshot antes/depois PASS. O owner do diretório privado foi classificado como `EXPECTED`, mas seu modo não corresponde ao contrato exato `0700`. O gate permaneceu `BLOCKED_PRIVATE_STATE`; `sync --status` e `sync --dry-run` ficaram corretamente em `NOT_RUN`. O manifesto existe, mas o coletor retornou antes de verificar os metadados dos arquivos privados. Nenhum comando de instalação/reversão, controle systemd, Polkit ou sudo foi executado e nenhuma configuração persistente foi alterada. O commit do relatório passou no workflow #93, com os jobs Python 3.12 e 3.14 aprovados.
+
+### 8.18 Inspeção independente dos metadados privados da fase 08
+
+O coletor `tools/info/011_inspecionar_metadados_fase08_readonly.py` complementa a auditoria 010 sem tentar contornar o gate. Ele inspeciona separadamente, por `lstat`, o tipo, owner, modo, link count e tamanho dos três registros privados conhecidos: manifesto identity-v3, journal identity-v3 e journal legado. A inspeção dos arquivos continua mesmo quando o modo do diretório pai não é `0700`, desde que a estrutura possa ser percorrida com segurança. Nenhum conteúdo, hash ou identificador é lido ou reportado.
+
+O coletor também compila fontes em memória, executa a suíte completa, verifica a ancestry e compara snapshots de metadados antes/depois. Seu relatório distingue a integridade da coleta da conformidade dos metadados privados. Ele não executa `sync --status`, `sync --dry-run`, install, rollback, systemctl ou Polkit; não altera owner/permissões e não autoriza correção automática. A decisão sobre qualquer ajuste depende do relatório e deve preservar manifesto, journals e objetos existentes.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1472,5 +1484,6 @@ oomctl --no-pager dump
 | 1.59 | 22/12/2026 | Especifica o coletor host read-only da fase 08: somente status/dry-run, snapshots antes/depois, validação de ancestry privada e relatório sanitizado sem saída bruta. |
 | 1.60 | 22/12/2026 | Detalha o diagnóstico do diretório privado da fase 08 e distingue comandos bloqueados no preflight (`NOT_RUN`) de falhas de subprocessos. |
 | 1.61 | 22/12/2026 | Alinha a governança documental ao protocolo atualizado: diário histórico 001 mais arquivos de status numerados por etapa, todos preservados e lidos em ordem. |
+| 1.62 | 22/12/2026 | Registra a segunda coleta host da fase 08 e adiciona inspeção independente, somente por metadados, dos arquivos privados quando o modo do diretório bloqueia o preflight. |
 
 **Fim da especificação mestre do projeto setup.**
