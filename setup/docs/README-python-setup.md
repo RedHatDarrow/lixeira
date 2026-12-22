@@ -332,6 +332,8 @@ only the low-level filesystem primitives are now implemented: `DirectoryChain`,
 `renameat2` exchange/no-replace. Fourteen primitive tests were added; see
 stats/062. The first CI run `50974173750` found one fixture mode mismatch under
 `umask 077`; stats/063 records an explicit `chmod(0o644)` test-only fix. The
+next run `50974647916` caught that the follow-up Git tree had accidentally
+omitted the new module path; stats/064 records the tree correction. The
 high-level transaction class, journal, recovery, rollback and
 phase-08 integration remain pending.
 

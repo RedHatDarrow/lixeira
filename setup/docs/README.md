@@ -68,6 +68,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [061_decisao_arquitetura_transacao_identity_fase08_2026-12-22.md](stats/061_decisao_arquitetura_transacao_identity_fase08_2026-12-22.md): compara as primitivas existentes e especifica a nova transação identity-safe para CREATE/KEEP/UPDATE/REMOVE, rollback e crash recovery.
   - [062_primitivas_dirfd_e_renameat2_fase08_2026-12-22.md](stats/062_primitivas_dirfd_e_renameat2_fase08_2026-12-22.md): adiciona a primeira camada fd-relative, captura de identidade e operações no-replace/exchange, com 14 testes isolados.
   - [063_correcao_fixture_umask_identity_mutation_2026-12-22.md](stats/063_correcao_fixture_umask_identity_mutation_2026-12-22.md): registra a primeira falha de CI causada por modo implícito do fixture sob umask 077 e fixa o modo explicitamente.
+  - [064_restaurar_modulo_identity_mutation_arvore_git_2026-12-22.md](stats/064_restaurar_modulo_identity_mutation_arvore_git_2026-12-22.md): registra que a árvore anterior omitiu o módulo identity_mutation.py ao corrigir o fixture, identifica o ModuleNotFoundError e restaura o caminho.
 
 
 
