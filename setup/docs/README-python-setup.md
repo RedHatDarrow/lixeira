@@ -330,8 +330,7 @@ covers replacement by a new inode. GitHub Actions workflow #82 (run 51147113070)
 Static audit also found a crash window between restoring previous objects
 and writing the KEEP anchor. The rollback now persists its KEEP recovery
 target in the identity journal before reversing files, so recover() can
-complete and promote the anchor after interruption. This correction is
-pending CI.
+complete and promote the anchor after interruption. GitHub Actions workflow #84 (run 51148893380) passed both jobs: Python 3.12 ran 309 tests in 2.017 s and Python 3.14 ran 309 tests in 1.596 s. The interrupted-rollback recovery regression passed in both environments.
 Do not run sync --install or sync --rollback on the host. Continue the static
 audit of remaining path-based helpers and private-state ancestry, then prepare
 a sanitized read-only host collector for sync --status and sync --dry-run,

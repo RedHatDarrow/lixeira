@@ -714,6 +714,17 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Correção:** `IdentityMutationTransaction.rollback()` aceita agora requests de reancoragem KEEP derivados exclusivamente das identidades `before` de operações KEEP/UPDATE/REMOVE registradas no journal. Antes de qualquer reversão, persiste a geração KEEP como alvo `previous_generation` e marca o journal corrente como `rollback_failed`. Após restaurar e validar os objetos, promove esse alvo como journal ativo; se o processo for interrompido, `recover()` repete a reversão de modo idempotente e conclui a promoção.
 - **Integração e teste:** `run_rollback()` entrega o alvo KEEP ao transactor, sem abrir uma segunda transação depois da remoção do journal antigo. Novo teste de integração interrompe a promoção depois que os arquivos já foram restaurados e confirma que a chamada seguinte de rollback/recovery termina com journal KEEP válido.
 - **Especificação:** seção 8.13 e revisão 1.58 atualizadas para tornar explícita a persistência prévia e a recuperação da intenção de reancoragem.
-- **Validação:** CI do commit desta correção pendente. Testes usam somente fixtures temporárias; nenhum estado host foi acessado ou alterado. Não executar install/rollback no CachyOS; `NEXT.sh` permanece ausente.
+- **Validação:** GitHub Actions workflow #84 (`51148893380`) aprovado: 309 testes em Python 3.12 e 309 em Python 3.14, incluindo a regressão de interrupção e recuperação da âncora KEEP. Testes usam somente fixtures temporárias; nenhum estado host foi acessado ou alterado. Não executar install/rollback no CachyOS; `NEXT.sh` permanece ausente.
 - **Próximo passo:** aprovar CI Python 3.12/3.14; retomar a auditoria de helpers path-based e ancestry privada antes de preparar o coletor somente leitura.
+
+## 1.63 — CI da reancoragem KEEP recuperável aprovada (22/12/2026)
+
+- **Commit validado:** `963078ea1c2249a33478dbd1d62ee01dd0e4f2df`, branch `main`.
+- **Workflow:** GitHub Actions #84 (`51148893380`) concluído com sucesso nos dois jobs.
+- **Python 3.12:** 309 testes aprovados em 2.017 s.
+- **Python 3.14:** 309 testes aprovados em 1.596 s.
+- **Regressão específica:** `test_interrupted_rollback_recovers_the_persisted_keep_anchor` passou nas duas versões; a interrupção simulada após a restauração e antes da promoção do journal KEEP foi recuperada pela execução seguinte.
+- **Demais verificações:** validação de sintaxe do `NEXT.sh` quando presente, sintaxe Bash da fase 07 e `compileall` passaram em ambos os jobs.
+- **Limite:** CI usa fixtures temporárias e não representa validação do CachyOS. Nenhum install/rollback, systemctl, Polkit ou alteração de política foi executado. `NEXT.sh` continua ausente.
+- **Próximo passo:** concluir a auditoria de helpers path-based e ancestry privada antes de preparar o coletor host somente leitura para `sync --status` e `sync --dry-run`.
 
