@@ -67,6 +67,25 @@ class Phase08ReadOnlyCollectorTests(unittest.TestCase):
                 "UNSAFE_PERMISSIONS",
             )
 
+    def test_private_state_reports_owner_and_mode_separately(self) -> None:
+        with TemporaryDirectory() as temporary:
+            state = Path(temporary) / "app-policy"
+            state.mkdir(mode=0o700)
+            state.chmod(0o700)
+            self.assertEqual(
+                MODULE.inspect_private_state_details(state, uid=os.getuid() + 1),
+                ("UNSAFE_OWNER", "OTHER", "EXACT_0700"),
+            )
+            state.chmod(0o750)
+            self.assertEqual(
+                MODULE.inspect_private_state_details(state, uid=os.getuid()),
+                ("UNSAFE_MODE", "EXPECTED", "OTHER"),
+            )
+            self.assertEqual(
+                MODULE.inspect_private_state_details(state, uid=os.getuid() + 1),
+                ("UNSAFE_OWNER_AND_MODE", "OTHER", "OTHER"),
+            )
+
     def test_private_state_accepts_only_owner_private_directory_and_journals(self) -> None:
         with TemporaryDirectory() as temporary:
             state = Path(temporary) / "app-policy"
@@ -160,7 +179,10 @@ class Phase08ReadOnlyCollectorTests(unittest.TestCase):
             "status": status,
             "dry_run": MODULE.CommandResult(0),
             "private_state": "PASS",
+            "state_owner": "EXPECTED",
+            "state_mode": "EXACT_0700",
             "state_ancestry": "PASS",
+            "readonly_gate": "EXECUTED",
             "manifest_present": True,
             "snapshot_state": "PASS",
             "changed_labels": (),
@@ -175,6 +197,32 @@ class Phase08ReadOnlyCollectorTests(unittest.TestCase):
         changed = MODULE.render_report(**{**common, "snapshot_state": "CHANGED"})
         self.assertIn("RESULTADO_GLOBAL: FAIL", changed)
 
+    def test_preflight_block_is_reported_as_not_run_with_safe_metadata_classes(self) -> None:
+        report = MODULE.render_report(
+            collected_at="2026-12-22T00:00:00+00:00",
+            compiled=("PASS", 80, 0),
+            tests=MODULE.CommandResult(0, "Ran 319 tests in 1.0s\nOK\n"),
+            status=MODULE.CommandResult(None, skipped=True),
+            dry_run=MODULE.CommandResult(None, skipped=True),
+            private_state="UNSAFE_OWNER",
+            state_owner="OTHER",
+            state_mode="EXACT_0700",
+            state_ancestry="PASS",
+            readonly_gate="BLOCKED_PRIVATE_STATE",
+            manifest_present=True,
+            snapshot_state="PASS",
+            changed_labels=(),
+            catalogue_state="PASS",
+        )
+        self.assertIn("phase08_state_directory_owner: OTHER", report)
+        self.assertIn("phase08_state_directory_mode: EXACT_0700", report)
+        self.assertIn("phase08_readonly_gate: BLOCKED_PRIVATE_STATE", report)
+        self.assertIn("phase08_status: NOT_RUN", report)
+        self.assertIn("phase08_status_exit_code: NOT_RUN", report)
+        self.assertIn("phase08_dry_run: NOT_RUN", report)
+        self.assertIn("RESULTADO_GLOBAL: FAIL", report)
+        self.assertNotIn(str(os.getuid()), report)
+
     def test_no_managed_state_is_distinguished_from_drift(self) -> None:
         report = MODULE.render_report(
             collected_at="2026-12-22T00:00:00+00:00",
@@ -183,7 +231,10 @@ class Phase08ReadOnlyCollectorTests(unittest.TestCase):
             status=MODULE.CommandResult(0, "Manifesto: ausente\n"),
             dry_run=MODULE.CommandResult(0),
             private_state="ABSENT",
+            state_owner="ABSENT",
+            state_mode="ABSENT",
             state_ancestry="ABSENT",
+            readonly_gate="EXECUTED",
             manifest_present=False,
             snapshot_state="PASS",
             changed_labels=(),

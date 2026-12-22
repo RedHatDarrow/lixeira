@@ -341,9 +341,17 @@ journal, manifest, and managed drop-in paths. It discards raw subprocess
 output and writes a sanitized report to `log/info/`. The collector and its
 tests passed workflow #86 with 319 tests in both Python 3.12 and 3.14.
 It refuses root execution and unsafe private state ancestry. It never calls
-install, rollback, systemctl, Polkit or sudo. Host collection has not yet run.
+install, rollback, systemctl, Polkit or sudo.
 
-The root-level `NEXT.sh` is the final handoff for this host collection. From the repository root, run `./NEXT.sh` as the regular user. It changes into `setup/` and invokes only collector 010; the collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
+The first host report (2026-12-22) passed in-memory compilation (61 sources),
+all 319 tests and before/after snapshots, but the private phase-08 state
+directory failed its ownership/mode preflight. Consequently, status and
+dry-run were **not invoked**; the first collector version represented this
+preflight block as ERROR. The collector is being refined to report owner and
+mode separately and mark blocked commands as NOT_RUN. Do not change ownership
+or permissions until the next sanitized report identifies the mismatch.
+
+The root-level `NEXT.sh` is added only as the final commit before each host collection. After CI approval, run `./NEXT.sh` from the repository root as the regular user; it changes into `setup/` and invokes only collector 010. The collector writes the sanitized report into `setup/log/info/`. Do not run phase 08 in install or rollback mode.
 
 ## Runner
 

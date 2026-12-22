@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.57  
+**Versão:** 1.60  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -579,12 +579,21 @@ O coletor `tools/info/010_auditar_fase08_readonly.py` é executado como usuário
 - compilar fontes Python em memória e executar a suíte unittest completa;
 - chamar exclusivamente `08_app_policy.py sync --status` e `sync --dry-run`, com stdin fechado, shell desativado e ambiente mínimo;
 - recusar ancestry privada com symlink, componentes que não sejam diretórios, owner inesperado ou permissões compartilhadas inseguras;
+- exigir para o diretório privado de estado owner igual ao usuário atual e modo exato 0700; para manifesto/journals, exigir arquivo regular, owner atual, modo 0600 e link count 1;
+- reportar separadamente as classes allowlisted do owner e do modo do diretório privado, sem valores numéricos;
+- marcar os comandos como `NOT_RUN` quando o preflight bloquear a invocação; nunca representar como erro do subprocesso um comando que não foi iniciado;
 - capturar snapshots antes/depois do catálogo, diretório privado, manifesto, journals, diretório systemd e caminhos de drop-ins gerenciados;
 - preservar no relatório somente resultados, contagens, estados allowlisted, IDs estáticos de testes e nomes de classes de exceção;
 - descartar stdout/stderr bruto e não registrar caminhos absolutos, nomes/UID/GID, hostname, conteúdo, hashes ou identificadores da máquina;
 - gravar relatório novo em `log/info/` com modo privado.
 
 A coleta não instala, reverte, recarrega/reinicia systemd, altera propriedades runtime, chama Polkit/pkexec/sudo nem executa o runner central. Um resultado PASS confirma somente que os modos de leitura e os snapshots permaneceram estáveis naquele momento; não autoriza instalação. A saída do dry-run contém conteúdo gerado e deve permanecer somente em memória, nunca no relatório.
+
+### 8.16 Primeiro resultado host da fase 08
+
+O relatório `log/info/010_fase08_auditoria_somente_leitura_20261222T195741_327622Z.txt` registrou: 61 fontes compiladas, 319 testes PASS, ancestry privada PASS e snapshots antes/depois PASS. O diretório privado da fase 08 foi classificado como `UNSAFE_METADATA`; a primeira versão do coletor não separava owner e modo. Por isso, o preflight bloqueou a execução dos dois subprocessos e os reportou incorretamente como ERROR. O status e dry-run reais não foram executados; contagens de drop-ins não foram coletadas. Nenhuma configuração persistente foi escrita, nenhum daemon foi recarregado e install/rollback não foram invocados.
+
+A próxima coleta deve distinguir apenas as classes sanitizadas `EXPECTED/OTHER` para owner e `EXACT_0700/OTHER` para modo, e usar `NOT_RUN` quando o preflight impedir a chamada. Não alterar owner/permissões até identificar qual requisito diverge. A coleta não autoriza instalação.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1460,5 +1469,6 @@ oomctl --no-pager dump
 | 1.57 | 22/12/2026 | Estabelece diário técnico único 001, incorpora os registros 001–072 e atualiza governança documental e situação da CI da fase 08. |
 | 1.58 | 22/12/2026 | Torna recuperável a reancoragem KEEP da fase 08: a geração-alvo é persistida no journal antes do rollback, e recovery promove o alvo após reverter os objetos por identidade. |
 | 1.59 | 22/12/2026 | Especifica o coletor host read-only da fase 08: somente status/dry-run, snapshots antes/depois, validação de ancestry privada e relatório sanitizado sem saída bruta. |
+| 1.60 | 22/12/2026 | Detalha o diagnóstico do diretório privado da fase 08 e distingue comandos bloqueados no preflight (`NOT_RUN`) de falhas de subprocessos. |
 
 **Fim da especificação mestre do projeto setup.**
