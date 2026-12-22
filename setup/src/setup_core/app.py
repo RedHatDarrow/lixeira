@@ -26,12 +26,20 @@ def run_installer(
     install: Callable[[Mode, logging.Logger], Any],
     rollback: Callable[[Mode, logging.Logger], Any],
     state_dir: Path | None = None,
+    read_only_no_state: bool = False,
+    allow_auto_install: bool = True,
 ) -> int:
     parser = argparse.ArgumentParser(description=description)
-    add_mode_arguments(parser)
+    add_mode_arguments(parser, allow_auto_install=allow_auto_install)
     _args, mode = parse_mode(parser, argv)
+    persistent_logging = not (read_only_no_state and mode in {Mode.DRY_RUN, Mode.STATUS})
     try:
-        logger = configure_logging(component, mode, state_dir or Path.home() / ".local/state/hypr-setup")
+        logger = configure_logging(
+            component,
+            mode,
+            state_dir or Path.home() / ".local/state/hypr-setup",
+            persistent=persistent_logging,
+        )
     except (InstallerError, OSError) as exc:
         if mode is not Mode.AUTO_INSTALL:
             print(f"ERROR: logging initialization failed: {exc}", file=sys.stderr)

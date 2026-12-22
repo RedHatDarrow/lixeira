@@ -55,6 +55,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [048_correcao_keep_transacao_identidade_2026-12-22.md](stats/048_correcao_keep_transacao_identidade_2026-12-22.md): substitui a referência residual a FileSnapshot por ObjectIdentity na captura de KEEP após a primeira matriz CI.
   - [049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md](stats/049_recuperacao_activation_pending_transacao_identidade_2026-12-22.md): mantém no manifesto a ativação systemd pendente e repete o callback no rollback seguinte mesmo após remover os drop-ins.
   - [050_inferencia_ativacao_transacao_identidade_2026-12-22.md](stats/050_inferencia_ativacao_transacao_identidade_2026-12-22.md): infere activation_required a partir dos callbacks supplied para preservar o comportamento transacional existente e o retry de ativação.
+  - [051_migracao_fase07_python_transacao_identidade_2026-12-22.md](stats/051_migracao_fase07_python_transacao_identidade_2026-12-22.md): migra a fase 07 para Python com journal por identidade, compatibilidade estrita do legado e status/dry-run sem escrita privada.
 
 
 

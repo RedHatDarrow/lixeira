@@ -257,6 +257,23 @@ class RuntimeContractTests(unittest.TestCase):
                 )
                 self.assertEqual(result, 0)
 
+    def test_read_only_no_state_mode_does_not_create_logging_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "private-state"
+            result = run_installer(
+                "readonly-no-state",
+                "read-only operation without persistent state",
+                ["--dry-run"],
+                dry_run=lambda mode, logger: None,
+                status=lambda mode, logger: None,
+                install=lambda mode, logger: None,
+                rollback=lambda mode, logger: None,
+                state_dir=state_dir,
+                read_only_no_state=True,
+            )
+            self.assertEqual(result, 0)
+            self.assertFalse(state_dir.exists())
+
     def test_auto_install_suppresses_stdout_stderr_and_stdin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             def install(mode, logger):

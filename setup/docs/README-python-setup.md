@@ -16,7 +16,7 @@ Run the commands below from the `setup/` directory.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
 The main executables are `src/setup.py` (runner), `src/06_oomd_tuning.py`,
-`src/05_memory_sysctl.py`, `src/02_session_memory_low.py` and `src/01_session_slice.py` (migrated installers),
+`src/05_memory_sysctl.py`, `src/02_session_memory_low.py`, `src/01_session_slice.py` and `src/07_app_memory_slices.py` (migrated installers),
 and `src/08_app_policy.py` (specialized application-policy utility). The
 application catalogue is outside `src/`, at `data/app-policy.toml`.
 
@@ -225,113 +225,39 @@ Neither report records an install, rollback, Polkit call, sysctl write,
 Udev reload/trigger, active-zram control or reboot. The journal was not
 converted.
 
-## Phase 07 — application slices (legacy Bash; migration pending)
+## Phase 07 — application slices (Python migration)
 
-The approved policy remains app.slice MemoryLow=2G,
-app-graphical.slice MemoryLow=1G, and app-interactive.slice MemoryLow=1G,
-CPUWeight=300, IOWeight=300. This script does not classify or move
-applications; the specialized 08_app_policy.py catalogue remains the
-source of truth for app units. Kando is in the catalogue's interactive
-group and belongs to app-interactive.slice, not app-graphical.slice.
+`src/07_app_memory_slices.py` preserves the approved policy:
+- `app.slice MemoryLow=2G`;
+- `app-graphical.slice MemoryLow=1G`;
+- `app-interactive.slice MemoryLow=1G`, `CPUWeight=300`, `IOWeight=300`.
 
-Static review found that the Bash FORMAT=2 manifest has hashes and
-CREATE/KEEP flags but no device/inode identity. Content-only cleanup and
-rollback cannot distinguish an externally replaced file with identical
-bytes. The status path can also return success despite a failed effective
-state display. Its dry-run may create/chmod the private state directory,
-write the component log and truncate the lock file; it does not install
-drop-ins or reload/start systemd units. Do not run --install or --rollback
-to validate this legacy component.
+The component validates the phase-02 ancestor/session budgets and phase-06 OOMD
+topology. It does not classify or move applications. The catalogue in
+`data/app-policy.toml` remains the only source for placement; Kando stays in
+the interactive group and `app-interactive.slice`.
 
-The host collector tools/info/009_auditar_fase07_readonly.py checks Python
-compilation, tests, Bash syntax, the Kando catalogue, sanitized drop-in and
-manifest states, systemd properties, active cgroup memory.low and io.weight,
-and phase-06 OOMD prerequisites. It checks the private state/log/lock paths
-before invoking the legacy --dry-run and skips that invocation when those
-paths are unsafe. Its report is written under log/info/ with prefix
-007_fase07_auditoria_somente_leitura. No install/rollback or systemd
-configuration write is part of the collection.
+Python-created files use `IdentityFileTransaction`: CREATE is promoted with a
+no-replace hard link and journaled by device/inode, UID, GID, mode, size and
+SHA-256. KEEP files are exact pre-existing objects and are never claimed.
+Rollback verifies object identity and link count and preserves external
+replacements, including files with identical bytes. Failed systemd activation
+remains marked in the journal so rollback can retry reload/start later.
 
-The collector's subprocess environment explicitly sets
-XDG_RUNTIME_DIR=/run/user/<uid> and
-DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus for connections to the
-user systemd manager. It does not inherit the full desktop environment or
-record these values. The first host report returned USER_MANAGER_UNAVAILABLE
-and UNAVAILABLE for systemd-derived checks; inspection found that the
-collector itself had omitted both bus variables. Keep that report as
-historical evidence, not as proof that the host manager was unavailable.
-The corrected collection at
-`log/info/007_fase07_auditoria_somente_leitura_20261222T004932_696124Z.txt`
-(2026-12-22 00:49:32 UTC) confirms that the user manager, runtime preflight,
-OOMD prerequisite, active cgroup memory.low/io.weight, and phase-07 dry-run
-all pass. All three managed phase-07 drop-ins are exact, the legacy manifest
-is valid/committed, and the Kando service/scope drop-ins remain exact with no
-legacy scope override present. The manifest still lacks device/inode identity.
-The newer host report
-`log/info/007_fase07_auditoria_somente_leitura_20261222T011132_859375Z.txt`
-(2026-12-22 01:11:32 UTC) records 176 tests with exit code 1 and four errors:
-one in prepared-transaction recovery and three in phase-01 legacy-file/status
-tests. The collector recognized the static test identifiers, but reported
-their exception type as UNKNOWN because its pattern did not recognize the
-module-qualified/indented exception line. The next diagnostic revision fixes
-that extraction and records the runtime version. CI has passed all 176 tests
-under its previous default Python, but Python 3.14 was not yet part of the
-matrix; the revised workflow runs both 3.12 and 3.14 before requesting another
-host collection.
-The first CI for that diagnostic revision (run `50941478185`) passed
-compileall and both Bash syntax checks, but two new collector tests failed:
-the generated regex had over-escaped parentheses and the synthetic unittest
-fixtures contained literal backslash-n sequences. The implementation and
-host policy were not changed by that failure; the regex and fixtures are
-corrected in the follow-up revision.
-The corrected diagnostic collector is validated by GitHub Actions run
-`50941895734`, job `157259803709`, for commit `41ba4ce`: both Bash
-syntax checks and Python compileall passed, and the complete suite reported
-**176 tests, OK**. This is automated code validation, not a replacement for
-the host audit. The next diagnostic pass adds module-qualified exception
-class recognition and records the Python version. GitHub Actions now runs the
-suite under Python 3.12 and 3.14 to check the host's runtime generation.
-The first matrix run for commit `65f6a05` (workflow `50943211114`) installed
-both versions successfully, but both jobs failed only in the two newly added
-collector parser tests. The four transaction/phase-01 tests named in the host
-report passed (`ok`) in both matrix jobs. The parser/fixture failure came
-from doubled backslashes in the generated regular expressions; the next
-commit corrects those literals and reruns the matrix.
-The corrected matrix completed successfully in workflow `50943498883`:
-Python 3.12 job `157265172189` and Python 3.14 job `157265172758`
-each passed both Bash syntax checks, compileall and the full suite with
-**176 tests, OK**. Importantly, the four test identifiers from the CachyOS
-report were `ok` in both jobs. The new collector therefore checks the same
-Python 3.14 generation but the four host errors remain environment-specific;
-their concrete exception classes are not yet known. No production code in
-`setup_core/transaction.py` or `01_session_slice.py` has been changed to
-mask or speculate about those failures. The next host collection is needed
-to identify only the exception class names.
+The Bash FORMAT=2 manifest is parsed strictly. COMMITTED state permits
+read-only verification and an `--install` no-op only after all three files
+and effective systemd/cgroup values pass. The legacy journal is never
+converted or rewritten. PREPARED, malformed or divergent legacy state fails
+closed; rollback is refused because FORMAT=2 has no device/inode identity.
+Coexisting Bash/Python journals are also refused.
 
-The documentation/status update in commit `fdbfa00` was also validated by
-workflow `50943806906`: Python 3.12 job `157266197644` and Python 3.14
-job `157266198154` both completed successfully, with Bash syntax checks,
-compileall and **176 tests, OK**. The final host-preparation commit restores
-`NEXT.sh` only after this successful intermediate CI.
-Neither report records install, rollback, Polkit, persistent configuration
-writes, runtime resource-control writes, daemon reload, or unit starts.
-
-## Automated validation
-
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It checks `NEXT.sh` syntax when the entrypoint is present, the syntax of the legacy phase-07 Bash script, compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The successful run for commit `4432b2b` (workflow `50932130446`, job `157226872503`) passed both Bash syntax checks, compileall and **172 tests, OK**, including the new phase-07 collector tests. This CI validates code only and does not replace the read-only checks on the CachyOS host; the phase-07 host report remains pending.
-
-The follow-up environment correction in commit `a50ffa66` passed GitHub Actions run `50938440608`, job `157248159994`: the conditional NEXT check completed successfully while the script was intentionally absent, legacy phase-07 Bash syntax passed, Python compilation passed, and the complete suite reported **173 tests, OK**. The final host-preparation commit reintroduces `NEXT.sh`; the workflow also triggers on that path so its syntax is checked again. Host validation remains pending until the user runs the final entrypoint.
-
-The 22/12/2026 host report identified four `ConflictError` test failures while Python 3.14.10 and all phase-07 runtime checks passed. Source review found that the failing recovery/phase-01 fixtures relied on the process umask when creating files, although the scenarios require mode `0644`; the production checks correctly reject different metadata. Those fixtures now set `0644` explicitly. The CI suite is also run with `umask 077` so file-mode assumptions are exercised under a restrictive environment. No production transaction or phase-01 code is changed.
-
-
-The follow-up host-validation cycle for the four `ConflictError` cases is documented in stats 042–043. Commit `ba8134e` fixes only the file-mode assumptions in the test fixtures and changes CI to run the suite under `umask 077`. Workflow `50945429959` passed on both Python 3.12 (job `157271574644`) and Python 3.14 (job `157271575082`): each completed compileall, both Bash syntax checks and **176 tests, OK**. The actual host umask was not recorded; the CI result proves the tests no longer depend on it. The latest host collection at `log/info/007_fase07_auditoria_somente_leitura_20261222T013332_679100Z.txt` (22/12/2026 01:33:32 UTC) then passed all 176 tests on Python 3.14.10, with zero issues. All three phase-07 drop-ins, the legacy manifest, dry-run, private/runtime preflights, OOMD and active cgroup checks passed. No install, rollback, systemd reload/start, or persistent/runtime resource-control write was attempted. The host audit is closed; phase-07 Python migration remains pending because the Bash journal has no file inode identity.
-
-## Phase 07 — host audit closed; Python migration pending
-
-The most recent sanitized host report is `log/info/007_fase07_auditoria_somente_leitura_20261222T013332_679100Z.txt` (22/12/2026 01:33:32 UTC). It confirms Python 3.14.10, 176 tests with no errors, 50 Python sources compiled, legacy Bash syntax, all three installed app-slice drop-ins, the committed FORMAT=2 manifest, the dry-run, private/user-manager/OOMD preflights, and active `memory.low`/`io.weight` values. No installation, rollback, `sudo`/`pkexec`, persistent configuration write, runtime resource-control write, daemon reload or unit start was performed.
-
-The four earlier host test errors came from fixtures relying on default creation permissions; the fixtures now set mode `0644`, and the CI passes all 176 tests under `umask 077` in Python 3.12 and 3.14. The actual host umask was not recorded. The next implementation step is to migrate `07_app_memory_slices.sh` to Python while retaining strict read-only compatibility for the Bash FORMAT=2 manifest. Because that manifest has no device/inode identity, the migration must not convert it or permit rollback of legacy objects. New Python-created files must be identity-journaled; KEEP files must remain unowned; status and dry-run must not create directories, logs or locks.
+Phase-07 `--status` and `--dry-run` use console-only logging and do not create
+the private state directory, component logs or locks. They perform no reload,
+unit start or configuration writes. Status fails on missing/mismatched files
+or effective properties. Installation is manual, locked, and requires any
+pre-existing KEEP file to be already effective before applying CREATE files.
+The Bash file is a non-executing compatibility stub. The runner requires both
+phase 02 and phase 06 before phase 07; phase 08 depends on phase 07.
 
 ## Runner
 

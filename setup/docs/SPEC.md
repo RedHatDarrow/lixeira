@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.35  
+**Versão:** 1.36  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -151,7 +151,8 @@ setup/
 │   ├── 05_memory_sysctl.sh (stub)
 │   ├── 06_oomd_tuning.py
 │   ├── 06_oomd_tuning.sh
-│   ├── 07_app_memory_slices.sh
+│   ├── 07_app_memory_slices.py
+│   ├── 07_app_memory_slices.sh (stub)
 │   ├── 08_app_policy.py
 │   ├── setup.py
 │   ├── setup.sh
@@ -625,7 +626,7 @@ Registry de instalação atual, na ordem de execução:
 | 3 | 04_zram_memory_tuning.py | --install | fase Python; helper root fixo incluído no fingerprint; também oferece --dry-run/--status; não reinicia o zram ativo |
 | 4 | 05_memory_sysctl.py | --install | fase Python; helper root fixo incluído no fingerprint; também oferece --dry-run/--status; depende da fase 04 |
 | 5 | 06_oomd_tuning.py | --install | implementação Python migrada e validada |
-| 6 | 07_app_memory_slices.sh | --install | depende de pré-condições da fase 02 |
+| 6 | 07_app_memory_slices.py | --install | depende das fases 02 e 06; journal por identidade |
 | 7 | 08_app_policy.py | sync --install | sincroniza apenas o catálogo já aprovado |
 
 As fases 05, 07 e 08 têm dependências declaradas no registry. Uma fase que falha bloqueia as fases dependentes e interrompe a sequência para evitar efeitos adicionais em estado incerto. Uma fase que o usuário pula não é declarada concluída; o preflight da própria fase dependente ainda precisa comprovar as pré-condições reais.
@@ -721,7 +722,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
-| 07 — slices de aplicativos | src/07_app_memory_slices.sh | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | auditoria host somente leitura aprovada; migração Python e identidade de arquivos pendentes |
+| 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction, compatibilidade FORMAT=2 estrita e status/dry-run sem escrita privada; CI e host read-only pendentes |
 | 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | CLI especializado; sync --install incluído no registry |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
@@ -951,65 +952,49 @@ O componente Python usa run_installer e setup_core. Faz dry-run por padrão, ofe
 
 Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
 
-### 11.6 Fase 07 — app subtree (Bash legado; auditoria somente leitura aprovada; migração pendente)
+### 11.6 Fase 07 — app subtree (Python; transação por identidade; validação pendente)
 
-A política aprovada permanece:
+A política aprovada permanece byte a byte:
 - app.slice MemoryLow=2G;
 - app-graphical.slice MemoryLow=1G;
 - app-interactive.slice MemoryLow=1G, CPUWeight=300 e IOWeight=300.
 
-O script src/07_app_memory_slices.sh continua manual e não classifica nem
-move aplicações. Ele valida cgroup v2/controladores, os ancestrais de 4 GiB
-e a ramificação de sessão de 1 GiB da fase 02, e a topologia OOMD da fase 06.
-Não habilitar BFQ/IOCost nem alterar scheduler; preservar IOWeight=300.
+`src/07_app_memory_slices.py` valida cgroup v2/controladores, os ancestrais de
+4 GiB e a ramificação de sessão de 1 GiB da fase 02, e a topologia OOMD da fase
+06. Não classifica nem move aplicações. Não habilitar BFQ/IOCost nem alterar
+scheduler; preservar IOWeight=300. O catálogo `data/app-policy.toml` continua
+sendo a única fonte da classificação de aplicativos; Kando permanece no grupo
+`interactive` e em `app-interactive.slice`.
 
-### Auditoria somente leitura concluída
+A transação Python usa `IdentityFileTransaction` com CREATE/KEEP-only. Arquivos
+CREATE são promovidos sem sobrescrita e registrados por device/inode, owner,
+group, mode, size e SHA-256. Rollback e recovery removem somente os mesmos
+objetos, verificando link count; hardlinks externos e substituições, inclusive
+com bytes idênticos, são preservados. Arquivos KEEP exatos preexistentes não
+são reivindicados.
 
-O relatório mais recente do coletor 009 é
-`log/info/007_fase07_auditoria_somente_leitura_20261222T013332_679100Z.txt`,
-coletado em 22/12/2026 às 01:33:32 UTC. Ele registra Python 3.14.10,
-50 fontes Python compiladas sem falhas, Bash syntax PASS e **176 testes,
-PASS**, sem classes de erro ou testes omitidos. O catálogo Kando aponta para
-o grupo `interactive` e `app-interactive.slice`.
+O manifesto Bash FORMAT=2 é lido com parser estrito, arquivo regular privado,
+owner/mode/link count verificados. COMMITTED permite status/dry-run e install
+no-op somente após confirmar os três arquivos e o estado systemd/cgroup
+efetivo. O manifesto não é convertido ou regravado. PREPARED, inválido ou
+divergente falha fechado. Rollback de FORMAT=2 é sempre recusado porque o
+formato não registra device/inode. Se coexistirem manifestos Bash e Python, a
+fase recusa inferir ownership.
 
-Os três drop-ins de app slices estão EXACT; o manifesto Bash FORMAT=2 está
-VALID_COMMITTED; o dry-run legado, preflight privado, user manager,
-pré-condição OOMD, `memory.low` e `io.weight` efetivos estão PASS. Os
-drop-ins de serviço/scope do Kando continuam EXACT e o override legado
-continua ausente. O relatório confirma que nenhuma instalação, reversão,
-chamada sudo/pkexec, alteração persistente, controle runtime ou reload/start
-do systemd foi executado.
+`--status` e `--dry-run` não criam diretórios, logs ou locks; usam somente
+logging de console e não executam reload/start. `--status` retorna falha quando
+um arquivo ou estado efetivo não corresponde à política. `--install` continua
+manual e usa lock; transações mistas CREATE/KEEP exigem que os arquivos KEEP
+já estejam efetivos antes de alterar qualquer outro arquivo. Rollback Python
+usa baseline dos valores systemd/cgroup pré-instalação e mantém
+`activation_pending` no journal se daemon-reload/start falhar, permitindo
+repetir a recuperação.
 
-Os quatro erros `ConflictError` da coleta anterior foram corrigidos nos
-fixtures dos testes, que agora fixam explicitamente modo `0644`. A CI
-executou os 176 testes em Python 3.12 e 3.14 sob `umask 077`, e ambos os
-jobs passaram. O valor efetivo do umask do host não foi coletado; não se
-atribui a ele um valor específico.
-
-### Requisitos ainda obrigatórios para a migração Python
-
-- O manifesto Bash FORMAT=2 registra estado, flags CREATE/KEEP e hashes,
-  mas não device/inode. É evidência do estado legado, não prova de
-  identidade de objeto. Status/dry-run podem reconhecê-lo estritamente;
-  install só pode ser um no-op após confirmar arquivos e estado efetivo;
-  rollback legado deve continuar recusado. Não converter nem regravar
-  automaticamente esse manifesto.
-- A nova transação deve registrar identidade de objeto para todo arquivo
-  que a implementação Python criar e preservar substituições externas,
-  inclusive quando tiverem bytes idênticos. Não reivindicar arquivos
-  KEEP preexistentes.
-- Status e dry-run Python devem ser realmente somente leitura: sem mkdir,
-  chmod, log persistente, lock criado/truncado, reload ou start.
-- Status deve retornar falha sempre que arquivos, metadados, propriedades
-  systemd ou cgroups efetivos divergirem; não repetir a falha de status
-  silencioso do Bash legado.
-- A política de Kando continua pertencendo exclusivamente a
-  data/app-policy.toml; não duplicá-la ou alterá-la nesta migração.
-
-A auditoria host está encerrada. A fase continua no runner como Bash até
-que a implementação Python, sua cobertura transacional, a CI e uma nova
-validação host somente leitura estejam aprovadas. Nenhum install ou
-rollback da fase 07 foi executado.
+O script `src/07_app_memory_slices.sh` é agora um stub não-executável. A fase
+Python está no runner depois das fases 02 e 06; a fase 08 depende dela. A CI e
+uma nova coleta host somente leitura ainda precisam ser concluídas antes de
+considerar a migração validada. Nenhum install/rollback host foi executado
+durante a implementação.
 
 ### 11.7 Fase 08 — catálogo especializado
 
@@ -1244,7 +1229,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
 6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada. O NEXT.sh foi removido após a revisão dos relatórios 004.
 7. [x] Migrar o código da fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; atualizar runner, stub e testes. CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode. Nenhum install/rollback foi executado no host.
-8. [x] Concluir a auditoria somente leitura da fase 07 no host: relatório 007 de 22/12/2026 01:33:32 UTC registra 176 testes PASS, três drop-ins EXACT, manifesto legado VALID_COMMITTED, dry-run/preflights, OOMD e cgroups PASS, sem install/rollback ou escritas de configuração. [ ] Migrar a fase 07 para Python, preservando a política instalada; implementar journal com identidade inode para arquivos novos, compatibilidade legada estrita, status/dry-run sem escritas privadas e rollback que preserve substituições externas.
+8. [x] Concluir a auditoria somente leitura e migrar a fase 07 para Python: preservar os valores instalados, registrar CREATE por identidade, manter KEEP preexistente sem ownership, reconhecer FORMAT=2 apenas em leitura/install no-op e bloquear rollback legado. [ ] Validar a migração pela CI Python 3.12/3.14 e por nova coleta host somente leitura de --status/--dry-run, sem instalar ou reverter.
 9. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 10. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 11. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
@@ -1358,5 +1343,6 @@ oomctl --no-pager dump
 | 1.33 | 22/12/2026 | Endurece a leitura do manifesto identity (arquivo privado regular, modo/ownership/link count e leitura no-follow), valida hardlinks durante promoção/rollback e evita leitura ilimitada na classificação CREATE/KEEP. |
 | 1.34 | 22/12/2026 | Registra activation_pending no journal quando arquivos gerenciados já afetaram systemd; rollback retry repete o callback de ativação até sucesso, mesmo depois de os arquivos já terem sido removidos. |
 | 1.35 | 22/12/2026 | Infere activation_required quando a transação recebe callback de ativação, preservando o contrato existente e permitindo recuperação persistente de falhas em reload/start. |
+| 1.36 | 22/12/2026 | Migra a fase 07 para Python com IdentityFileTransaction, compatibilidade FORMAT=2 sem rollback, baseline para recuperação e status/dry-run sem escrita privada; CI e validação host pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

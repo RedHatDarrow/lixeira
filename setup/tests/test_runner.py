@@ -92,6 +92,19 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("legacy installer is retired", result.stdout)
 
+    def test_legacy_phase07_shell_installer_is_non_executing_stub(self) -> None:
+        result = subprocess.run(
+            ["bash", str(SRC / "07_app_memory_slices.sh"), "--install"],
+            cwd=SRC,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Legacy installer is retired", result.stdout)
+
     def test_registry_contains_only_approved_installation_phases(self) -> None:
         expected = [
             "01_session_slice.py",
@@ -99,7 +112,7 @@ class RunnerCliTests(unittest.TestCase):
             "04_zram_memory_tuning.py",
             "05_memory_sysctl.py",
             "06_oomd_tuning.py",
-            "07_app_memory_slices.sh",
+            "07_app_memory_slices.py",
             "08_app_policy.py",
         ]
         self.assertEqual([step.filename for step in RUNNER.STEP_REGISTRY], expected)
@@ -126,7 +139,14 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(steps["05_memory_sysctl.py"].status_args, ("--status",))
         self.assertEqual(steps["05_memory_sysctl.py"].support_files, ("05_memory_sysctl_helper.py",))
         self.assertEqual(steps["06_oomd_tuning.py"].install_args, ("--install",))
-        self.assertEqual(steps["07_app_memory_slices.sh"].install_args, ("--install",))
+        self.assertEqual(steps["07_app_memory_slices.py"].install_args, ("--install",))
+        self.assertEqual(steps["07_app_memory_slices.py"].dry_run_args, ("--dry-run",))
+        self.assertEqual(steps["07_app_memory_slices.py"].status_args, ("--status",))
+        self.assertEqual(
+            steps["07_app_memory_slices.py"].dependencies,
+            ("02_session_memory_low.py", "06_oomd_tuning.py"),
+        )
+        self.assertEqual(steps["08_app_policy.py"].dependencies, ("07_app_memory_slices.py",))
         self.assertEqual(steps["08_app_policy.py"].install_args, ("sync", "--install"))
 
     def test_fingerprint_includes_project_data_outside_src(self) -> None:

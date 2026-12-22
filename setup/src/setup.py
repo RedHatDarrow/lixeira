@@ -90,19 +90,19 @@ STEP_REGISTRY: tuple[Step, ...] = (
         description="Política systemd-oomd para app.slice.",
     ),
     Step(
-        filename="07_app_memory_slices.sh",
+        filename="07_app_memory_slices.py",
         install_args=("--install",),
         dry_run_args=("--dry-run",),
         status_args=("--status",),
-        dependencies=("02_session_memory_low.py",),
-        description="Hierarquia app.slice e pesos de CPU/I/O.",
+        dependencies=("02_session_memory_low.py", "06_oomd_tuning.py"),
+        description="Hierarquia app.slice e pesos de CPU/I/O com journal por identidade.",
     ),
     Step(
         filename="08_app_policy.py",
         install_args=("sync", "--install"),
         dry_run_args=("sync", "--dry-run"),
         status_args=("sync", "--status"),
-        dependencies=("07_app_memory_slices.sh",),
+        dependencies=("07_app_memory_slices.py",),
         description="Sincronização do catálogo de aplicativos para drop-ins systemd.",
     ),
 )
