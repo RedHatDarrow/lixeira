@@ -471,13 +471,18 @@ class IdentityFileTransaction:
             self.logger.info("All target files are exact pre-existing KEEP objects.")
             return False
 
+        metadata_payload = dict(metadata or {})
+        metadata_payload.setdefault(
+            "activation_required",
+            activate is not None or rollback_activate is not None,
+        )
         manifest: dict[str, Any] = {
             "schema": 1,
             "component": self.component,
             "state": "prepared",
             "transaction_kind": TRANSACTION_KIND,
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "metadata": metadata or {},
+            "metadata": metadata_payload,
             "files": {},
             "kept_files": keeps,
             "managed_directories": [],

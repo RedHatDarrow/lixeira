@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.34  
+**Versão:** 1.35  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1357,5 +1357,6 @@ oomctl --no-pager dump
 | 1.32 | 22/12/2026 | Adiciona a primitiva compartilhada IdentityFileTransaction para CREATE/KEEP-only com journal por device/inode, hard-link no-replace e rollback limitado à identidade dos objetos; ainda não conectada à fase 07. |
 | 1.33 | 22/12/2026 | Endurece a leitura do manifesto identity (arquivo privado regular, modo/ownership/link count e leitura no-follow), valida hardlinks durante promoção/rollback e evita leitura ilimitada na classificação CREATE/KEEP. |
 | 1.34 | 22/12/2026 | Registra activation_pending no journal quando arquivos gerenciados já afetaram systemd; rollback retry repete o callback de ativação até sucesso, mesmo depois de os arquivos já terem sido removidos. |
+| 1.35 | 22/12/2026 | Infere activation_required quando a transação recebe callback de ativação, preservando o contrato existente e permitindo recuperação persistente de falhas em reload/start. |
 
 **Fim da especificação mestre do projeto setup.**
