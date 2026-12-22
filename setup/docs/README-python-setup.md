@@ -320,7 +320,7 @@ legacy phase-07 Bash syntax check, Python compileall and complete unittest
 suite all passed in both jobs. The missing os import was the only reported
 failure in the previous run; the correction is now CI-validated.
 
-Phase 08 has CI approval, but no phase-08 status or dry-run command has yet passed its host preflight. The second sanitized collection found the state-directory owner expected and its mode different from the exact 0700 contract; both phase commands therefore remained NOT_RUN.
+The initial phase-08 host collections were blocked by the private state-directory mode, so status and dry-run were initially NOT_RUN. The later metadata-only report established that the directory owner and private files were correct and that mode was the only divergence; the final restricted maintenance and read-only result are recorded below.
 Static audit found that sync --status checked the identity-v3 manifest schema
 and managed-path set but did not compare the manifest file's current identity
 with the journal; an identical-content inode replacement could escape that
@@ -360,6 +360,14 @@ status file in numeric order; never overwrite an earlier snapshot.
 The second host collection is recorded in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt` and `docs/stats/004_status_metadados_fase08_2026-12-22.md`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
 
 Collector 011 independently inspects the metadata of the manifest and both journal filenames using `lstat` only. Static review corrected its snapshot window to bracket the full read-only collection and added a regression test for the order. Workflow #95 (`51162193457`) passed 325 tests in Python 3.12 and 325 in Python 3.14 after this correction. The host report then found the manifest and legacy journal metadata PASS, identity-v3 journal ABSENT, expected directory owner, and only the directory mode outside the exact 0700 contract. A guarded maintenance tool now applies fchmod to the directory FD only after rechecking those exact preconditions; it preserves the directory identity and confirms that the metadata of the private files is unchanged. The final handoff runs this maintenance tool and then collector 010, which invokes only `sync --status` and `sync --dry-run`. No install/rollback, systemd, Polkit, sudo, chown, or recursive permission change is included.
+
+## Final host validation — Phase 08 (2026-12-22)
+
+The restricted maintenance report `log/info/012_fase08_modo_privado_20261222T205649_128089Z.txt` records `RESULTADO: PASS`: it applied only `fchmod(0700)` to the private state-directory descriptor, preserved the directory identity, and left the metadata of the private files unchanged. Owner/group, file contents, systemd configuration/runtime, and managed drop-ins were not changed.
+
+The subsequent read-only report `log/info/010_fase08_auditoria_somente_leitura_20261222T205650_352039Z.txt` records 65 Python sources compiled, 330 tests passed under Python 3.14.10, `sync --status` and `sync --dry-run` both PASS, all nine managed drop-ins EXACT, and unchanged before/after snapshots. GitHub Actions workflow #103 passed its Python 3.12 and 3.14 jobs.
+
+The host remains in the legacy content-only state: `last-transaction.json` is retained read-only and the identity-v3 journal was absent during the maintenance preflight. The exact legacy no-op result does not mean that this run installed the policy or converted legacy state. No `sync --install`, `sync --rollback`, systemd reload/start, Polkit, or sudo was run. The next planned task is an evidence-based review of transient application scopes before changing the catalogue.
 
 ## Runner
 

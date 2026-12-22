@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.68  
+**Versão:** 1.69  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -113,7 +113,8 @@ setup/
 │       ├── 007_status_modo_privado_fase08_2026-12-22.md (resultado da inspeção e correção delimitada)
 │       ├── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
 │       ├── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
-│       └── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
+│       ├── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
+│       └── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -645,6 +646,16 @@ A CI #100 (`51166378563`) falhou nos dois jobs somente no teste novo que verific
 
 As ferramentas de manutenção restrita e de auditoria 010 passaram na matriz: workflow #98 (`51165813202`), 329 testes em Python 3.12 e 329 em Python 3.14; workflow #101 (`51166763538`), 330 testes em ambas as versões após a correção da fixture de `OK` legado. A remoção do entrypoint da coleta anterior passou no workflow #99 (`51166036882`). O commit final adiciona o `NEXT.sh` como último commit antes da interação. Ele executa `tools/maintenance/001_reparar_modo_diretorio_fase08.py` como usuário normal e, somente se a ferramenta concluir com sucesso, chama `tools/info/010_auditar_fase08_readonly.py`. A manutenção só pode aplicar `fchmod(0700)` no diretório se owner, ancestry, manifesto, journal legado e ausência do journal identity-v3 continuarem exatamente como revalidados; caso contrário aborta sem corrigir. Depois, o coletor executa somente `sync --status` e `sync --dry-run`. Não executar sudo, chown, alterações recursivas, install, rollback, systemd ou o runner central. Nenhum commit posterior será feito enquanto o resultado host estiver pendente.
 
+### 8.25 Resultado final da manutenção restrita e auditoria host da fase 08
+
+A execução de `NEXT.sh` gerou dois relatórios sanitizados, ambos aprovados. O relatório `log/info/012_fase08_modo_privado_20261222T205649_128089Z.txt` confirmou que as pré-condições revisadas continuavam válidas: ancestry segura, owner esperado, manifesto e journal legado com metadados aprovados e journal identity-v3 ausente. A ferramenta aplicou somente `fchmod(0700)` ao descritor do diretório privado. O modo final ficou `EXACT_0700`; identidade do diretório e metadados dos arquivos privados foram preservados. Nenhum owner/grupo, conteúdo, drop-in, configuração/runtime do systemd ou outro caminho foi alterado.
+
+Em seguida, `log/info/010_fase08_auditoria_somente_leitura_20261222T205650_352039Z.txt` registrou 65 fontes Python compiladas, 330 testes PASS no Python 3.14.10, zero falhas e snapshot antes/depois PASS. A ancestry e o estado privado passaram; `sync --status` e `sync --dry-run` foram executados e retornaram PASS. Os nove arquivos gerenciados foram classificados como EXACT, sem ausentes ou alterados.
+
+**Interpretação do estado legado:** o journal `identity-transaction.json` permaneceu ausente e `last-transaction.json` continuou sendo o registro legado somente leitura. O estado exato passou pela rota de no-op compatível; a indicação `NO_MANAGED_STATE` no dry-run não significa que a política tenha sido instalada nessa execução nem que o legado tenha sido convertido para identity-v3. Não houve `sync --install`, `sync --rollback`, reload/start systemd, Polkit ou sudo. A CI #103 (workflow `51167949418`) passou nos jobs Python 3.12 e 3.14.
+
+A validação read-only da fase 08 está concluída. O próximo item do plano é revisar scopes e unidades transitórias de aplicações usando evidência atual do host; o catálogo TOML só deve mudar quando o mapeamento real estiver comprovado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1139,9 +1150,11 @@ durante a implementação.
 
 ### 11.7 Fase 08 — catálogo especializado
 
-O src/08_app_policy.py mantém seu CLI especializado, versão TOML 1, manifest/transação própria e sincronização dos drop-ins. O runner central chama somente sync --install; os comandos CRUD, list/groups/validate/units e status/dry-run/rollback permanecem disponíveis diretamente e não são substituídos pelo runner.
+O `src/08_app_policy.py` preserva seu CLI especializado e o catálogo TOML v1 como fonte única da política. A sincronização nova usa `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE e journal identity-v3; o `last-transaction.json` legado é somente leitura, nunca convertido ou adotado por igualdade de conteúdo. O runner central permanece manual e com confirmação individual; a fase 08 não deve ser executada como teste.
 
-O componente está instalado/auditado segundo LOG/017 e LOG/018. Reutilizar o catálogo como fonte de verdade e não duplicar suas políticas em novos scripts.
+**Validação host read-only concluída:** após a manutenção restrita do modo do diretório privado para 0700, a coleta de 22/12/2026 compilou 65 fontes, aprovou 330 testes no Python 3.14.10, confirmou os nove drop-ins como EXACT e passou em `sync --status`, `sync --dry-run` e snapshot antes/depois. A CI #103 passou em Python 3.12 e 3.14.
+
+O estado real observado no host continua legado: `last-transaction.json` está presente e `identity-transaction.json` está ausente. O caminho legado foi aceito apenas como no-op exato; `NO_MANAGED_STATE` não significa instalação recente. Não converter o legado nem executar `sync --install` ou `sync --rollback` sem uma decisão e procedimento específicos. Próximo item: revisar scopes/transientes (Kitty, Vivaldi, Chromium e demais unidades observadas) antes de alterar o catálogo.
 
 ## 12. Fase 02 — implementação Python e validação de recuperação aprovada
 
@@ -1380,8 +1393,8 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
 16. [x] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído; workflow 50990943808 PASS (stats/069).
 17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
-18. [ ] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa e Kando exato. A reancoragem KEEP após rollback e o no-op de journal KEEP também devem ser aprovados.
-19. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
+18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
+19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
 20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
 21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
 22. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
@@ -1404,7 +1417,7 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- A fase 08 permanece ferramenta especializada Python e seu CLI/catálogo TOML devem ser preservados. A primeira suíte de catálogo e o ciclo read-only estão aprovados; o núcleo file-level `IdentityMutationTransaction` agora existe isoladamente (stats/066), mas ainda não substitui o caminho antigo de sincronização. A integração exige antes o ciclo de diretórios-pai, rotação de gerações/backups, compatibilidade estrita do manifesto legado e CI completa. Não usar `IdentityFileTransaction` isoladamente para UPDATE/REMOVE, não converter/adotar o legado e não executar install/rollback.
+- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; o caminho de sincronização identity-v3 está integrado e a suíte automatizada inclui install/update/rollback temporários, recuperação KEEP, estado legado no-op/recusa e Kando exato. A validação host read-only final também passou: diretório privado em 0700, nove drop-ins EXACT, `sync --status`, `sync --dry-run` e snapshot PASS; CI #103 aprovada. O host permanece em estado legado content-only, com journal identity-v3 ausente; não converter/adotar esse estado nem executar install/rollback como teste. O próximo passo é a revisão baseada em evidência dos scopes/transientes de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox, Chromium).
 - Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
@@ -1528,5 +1541,6 @@ oomctl --no-pager dump
 | 1.66 | 22/12/2026 | Corrige a classificação do coletor 010 para tratar o marcador OK do status legado como drop-in exato, evitando falso FAIL no relatório da fase 08. |
 | 1.67 | 22/12/2026 | Corrige a fixture do teste de normalização do marcador OK legado, que antes continha escapes de nova linha literais e fazia o parser receber uma única linha. |
 | 1.68 | 22/12/2026 | Aprova a manutenção restrita e o parser legado nas CI #98/#101 e registra o handoff final que ajusta somente o modo do diretório privado antes de repetir status/dry-run. |
+| 1.69 | 22/12/2026 | Registra a manutenção restrita aplicada com identidade preservada e a validação host read-only da fase 08: 65 fontes compiladas, 330 testes, nove drop-ins EXACT, status/dry-run e snapshot PASS; mantém o estado legado sem conversão e fecha o handoff removendo NEXT.sh. |
 
 **Fim da especificação mestre do projeto setup.**
