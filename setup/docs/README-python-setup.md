@@ -273,6 +273,12 @@ with exit code 1; the GitHub Actions run for commit `1a2955f` passed the same
 and exception details, so the discrepancy is not yet diagnosed. A follow-up
 collector revision records only bounded static test identifiers and exception
 class names; it never includes exception messages or traceback paths.
+The first CI for that diagnostic revision (run `50941478185`) passed
+compileall and both Bash syntax checks, but two new collector tests failed:
+the generated regex had over-escaped parentheses and the synthetic unittest
+fixtures contained literal backslash-n sequences. The implementation and
+host policy were not changed by that failure; the regex and fixtures are
+corrected in the follow-up revision.
 Neither report records install, rollback, Polkit, persistent configuration
 writes, runtime resource-control writes, daemon reload, or unit starts.
 

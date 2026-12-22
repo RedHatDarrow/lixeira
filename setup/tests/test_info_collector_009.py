@@ -60,13 +60,13 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
 
     def test_unittest_issue_parser_extracts_static_identifiers_and_exception_types(self):
         output = (
-            "FAIL: test_alpha (test_core.CoreTests.test_alpha)\\n"
-            "Traceback (most recent call last):\\n"
-            '  File "/home/private/test.py", line 4, in test_alpha\\n'
-            "PermissionError: /home/private/secret\\n"
-            "ERROR: test_beta (test_runner.RunnerTests.test_beta)\\n"
-            "Traceback (most recent call last):\\n"
-            "AssertionError: private host data\\n"
+            "FAIL: test_alpha (test_core.CoreTests.test_alpha)\n"
+            "Traceback (most recent call last):\n"
+            '  File "/home/private/test.py", line 4, in test_alpha\n'
+            "PermissionError: /home/private/secret\n"
+            "ERROR: test_beta (test_runner.RunnerTests.test_beta)\n"
+            "Traceback (most recent call last):\n"
+            "AssertionError: private host data\n"
         )
         issues = MODULE.parse_test_issues(output)
         self.assertEqual(len(issues), 2)
@@ -82,15 +82,15 @@ class Phase07ReadOnlyCollectorTests(unittest.TestCase):
 
     def test_unittest_issue_report_is_bounded_and_excludes_tracebacks(self):
         failures = "".join(
-            f"FAIL: test_case_{index} (test_sample.SampleTests.test_case_{index})\\n"
-            "Traceback (most recent call last):\\n"
-            "AssertionError: /home/private/secret\\n"
+            f"FAIL: test_case_{index} (test_sample.SampleTests.test_case_{index})\n"
+            "Traceback (most recent call last):\n"
+            "AssertionError: /home/private/secret\n"
             for index in range(13)
         )
         common = dict(
             collected_at="2026-12-22T00:00:00+00:00",
             compiled=("PASS", 50, 0),
-            tests=MODULE.CommandResult(1, "Ran 173 tests in 1.0s\\n" + failures),
+            tests=MODULE.CommandResult(1, "Ran 173 tests in 1.0s\n" + failures),
             bash_syntax=MODULE.CommandResult(0),
             phase07_dry_run=MODULE.CommandResult(0),
             private_state_state="PASS",

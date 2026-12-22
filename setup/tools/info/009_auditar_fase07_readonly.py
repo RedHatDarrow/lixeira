@@ -96,6 +96,7 @@ class CommandResult:
     timed_out: bool = False
     spawn_error: bool = False
 
+
 @dataclass(frozen=True)
 class TestIssue:
     kind: str
@@ -106,7 +107,7 @@ class TestIssue:
 MAX_TEST_IDENTIFIERS = 12
 TEST_HEADER_RE = re.compile(r"(?m)^(FAIL|ERROR): (.+)$")
 SAFE_TEST_HEADER_RE = re.compile(
-    r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \\(([A-Za-z0-9_.]+)\\)"
+    r"(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)"
 )
 SAFE_EXCEPTION_RE = re.compile(
     r"(?m)^([A-Z][A-Za-z0-9_]*(?:Error|Exception|Failure|Exit|Interrupt|Group|Iteration|Warning))(?::|$)"
