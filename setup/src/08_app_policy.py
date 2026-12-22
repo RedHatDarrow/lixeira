@@ -1393,11 +1393,38 @@ def run_rollback(systemd_dir: Path, state_dir: Path, no_reload: bool = False) ->
             manifest = load_manifest(manifest_path)
             if manifest is None or manifest.get("transaction_kind") != IDENTITY_TRANSACTION_KIND:
                 fail("Committed identity journal has no matching identity-v3 manifest; rollback refused.")
+            journal_operations = journal.get("operations", [])
+            if (
+                journal_operations
+                and not journal.get("directories")
+                and all(item.get("operation") == "KEEP" for item in journal_operations)
+            ):
+                info("A geração ativa já é somente KEEP; nenhum rollback de arquivos é necessário.")
+                return 0
+            restored_state: list[IdentityMutationRequest] = []
+            legacy_kando = str(target_path(systemd_dir, LEGACY_KANDO_SCOPE_REL).absolute())
+            for item in journal_operations:
+                if item.get("path") == legacy_kando:
+                    continue
+                if item.get("operation") not in {"KEEP", "UPDATE", "REMOVE"}:
+                    continue
+                before = item.get("before")
+                if before is None:
+                    continue
+                identity = MutationObjectIdentity.from_json(before)
+                restored_state.append(
+                    IdentityMutationRequest(Path(item["path"]), "KEEP", expected_before=identity)
+                )
             transaction.rollback(
                 activate=(lambda: systemctl_call(["daemon-reload"]))
                 if systemd_dir == DEFAULT_SYSTEMD_DIR and not no_reload
                 else None,
             )
+            if restored_state:
+                # Re-anchor the restored, previously managed objects as KEEP.
+                # This keeps the old policy manageable without retaining obsolete
+                # rollback backups or adopting objects from outside the journal.
+                transaction.apply(restored_state)
         else:
             transaction.recover(
                 activate=(lambda: systemctl_call(["daemon-reload"]))

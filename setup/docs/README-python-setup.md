@@ -393,7 +393,13 @@ manifest, or coexistence with a legacy transaction all fail closed.
 Only the exact known Kando legacy payload at its fixed path may be removed
 during the first identity-v3 sync. A different payload is preserved and blocks
 the operation; an absent legacy file is never recreated. The TOML catalogue
-is unchanged. The new identity-v3 integration is awaiting CI; do not run
+is unchanged. After rolling back a committed update, the phase-08 adapter re-anchors the
+restored prior objects in a new KEEP-only journal using the before-identities
+from the just-reverted journal. This is not adoption from content. A KEEP-only
+active generation has nothing to roll back and remains recorded, so subsequent
+sync operations can continue to manage the same objects.
+
+The new identity-v3 integration is awaiting CI; do not run
 \`sync --install\` or \`sync --rollback\` on the host until CI and a sanitized
 read-only collector have been completed.
 

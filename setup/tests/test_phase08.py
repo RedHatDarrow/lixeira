@@ -421,7 +421,15 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         self.phase.run_rollback(self.systemd, self.state, no_reload=True)
         self.assertEqual(target.read_text(encoding="utf-8"), before)
         manifest = self.phase.load_manifest(self.state / "manifest.json")
-        self.assertNotEqual(manifest.get("catalog_sha256"), self.phase.sha256_bytes(self.catalog.read_bytes()))
+        self.assertEqual(manifest["files"][rel]["content"], before)
+        journal = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertEqual(journal["state"], "committed")
+        self.assertTrue(journal["operations"])
+        self.assertTrue(all(item["operation"] == "KEEP" for item in journal["operations"]))
+        # A subsequent sync must still recognize the restored files as managed.
+        self.install()
+        refreshed = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertEqual(refreshed["state"], "committed")
 
     def test_legacy_exact_state_is_noop_and_is_not_converted(self) -> None:
         desired = self.desired()
@@ -546,6 +554,20 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
 
+
+    def test_rollback_of_keep_only_generation_preserves_identity_journal(self) -> None:
+        self.install()
+        before = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertTrue(before["operations"])
+        self.assertTrue(all(item["operation"] == "CREATE" for item in before["operations"]))
+        self.install()
+        keep_journal = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertTrue(all(item["operation"] == "KEEP" for item in keep_journal["operations"]))
+        self.phase.run_rollback(self.systemd, self.state, no_reload=True)
+        after = self.phase._identity_transaction(self.systemd, self.state).status()
+        self.assertIsNotNone(after)
+        self.assertTrue(all(item["operation"] == "KEEP" for item in after["operations"]))
+        self.assertTrue((self.state / "manifest.json").exists())
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.54  
+**Versão:** 1.55  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -590,6 +590,14 @@ Compatibilidade legada é deliberadamente estrita:
 O único arquivo legado que pode ser removido na migração inicial é o override Kando com payload exato e caminho fixo previsto na especificação. Payload diferente é preservado e interrompe a sincronização. A ausência do override não cria esse arquivo. O catálogo TOML não foi modificado.
 
 A CI desta integração ainda está pendente. A suíte específica adiciona cenários de primeira instalação, atualização/rollback, estado legado exato e divergente, recusa de adoção, migração Kando exata e dry-run sem escrita. Não executar \`sync --install\` ou \`sync --rollback\` no host antes da CI e de um coletor somente leitura.
+
+### 8.13 Preservação do estado gerenciado após rollback da fase 08
+
+O rollback de uma geração COMMITTED restaura os objetos anteriores por identidade. Depois da restauração, o CLI reconstrói um journal de ancoragem somente com operações KEEP para os objetos que pertenciam ao estado anterior e cuja identidade anterior estava registrada no journal revertido. Isso é feito no mesmo processo, sem inferir inode pelo manifesto. O override Kando legado é excluído dessa reancoragem, pois era um objeto externo conhecido, não um arquivo gerenciado.
+
+Esse journal KEEP permite novas sincronizações sem adotar arquivos existentes. Se a geração ativa já contém somente KEEP e não possui diretórios criados, sync --rollback é um no-op e preserva o journal em vez de deixar um manifesto identity-v3 órfão. O primeiro rollback da primeira instalação, composta de CREATE, remove manifesto, drop-ins e journal normalmente.
+
+O comportamento está coberto pelos testes de integração phase08; CI ainda pendente no registro 071. A transação de ancoragem não ativa systemd nem altera os arquivos restaurados; a ativação/reload ocorreu no rollback anterior.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1326,7 +1334,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
 16. [x] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído; workflow 50990943808 PASS (stats/069).
 17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
-18. [ ] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa e Kando exato.
+18. [ ] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa e Kando exato. A reancoragem KEEP após rollback e o no-op de journal KEEP também devem ser aprovados.
 19. [ ] Preparar coletor host sanitizado que execute somente `sync --status` e `sync --dry-run`; não instalar nem reverter.
 20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
 21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
@@ -1460,5 +1468,6 @@ oomctl --no-pager dump
 | 1.52 | 22/12/2026 | Adiciona journal v3 com generation_id/previous_generation, handoff atômico, cleanup idempotente por identidade e recuperação da geração anterior; 53 testes na suíte, CI v3 pendente. |
 | 1.53 | 22/12/2026 | Registra CI aprovada do journal v3/handoff de gerações em Python 3.12/3.14, compileall, sintaxe Bash e suíte completa (workflow 50990943808). |
 | 1.54 | 22/12/2026 | Integra a fase 08 ao journal identity-v3 para arquivos e manifesto, com legado estrito no-op/rollback recusado e 7 testes de integração adicionados; CI pendente. |
+| 1.55 | 22/12/2026 | Preserva o estado gerenciado após rollback da fase 08 por reancoragem KEEP identity-safe e torna rollback de geração somente KEEP um no-op; CI pendente. |
 
 **Fim da especificação mestre do projeto setup.**
