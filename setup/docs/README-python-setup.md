@@ -254,7 +254,7 @@ configuration write is part of the collection.
 
 ## Automated validation
 
-The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The first run exposed a discovery-path issue in two existing test modules; setting the project source path fixed the invocation. The latest successful run at commit `c654012` passed `bash -n NEXT.sh`, Python compileall and the complete suite with **153 tests, OK** (workflow run `50928730271`, job `157215383310`), including ten phase-05 legacy-journal compatibility tests. This CI validates code only and does not replace the host diagnosis. This CI is offline code validation only and does not replace the read-only checks on the CachyOS host.
+The repository workflow `.github/workflows/validate-setup.yml` runs on relevant pushes to `main`. It checks `bash -n NEXT.sh`, the syntax of the legacy phase-07 Bash script, compiles Python sources and runs the complete `unittest` suite with `PYTHONPATH=setup/src`. The successful run for commit `4432b2b` (workflow `50932130446`, job `157226872503`) passed both Bash syntax checks, compileall and **172 tests, OK**, including the new phase-07 collector tests. This CI validates code only and does not replace the read-only checks on the CachyOS host; the phase-07 host report remains pending.
 
 ## Runner
 
