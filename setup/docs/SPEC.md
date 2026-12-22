@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.74  
+**Versão:** 1.75  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -119,7 +119,8 @@ setup/
 │       ├── 013_status_ci_auditoria_scopes_2026-12-22.md (CI #105 aprovada em Python 3.12/3.14; handoff host pronto)
 │       ├── 014_status_handoff_auditoria_scopes_2026-12-22.md (handoff final com NEXT.sh para coleta host read-only)
 │       ├── 015_status_resultado_auditoria_scopes_2026-12-22.md (fotografia host de scopes/serviços e bloqueio de transição do estado legado)
-│       └── 016_status_preparacao_migracao_legacy_identity_2026-12-22.md (implementação opt-in da transição legacy→identity-v3; CI pendente e sem execução host)
+│       ├── 016_status_preparacao_migracao_legacy_identity_2026-12-22.md (implementação opt-in da transição legacy→identity-v3; CI pendente e sem execução host)
+│       └── 017_status_handoff_migracao_legacy_identity_2026-12-22.md (CI #110 PASS; handoff final para migração opt-in e verificação read-only)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -734,7 +735,7 @@ O transactor registra as identidades atuais e usa backup/rename por inode. Não 
 
 **Reversibilidade:** se a geração de migração ainda for a geração ativa, `sync --rollback` reconhece sua forma exata e desfaz a transição sem reancorar uma geração KEEP, restaurando o manifesto e `last-transaction.json` legados e removendo o journal identity-v3. Depois de uma geração normal subsequente ser COMMITTED, a retenção do transactor finaliza o backup da geração anterior; o rollback passa então a seguir o contrato identity-v3 normal.
 
-A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. Nenhuma migração foi executada no host nesta etapa; até CI aprovada e um handoff posterior, o estado real continua legado e o TOML não pode mudar.
+A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. A implementação passou na CI #110 (workflow 51184140972), em Python 3.12 e 3.14. O handoff host está registrado em stats/017; a migração ainda NÃO foi executada e o estado real continua legado.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1476,14 +1477,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
 20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
-21. [ ] Aprovar na CI e revisar o mecanismo opt-in `sync --migrate-legacy`: `KEEP` dos drop-ins, `UPDATE` do manifesto, `REMOVE` transacional do journal antigo, confirmação literal, verificação do backup e rollback especial para restaurar o legado. O código/testes foram preparados em stats/016; a CI ainda está pendente. A migração host exigirá um handoff separado e a frase exata `REANCORAR FASE08 LEGADO`. Só depois desbloquear mudanças em `app-policy.toml`.
-22. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
-23. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser aprovada e validada; manter o TOML atual enquanto o host estiver em legado estrito.
-24. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-25. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-26. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-27. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-28. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+21. [x] Implementar e aprovar na CI #110 a transição opt-in sync --migrate-legacy: KEEP dos drop-ins, UPDATE do manifesto, REMOVE transacional do journal antigo, confirmação TTY literal, verificação do backup e rollback especial para restaurar o legado. Testes em diretórios temporários; nenhuma execução host.
+22. [ ] Executar a migração opt-in no host via handoff 017, somente após digitar REANCORAR FASE08 LEGADO; revisar o relatório 014. Se recusada ou bloqueada, nenhum estado deve mudar.
+23. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
+24. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser concluída e verificada; manter o TOML atual enquanto o host estiver em legado estrito.
+25. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+26. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+27. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+28. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+29. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 
 ### 16.2 Saneamento dos runners
@@ -1630,5 +1632,6 @@ oomctl --no-pager dump
 | 1.72 | 22/12/2026 | Publica o handoff host final do coletor de scopes após as CI #105/#106 PASS em Python 3.12/3.14; NEXT.sh executa somente a auditoria sanitizada e fica como último commit antes da coleta. |
 | 1.73 | 22/12/2026 | Registra o resultado host da auditoria de scopes: 3 Kitty sem avoid, 1 Vivaldi e 1 Chromium não gerenciados, Kando alinhado e quatro scopes não classificados descartados. Bloqueia mudanças no TOML até existir transição explícita e identity-safe do journal legado; remove NEXT.sh após a coleta. |
 | 1.74 | 22/12/2026 | Especifica a transição opt-in legacy→identity-v3, limitada a KEEP dos drop-ins, UPDATE do manifesto e REMOVE/backup do journal legado; exige confirmação TTY literal e inclui rollback especial reversível. Código/testes preparados, CI pendente e nenhuma execução host. |
+| 1.75 | 22/12/2026 | Aprova a transição explícita legacy→identity-v3 na CI #110 (Python 3.12/3.14): mantém drop-ins por KEEP, atualiza manifesto, move o journal antigo para backup transacional e oferece rollback especial ao legado. Publica o handoff para confirmação interativa no host; nenhuma migração executada ainda. |
 
 **Fim da especificação mestre do projeto setup.**
