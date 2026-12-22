@@ -76,6 +76,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [069_ci_aprovada_handoff_geracoes_identity_mutation_fase08_2026-12-22.md](stats/069_ci_aprovada_handoff_geracoes_identity_mutation_fase08_2026-12-22.md): registra a CI aprovada do journal v3/handoff com Python 3.12 e 3.14, compileall, Bash e suíte completa PASS.
   - [070_integracao_fase08_transacao_identity_v3_2026-12-22.md](stats/070_integracao_fase08_transacao_identity_v3_2026-12-22.md): migra sync e rollback para o transactor v3, inclui o manifesto na transação, preserva legado apenas como no-op exato e adiciona testes de integração; CI pendente.
   - [071_reancoragem_keep_rollback_fase08_2026-12-22.md](stats/071_reancoragem_keep_rollback_fase08_2026-12-22.md): reancora por KEEP os objetos restaurados após rollback, mantém journal em rollback KEEP-only e adiciona cobertura para sincronização subsequente; CI pendente.
+  - [072_gate_migracao_kando_fase08_2026-12-22.md](stats/072_gate_migracao_kando_fase08_2026-12-22.md): exige a regra substituta no catálogo antes de remover o override Kando exato, aplica gate no dry-run e antecipa o preflight de pendências; CI pendente.
 
 
 

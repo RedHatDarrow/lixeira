@@ -1118,6 +1118,9 @@ def _requests_for_identity_sync(
     if legacy_key not in operations:
         legacy_identity = _capture_target_identity(systemd_root, legacy_target)
         if legacy_identity is not None:
+            new_kando_rule = f"app-menu.kando.Kando-.scope.d/{DROPIN_BASENAME}"
+            if new_kando_rule not in desired:
+                fail("Kando legacy override exists, but the catalogue does not generate its replacement scope rule; preserving the legacy file.")
             if not _identity_matches_text(legacy_identity, LEGACY_KANDO_SCOPE_CONTENT, legacy_identity.mode):
                 fail(f"Unrecognized Kando legacy override; preserving it: {legacy_target}")
             requests.append(IdentityMutationRequest(legacy_target, "REMOVE", expected_before=legacy_identity))
@@ -1186,6 +1189,9 @@ def _dry_run_without_state(
     legacy_target = target_path(systemd_dir, LEGACY_KANDO_SCOPE_REL)
     legacy_identity = _capture_target_identity(systemd_dir, legacy_target)
     if legacy_identity is not None:
+        new_kando_rule = f"app-menu.kando.Kando-.scope.d/{DROPIN_BASENAME}"
+        if new_kando_rule not in desired:
+            fail("Kando legacy override exists, but the catalogue does not generate its replacement scope rule; preserving the legacy file.")
         if not _identity_matches_text(legacy_identity, LEGACY_KANDO_SCOPE_CONTENT, legacy_identity.mode):
             fail(f"Unrecognized Kando legacy override; preserving it: {legacy_target}")
         info(f"[REMOVE] {legacy_target} (payload legado exato)")
@@ -1212,6 +1218,8 @@ def sync_catalogue(
 
     desired, _unit_groups = build_desired(data)
     pending = identify_pending(data)
+    if mode == "install" and pending:
+        fail("Instalação bloqueada: há aplicativos prioritários sem nomes de unidades confirmados.")
     probe_file = systemd_dir / "app-.service.d" / "10-prefix-probe.conf"
     if probe_file.exists() or probe_file.is_symlink():
         fail(f"O drop-in experimental app-.service.d/10-prefix-probe.conf ainda existe: {probe_file}. Remova o teste antes de sincronizar.")

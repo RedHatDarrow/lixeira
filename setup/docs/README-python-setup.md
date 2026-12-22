@@ -391,6 +391,9 @@ A new identity-v3 manifest without its journal, a journal without its matching
 manifest, or coexistence with a legacy transaction all fail closed.
 
 Only the exact known Kando legacy payload at its fixed path may be removed
+and only when the current catalogue also generates the replacement Kando scope
+drop-in. The dry-run applies the same gate. If no replacement rule is generated,
+the legacy object is preserved and synchronization is refused. 
 during the first identity-v3 sync. A different payload is preserved and blocks
 the operation; an absent legacy file is never recreated. The TOML catalogue
 is unchanged. After rolling back a committed update, the phase-08 adapter re-anchors the

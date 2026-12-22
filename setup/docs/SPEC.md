@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.55  
+**Versão:** 1.56  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -590,6 +590,8 @@ Compatibilidade legada é deliberadamente estrita:
 O único arquivo legado que pode ser removido na migração inicial é o override Kando com payload exato e caminho fixo previsto na especificação. Payload diferente é preservado e interrompe a sincronização. A ausência do override não cria esse arquivo. O catálogo TOML não foi modificado.
 
 A CI desta integração ainda está pendente. A suíte específica adiciona cenários de primeira instalação, atualização/rollback, estado legado exato e divergente, recusa de adoção, migração Kando exata e dry-run sem escrita. Não executar \`sync --install\` ou \`sync --rollback\` no host antes da CI e de um coletor somente leitura.
+
+O override Kando só é elegível à remoção quando o catálogo também gera a regra de scope substituta exata; o dry-run aplica a mesma condição. Um override sem regra substituta é preservado e bloqueia a operação.
 
 ### 8.13 Preservação do estado gerenciado após rollback da fase 08
 
@@ -1469,5 +1471,6 @@ oomctl --no-pager dump
 | 1.53 | 22/12/2026 | Registra CI aprovada do journal v3/handoff de gerações em Python 3.12/3.14, compileall, sintaxe Bash e suíte completa (workflow 50990943808). |
 | 1.54 | 22/12/2026 | Integra a fase 08 ao journal identity-v3 para arquivos e manifesto, com legado estrito no-op/rollback recusado e 7 testes de integração adicionados; CI pendente. |
 | 1.55 | 22/12/2026 | Preserva o estado gerenciado após rollback da fase 08 por reancoragem KEEP identity-safe e torna rollback de geração somente KEEP um no-op; CI pendente. |
+| 1.56 | 22/12/2026 | Exige regra substituta de scope Kando no catálogo antes de remover o override legado; aplica o mesmo gate no dry-run e bloqueia instalação com aplicativos pendentes antes de criar estado. |
 
 **Fim da especificação mestre do projeto setup.**

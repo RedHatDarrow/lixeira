@@ -349,6 +349,7 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         )
         cls.phase = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
+        sys.modules[spec.name] = cls.phase
         spec.loader.exec_module(cls.phase)
 
     def setUp(self) -> None:
@@ -535,6 +536,13 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
 
     def test_exact_kando_legacy_override_is_removed_in_same_transaction(self) -> None:
+        self.data["applications"].append({
+            "id": "kando",
+            "name": "Kando",
+            "group": "interactive",
+            "service_units": [],
+            "scope_units": ["app-menu.kando.Kando-.scope"],
+        })
         legacy = self.systemd / self.phase.LEGACY_KANDO_SCOPE_REL
         legacy.parent.mkdir(parents=True, exist_ok=True)
         legacy.write_text(self.phase.LEGACY_KANDO_SCOPE_CONTENT, encoding="utf-8")
