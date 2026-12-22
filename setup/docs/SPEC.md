@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.70  
+**Versão:** 1.71  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -115,7 +115,8 @@ setup/
 │       ├── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
 │       ├── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
 │       ├── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
-│       └── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
+│       ├── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
+│       └── 013_status_ci_auditoria_scopes_2026-12-22.md (CI #105 aprovada em Python 3.12/3.14; handoff host pronto)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -682,7 +683,9 @@ O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py`:
 - descarta os nomes dinâmicos, PIDs, descrições, caminhos de cgroup, argumentos de processos, variáveis de ambiente e nomes de unidades fora da allowlist. Scopes não classificados contribuem somente para uma contagem agregada;
 - não executa status/dry-run da fase 08, não inicia/para/recarrega unidades e não altera catálogo, drop-ins, propriedades ou cgroups.
 
-O relatório vai para `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A coleta é uma fotografia das unidades carregadas no instante da execução: contagem zero não prova ausência histórica. Para observar os casos conhecidos, executar como usuário normal na sessão gráfica habitual com as aplicações relevantes abertas; o caso Ghostty precisa reproduzir o caminho de lançamento via Rofi que originou o scope histórico. Não iniciar transferências ou workloads artificiais apenas para a coleta. A auditoria de host continua pendente.
+O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` foi preparado e passou na CI #105 (workflow `51172357858`), com jobs Python 3.12 e 3.14 aprovados, incluindo compilação, sintaxe Bash e suíte completa. A preparação está registrada em `stats/012`; este registro 013 confirma a aprovação CI. A coleta no host ainda não foi executada e dependerá do handoff com `NEXT.sh`.
+
+O relatório vai para `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A coleta é uma fotografia do gerenciador do usuário no instante da execução. Para Ghostty, observar o mesmo caminho via Rofi do registro histórico; não iniciar transferências nem carga artificial. Não alterar `data/app-policy.toml` antes de revisar o relatório 013.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1423,7 +1426,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
 18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
-20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium, Firefox, Dolphin/KIO, Ghostty e outras unidades transitórias; o coletor read-only 012 está preparado e aguardando validação CI/handoff host. Alterar o TOML só com evidência real.
+20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium, Firefox, Dolphin/KIO, Ghostty e outras unidades transitórias; coletor read-only 012 aprovado na CI #105 (Python 3.12/3.14), handoff host preparado. A auditoria atual ainda está pendente. Alterar o TOML só com evidência real.
 21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
 22. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
 23. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
@@ -1571,5 +1574,6 @@ oomctl --no-pager dump
 | 1.68 | 22/12/2026 | Aprova a manutenção restrita e o parser legado nas CI #98/#101 e registra o handoff final que ajusta somente o modo do diretório privado antes de repetir status/dry-run. |
 | 1.69 | 22/12/2026 | Registra a manutenção restrita aplicada com identidade preservada e a validação host read-only da fase 08: 65 fontes compiladas, 330 testes, nove drop-ins EXACT, status/dry-run e snapshot PASS; mantém o estado legado sem conversão e fecha o handoff removendo NEXT.sh. |
 | 1.70 | 22/12/2026 | Especifica o coletor sanitizado 012 para auditoria de scopes transitórios: allowlist de unidades, consulta somente de propriedades fixas, agregação sem PIDs/nomes dinâmicos e validação pelo matcher real da fase 08; revisão host pendente. |
+| 1.71 | 22/12/2026 | Registra aprovação da CI #105 em Python 3.12/3.14 para o coletor read-only de scopes transitórios e confirma que a coleta host está pronta para handoff; nenhuma política do catálogo foi alterada. |
 
 **Fim da especificação mestre do projeto setup.**

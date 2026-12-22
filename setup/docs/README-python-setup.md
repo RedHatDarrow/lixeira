@@ -375,7 +375,7 @@ O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` foi preparado
 
 O relatório previsto é `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A execução não chama install/rollback, status/dry-run da fase 08, Polkit, sudo, systemd reload/start/stop, set-property ou o runner. Somente o arquivo sanitizado é criado. O snapshot é instantâneo: contagem zero não prova ausência histórica. Para Ghostty, usar o mesmo caminho via Rofi que originou o scope histórico; não iniciar cargas artificiais.
 
-A coleta host depende da CI e do handoff final com `NEXT.sh`. Não alterar `data/app-policy.toml` até revisar o relatório.
+A CI #105 (`51172357858`) aprovou os jobs Python 3.12 e 3.14, incluindo compilação, sintaxe Bash e suíte completa. O código está versionado e o próximo commit será o handoff final com `NEXT.sh`; a coleta host ainda não foi executada. O relatório sanitizado será `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. Não alterar `data/app-policy.toml` até revisar esse relatório.
 
 ## Runner
 
