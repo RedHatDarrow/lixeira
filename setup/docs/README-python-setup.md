@@ -375,7 +375,9 @@ O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` foi preparado
 
 O relatório previsto é `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A execução não chama install/rollback, status/dry-run da fase 08, Polkit, sudo, systemd reload/start/stop, set-property ou o runner. Somente o arquivo sanitizado é criado. O snapshot é instantâneo: contagem zero não prova ausência histórica. Para Ghostty, usar o mesmo caminho via Rofi que originou o scope histórico; não iniciar cargas artificiais.
 
-As CI #105 (`51172357858`) e #106 (`51173191661`) aprovaram Python 3.12 e 3.14, incluindo compilação, sintaxe Bash e suíte completa. O handoff final está publicado. Na raiz do repositório, executar `./NEXT.sh` como usuário normal na sessão gráfica habitual, sem sudo. O script executa somente `tools/info/012_auditar_scopes_transitorios_readonly.py`; o relatório sanitizado será `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. Não executar comandos de alteração, install/rollback ou o runner central. Não alterar `data/app-policy.toml` até revisar esse relatório.
+A coleta host de 22/12/2026 (`log/info/013_auditar_scopes_transitorios_20261222T215216_217743Z.txt`) passou: 6 scopes e 3 serviços allowlisted foram consultados sem falhas. Três scopes Kitty estavam em `app-interactive.slice` mas com preferência `none`; um scope Vivaldi e um Chromium estavam em `app.slice` sem regra explícita; Kando estava alinhado. Quatro scopes não allowlisted foram descartados sem nomes. Dolphin/Ghostty/Firefox não apareceram nesta fotografia; KIO não foi confirmado.
+
+O catálogo não foi alterado. O host continua em estado legado content-only, sem journal identity-v3; a fase 08 só aceita esse estado como no-op exato e recusa qualquer drift do TOML. A etapa seguinte é projetar/testar uma transição explicitamente autorizada e identity-safe, sem adoção automática. Até essa transição ser aprovada, não modificar `data/app-policy.toml` nem executar `sync --install`/`sync --rollback`. O `NEXT.sh` foi removido porque não há comando host pendente nesta etapa.
 
 ## Runner
 

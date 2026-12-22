@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.72  
+**Versão:** 1.73  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -117,7 +117,8 @@ setup/
 │       ├── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
 │       ├── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
 │       ├── 013_status_ci_auditoria_scopes_2026-12-22.md (CI #105 aprovada em Python 3.12/3.14; handoff host pronto)
-│       └── 014_status_handoff_auditoria_scopes_2026-12-22.md (handoff final com NEXT.sh para coleta host read-only)
+│       ├── 014_status_handoff_auditoria_scopes_2026-12-22.md (handoff final com NEXT.sh para coleta host read-only)
+│       └── 015_status_resultado_auditoria_scopes_2026-12-22.md (fotografia host de scopes/serviços e bloqueio de transição do estado legado)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -687,6 +688,31 @@ O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py`:
 O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` passou na CI #105 (workflow `51172357858`) e a atualização documental passou na CI #106 (workflow `51173191661`); ambas aprovaram Python 3.12 e 3.14. O handoff host final está registrado em `stats/014`, com `NEXT.sh` como último commit antes da execução.
 
 A partir da raiz do repositório, executar `./NEXT.sh` como usuário normal, na sessão gráfica habitual, sem sudo. O script muda para `setup/` e chama apenas o coletor 012. Ele grava o relatório sanitizado em `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. Para Ghostty, observar o mesmo caminho via Rofi do registro histórico; não iniciar transferências nem carga artificial. Não alterar `data/app-policy.toml` antes de revisar o relatório 013.
+
+### 8.27 Resultado da auditoria host de scopes transitórios
+
+O relatório sanitizado `log/info/013_auditar_scopes_transitorios_20261222T215216_217743Z.txt` foi coletado em 22/12/2026 às 21:52:16 UTC. O ambiente do user manager e a validação do catálogo passaram; as enumerações de scopes e serviços também passaram, sem falhas nas consultas individuais. `RESULTADO_GLOBAL: PASS` significa que a coleta terminou com integridade, não que todas as unidades estejam alinhadas com a política.
+
+**Scopes encontrados (6):**
+- Kitty: 3 ativos em `app-interactive.slice`, todos com `ManagedOOMPreference=none`, sem padrão explícito no catálogo.
+- Vivaldi: 1 ativo em `app.slice`, preferência `none`, sem regra explícita para scope. O serviço Vivaldi carregado estava alinhado com o grupo padrão graphical.
+- Chromium: 1 ativo em `app.slice`, preferência `none`, sem regra explícita para scope. O coletor agrega quatro formas possíveis de nome da família Chromium e não registra qual delas correspondeu; o prefixo real precisa ser identificado antes de cadastrar uma regra restrita.
+- Kando: 1 ativo em `app-interactive.slice`, preferência `avoid`, regra explícita e alinhamento PASS.
+
+Quatro scopes fora da allowlist foram descartados individualmente e só contribuíram para `scope_unclassified_total=4`; seus nomes não foram preservados. Não atribuir esses scopes a nenhum aplicativo.
+
+**Serviços encontrados (3):**
+- Kitty: 1 ativo, grupo interactive, `avoid`, regra explícita e alinhamento PASS.
+- Vivaldi: 1 ativo, grupo graphical, `none`, coberto pela regra genérica de serviços e alinhado.
+- Kando: 1 ativo, grupo interactive, `avoid`, regra explícita e alinhamento PASS.
+
+Não foram encontrados scopes ou serviços allowlisted de Dolphin, Ghostty ou Firefox nesta fotografia. Isso não contradiz as observações históricas dos scopes Dolphin/Ghostty; apenas indica que não estavam carregados no instante da coleta. O relatório não confirma um worker KIO de transferência.
+
+**Candidatos de política, ainda não aplicados:** Kitty poderia receber um prefixo explícito `kitty-.scope` em interactive; Vivaldi, `app-com.vivaldi.Vivaldi-.scope` em graphical. Para Chromium, identificar primeiro qual variante allowlisted foi observada. Dolphin e Ghostty continuam apoiados apenas por evidência histórica; KIO permanece por confirmar. Não criar regra genérica para scopes nem inferir cobertura por nome semelhante.
+
+**Bloqueio para qualquer mudança do TOML:** o host permanece no estado legado content-only da fase 08: `last-transaction.json` existe e o journal identity-v3 está ausente. O caminho atual aceita esse estado somente como no-op exato, exigindo o mesmo hash do catálogo, o mesmo conjunto de arquivos e conteúdo idêntico. Qualquer alteração no `app-policy.toml` faz `sync --dry-run` e `sync --install` recusarem a migração/update porque os arquivos legados não possuem identidades inode registradas. Rollback legado continua recusado. Portanto o catálogo e os drop-ins ficam inalterados até existir um procedimento de transição explicitamente aprovado, testado e recuperável; nenhuma adoção automática por igualdade de conteúdo é permitida.
+
+A auditoria não executou instalação, rollback, daemon-reload, start/stop/restart, set-property, Polkit ou sudo.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1427,12 +1453,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
 18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
-20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium, Firefox, Dolphin/KIO, Ghostty e outras unidades transitórias; CI #105/#106 aprovadas em Python 3.12/3.14 e handoff final com NEXT.sh publicado. Aguardando coleta host e revisão do relatório 013. Alterar o TOML só com evidência real.
-21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-22. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-23. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-24. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-25. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
+21. [ ] Projetar e testar uma transição explícita, identity-safe e recuperável do estado legado content-only da fase 08 para identity-v3. A transição deve preservar o princípio de não adotar arquivos automaticamente; exige revisão de risco e aprovação explícita antes de qualquer execução host. Só depois desbloquear mudanças em `app-policy.toml`.
+22. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
+23. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser aprovada e validada; manter o TOML atual enquanto o host estiver em legado estrito.
+24. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+25. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+26. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+27. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+28. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 
 ### 16.2 Saneamento dos runners
@@ -1449,8 +1478,8 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; o caminho de sincronização identity-v3 está integrado e a suíte automatizada inclui install/update/rollback temporários, recuperação KEEP, estado legado no-op/recusa e Kando exato. A validação host read-only final também passou: diretório privado em 0700, nove drop-ins EXACT, `sync --status`, `sync --dry-run` e snapshot PASS; CI #103 aprovada. O host permanece em estado legado content-only, com journal identity-v3 ausente; não converter/adotar esse estado nem executar install/rollback como teste. O próximo passo é a revisão baseada em evidência dos scopes/transientes de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox, Chromium).
-- Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
+- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; o caminho de sincronização identity-v3 está integrado e a suíte automatizada inclui install/update/rollback temporários, recuperação KEEP, estado legado no-op/recusa e Kando exato. A validação host read-only passou: diretório privado em 0700, nove drop-ins EXACT, `sync --status`, `sync --dry-run` e snapshot PASS; CI #103 aprovada. A auditoria posterior de scopes (relatório 013, CI #105–#108) encontrou scopes Kitty/Vivaldi/Chromium sem regra explícita, Kando alinhado e quatro scopes desconhecidos descartados; Dolphin/Ghostty/Firefox não estavam carregados e KIO não foi confirmado. O host permanece legado content-only, com journal identity-v3 ausente. Qualquer mudança no catálogo está bloqueada até projetar/testar uma transição explícita e recuperável que não faça adoção automática.
+- Aplicar os mapeamentos de scopes apenas após a transição legacy→identity-v3 ser aprovada; identificar antes a variante Chromium observada e manter Dolphin/KIO/Ghostty como pendências de evidência.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
 
@@ -1577,5 +1606,6 @@ oomctl --no-pager dump
 | 1.70 | 22/12/2026 | Especifica o coletor sanitizado 012 para auditoria de scopes transitórios: allowlist de unidades, consulta somente de propriedades fixas, agregação sem PIDs/nomes dinâmicos e validação pelo matcher real da fase 08; revisão host pendente. |
 | 1.71 | 22/12/2026 | Registra aprovação da CI #105 em Python 3.12/3.14 para o coletor read-only de scopes transitórios e confirma que a coleta host está pronta para handoff; nenhuma política do catálogo foi alterada. |
 | 1.72 | 22/12/2026 | Publica o handoff host final do coletor de scopes após as CI #105/#106 PASS em Python 3.12/3.14; NEXT.sh executa somente a auditoria sanitizada e fica como último commit antes da coleta. |
+| 1.73 | 22/12/2026 | Registra o resultado host da auditoria de scopes: 3 Kitty sem avoid, 1 Vivaldi e 1 Chromium não gerenciados, Kando alinhado e quatro scopes não classificados descartados. Bloqueia mudanças no TOML até existir transição explícita e identity-safe do journal legado; remove NEXT.sh após a coleta. |
 
 **Fim da especificação mestre do projeto setup.**
