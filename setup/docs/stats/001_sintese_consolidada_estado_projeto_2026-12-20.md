@@ -683,3 +683,14 @@ Não rodar sync --install ou sync --rollback; não chamar Polkit/pkexec/sudo; n�
 - **Resultado:** a falha do workflow #79 foi isolada ao import `os` ausente no harness e está corrigida. A fase 08 possui aprovação automatizada nos dois ambientes.
 - **Limite da evidência:** CI não valida o estado real do CachyOS. Nenhuma coleta host, instalação, rollback, chamada Polkit, reload ou alteração de configuração foi realizada; `NEXT.sh` continua ausente.
 - **Próximo passo:** auditoria estática dos helpers path-based, ancestry/TOCTOU, consistência manifesto/journal, callbacks e recuperação da fase 08. Depois, preparar somente a coleta host sanitizada de `sync --status` e `sync --dry-run`, com snapshots antes/depois.
+
+## 1.60 — Auditoria estática: identidade do manifesto no status (22/12/2026)
+
+- **Base:** branch `main`, HEAD `881f6f78c306c12b4429d38ae8aaef6c492ac64b`.
+- **Achado:** `_assert_identity_manifest_consistency()` validava o tipo do manifesto, a geração e o conjunto de caminhos, mas não comparava o objeto atual `manifest.json` com a identidade registrada no journal identity-v3.
+- **Impacto:** uma substituição do manifesto por outro inode com bytes, tamanho e modo idênticos podia passar pela verificação `sync --status`, que reportaria os drop-ins como `EXACT`. Os caminhos de dry-run/install já faziam a checagem de identidade posteriormente em `_requests_for_identity_sync()`; a lacuna era específica ao gate compartilhado de consistência antes do retorno antecipado do status.
+- **Correção:** o gate agora abre o diretório do estado com `DirectoryChain`, captura `manifest.json` por `capture_object_at()` e exige igualdade com a identidade efetiva do manifesto no journal. Substituições de inode, symlinks e hardlinks não reconhecidos falham fechadas.
+- **Regressão:** novo teste instala uma geração temporária, substitui o manifesto por um novo inode com conteúdo e modo idênticos e exige que `sync --status` recuse o estado.
+- **Validação:** commit de código/teste/documentação preparado para CI; resultado da matriz ainda pendente neste registro. Nenhum comando foi executado no host, nenhum install/rollback, systemctl, Polkit ou alteração de política ocorreu. `NEXT.sh` continua ausente; `SPEC.md` não foi alterada porque a correção reforça o contrato já estabelecido.
+- **Próximo passo:** verificar CI Python 3.12/3.14; concluir a auditoria de callbacks/recuperação e helpers path-based antes de preparar o coletor host estritamente read-only de `sync --status` e `sync --dry-run`.
+

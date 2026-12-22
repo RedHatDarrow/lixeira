@@ -321,11 +321,16 @@ suite all passed in both jobs. The missing os import was the only reported
 failure in the previous run; the correction is now CI-validated.
 
 Phase 08 has CI approval, but no phase-08 host collection has been performed.
-Do not run sync --install or sync --rollback on the host. Next steps are:
-statically audit the remaining path-based helpers, private-state ancestry
-and TOCTOU boundaries, manifest/journal consistency, callbacks and recovery;
-then prepare a sanitized read-only host collector for sync --status and
-sync --dry-run, with before/after snapshots.
+Static audit found that sync --status checked the identity-v3 manifest schema
+and managed-path set but did not compare the manifest file's current identity
+with the journal; an identical-content inode replacement could escape that
+read-only consistency check. The shared consistency gate now verifies the
+manifest through DirectoryChain/capture_object_at, and a regression test
+covers replacement by a new inode. This audit correction is pending CI.
+Do not run sync --install or sync --rollback on the host. Continue the static
+audit of callbacks/recovery and remaining path-based helpers, then prepare a
+sanitized read-only host collector for sync --status and sync --dry-run, with
+before/after snapshots.
 
 ## Runner
 

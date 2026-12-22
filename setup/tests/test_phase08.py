@@ -410,6 +410,23 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
         for rel in self.desired():
             self.assertTrue((self.systemd / rel).is_file())
 
+    def test_status_detects_replaced_manifest_inode_even_with_same_bytes(self) -> None:
+        self.install()
+        manifest_path = self.state / "manifest.json"
+        replacement = self.state / "manifest-replacement"
+        replacement.write_bytes(manifest_path.read_bytes())
+        replacement.chmod(0o600)
+        os.replace(replacement, manifest_path)
+        with self.assertRaises(self.phase.PolicyError):
+            self.phase.sync_catalogue(
+                self.data,
+                self.catalog,
+                self.systemd,
+                self.state,
+                "status",
+                no_reload=True,
+            )
+
     def test_second_sync_updates_and_rollback_restores_previous_policy(self) -> None:
         self.install()
         rel = "app-demo.service.d/90-cachyos-app-policy.conf"

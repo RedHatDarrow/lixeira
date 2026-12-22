@@ -1031,8 +1031,23 @@ def _assert_identity_manifest_consistency(
     operations = _journal_operations_by_path(journal)
     manifest_key = str(manifest_path.expanduser().absolute())
     manifest_operation = operations.get(manifest_key)
-    if manifest_operation is None or _effective_journal_identity(manifest_operation) is None:
+    manifest_identity = (
+        _effective_journal_identity(manifest_operation)
+        if manifest_operation is not None else None
+    )
+    if manifest_identity is None:
         fail("Identity journal does not manage the phase-08 manifest.")
+    try:
+        with DirectoryChain(manifest_path.parent) as manifest_directory:
+            actual_manifest_identity = capture_object_at(
+                manifest_directory.fd, manifest_path.name
+            )
+    except FileNotFoundError:
+        actual_manifest_identity = None
+    except Exception as exc:
+        fail(f"Cannot verify the identity-managed app-policy manifest safely: {exc}")
+    if actual_manifest_identity != manifest_identity:
+        fail("The identity-managed app-policy manifest changed outside the transaction.")
     systemd_root = systemd_dir.expanduser().absolute()
     recorded_files: set[str] = set()
     for path_key, operation in operations.items():
