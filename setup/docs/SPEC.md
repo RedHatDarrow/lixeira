@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.69  
+**Versão:** 1.70  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -114,7 +114,8 @@ setup/
 │       ├── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
 │       ├── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
 │       ├── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
-│       └── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
+│       ├── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
+│       └── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -176,7 +177,13 @@ setup/
 │   ├── test_runner.py
 │   ├── test_info_collector.py
 │   ├── test_info_collector_005.py
-│   └── test_info_collector_006.py
+│   ├── test_info_collector_006.py
+│   ├── test_info_collector_007.py
+│   ├── test_info_collector_008.py
+│   ├── test_info_collector_009.py
+│   ├── test_info_collector_010.py
+│   ├── test_info_collector_011.py
+│   └── test_info_collector_012.py
 └── tools/
     ├── info/
     │   ├── 001_estado_fase02.py
@@ -185,6 +192,12 @@ setup/
     │   ├── 004_inspectar_fase01_runtime_user_control.py
     │   ├── 005_validar_fase01_user_control_paths.py
     │   ├── 006_validar_fase04_readonly.py
+    │   ├── 007_validar_fase05_readonly.py
+    │   ├── 008_diagnosticar_fase05.py
+    │   ├── 009_auditar_fase07_readonly.py
+    │   ├── 010_auditar_fase08_readonly.py
+    │   ├── 011_inspecionar_metadados_fase08_readonly.py
+    │   ├── 012_auditar_scopes_transitorios_readonly.py
     │   └── README.md
     ├── maintenance/
     │   ├── 001_reparar_modo_diretorio_fase08.py
@@ -454,7 +467,7 @@ Cada grupo pode conter aplicações com vários templates, serviços e scopes. U
 
 O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback da transação se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
 
-A revisão estática registrada em stats/054 identificou que essa transação customizada ainda não satisfaz integralmente o contrato compartilhado de identidade: o journal guarda snapshots de conteúdo antes/depois, e a verificação de rollback não distingue uma substituição externa por inode diferente com bytes idênticos. Os modos sync --status e sync --dry-run também criam o diretório de estado e o arquivo de lock no fluxo atual. Até a revisão ser concluída, a fase 08 deve ser tratada como uma exceção especializada, sem declarar seu rollback seguro por identidade nem chamar esses modos de estritamente livres de escrita no filesystem. A IdentityFileTransaction atual é CREATE/KEEP-only e não pode ser usada sozinha para substituir a sincronização que também requer UPDATE/REMOVE.
+A lacuna de identidade registrada no diagnóstico histórico foi superada pela integração de `IdentityMutationTransaction` v3, que cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A validação host read-only da fase 08 foi concluída: `sync --status` e `sync --dry-run` passaram sem alterar snapshots. O host continua no formato legado content-only, aceito somente como no-op exato; não converter/adotar o legado nem executar install/rollback como teste. A revisão de scopes desta seção continua pendente e deve usar evidência atual antes de alterar o catálogo.
 
 ### 8.4 Limites e pendências de scopes
 
@@ -655,6 +668,21 @@ Em seguida, `log/info/010_fase08_auditoria_somente_leitura_20261222T205650_35203
 **Interpretação do estado legado:** o journal `identity-transaction.json` permaneceu ausente e `last-transaction.json` continuou sendo o registro legado somente leitura. O estado exato passou pela rota de no-op compatível; a indicação `NO_MANAGED_STATE` no dry-run não significa que a política tenha sido instalada nessa execução nem que o legado tenha sido convertido para identity-v3. Não houve `sync --install`, `sync --rollback`, reload/start systemd, Polkit ou sudo. A CI #103 (workflow `51167949418`) passou nos jobs Python 3.12 e 3.14.
 
 A validação read-only da fase 08 está concluída. O próximo item do plano é revisar scopes e unidades transitórias de aplicações usando evidência atual do host; o catálogo TOML só deve mudar quando o mapeamento real estiver comprovado.
+
+### 8.26 Preparação da auditoria read-only de scopes transitórios
+
+Os relatórios históricos registraram scopes transitórios de Dolphin, Ghostty, Kitty e Vivaldi, além de scopes desconhecidos que não devem ser atribuídos a esses aplicativos por semelhança de nome. A coleta nova deve confirmar apenas o estado atualmente carregado no gerenciador systemd do usuário.
+
+O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py`:
+- consulta `systemctl --user list-units --all` separadamente para `.scope` e `.service`;
+- filtra nomes em memória por padrões allowlisted para Dolphin, Ghostty, Kitty, Vivaldi, Chromium, Firefox, Kando e Rofi;
+- consulta somente `Id`, `LoadState`, `ActiveState`, `Slice` e `ManagedOOMPreference` das unidades correspondentes;
+- usa o matcher de padrões do componente `08_app_policy.py` para comparar o grupo esperado no TOML, sem duplicar a lógica de precedência;
+- grava apenas contagens agregadas por família, buckets fixos de slice/preferência e estados de alinhamento;
+- descarta os nomes dinâmicos, PIDs, descrições, caminhos de cgroup, argumentos de processos, variáveis de ambiente e nomes de unidades fora da allowlist. Scopes não classificados contribuem somente para uma contagem agregada;
+- não executa status/dry-run da fase 08, não inicia/para/recarrega unidades e não altera catálogo, drop-ins, propriedades ou cgroups.
+
+O relatório vai para `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A coleta é uma fotografia das unidades carregadas no instante da execução: contagem zero não prova ausência histórica. Para observar os casos conhecidos, executar como usuário normal na sessão gráfica habitual com as aplicações relevantes abertas; o caso Ghostty precisa reproduzir o caminho de lançamento via Rofi que originou o scope histórico. Não iniciar transferências ou workloads artificiais apenas para a coleta. A auditoria de host continua pendente.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1395,7 +1423,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
 18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
 19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
-20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias; alterar o TOML só com evidência real.
+20. [ ] Revisar scopes de Kitty, Vivaldi, Chromium, Firefox, Dolphin/KIO, Ghostty e outras unidades transitórias; o coletor read-only 012 está preparado e aguardando validação CI/handoff host. Alterar o TOML só com evidência real.
 21. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
 22. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
 23. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
@@ -1542,5 +1570,6 @@ oomctl --no-pager dump
 | 1.67 | 22/12/2026 | Corrige a fixture do teste de normalização do marcador OK legado, que antes continha escapes de nova linha literais e fazia o parser receber uma única linha. |
 | 1.68 | 22/12/2026 | Aprova a manutenção restrita e o parser legado nas CI #98/#101 e registra o handoff final que ajusta somente o modo do diretório privado antes de repetir status/dry-run. |
 | 1.69 | 22/12/2026 | Registra a manutenção restrita aplicada com identidade preservada e a validação host read-only da fase 08: 65 fontes compiladas, 330 testes, nove drop-ins EXACT, status/dry-run e snapshot PASS; mantém o estado legado sem conversão e fecha o handoff removendo NEXT.sh. |
+| 1.70 | 22/12/2026 | Especifica o coletor sanitizado 012 para auditoria de scopes transitórios: allowlist de unidades, consulta somente de propriedades fixas, agregação sem PIDs/nomes dinâmicos e validação pelo matcher real da fase 08; revisão host pendente. |
 
 **Fim da especificação mestre do projeto setup.**

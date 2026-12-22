@@ -369,6 +369,14 @@ The subsequent read-only report `log/info/010_fase08_auditoria_somente_leitura_2
 
 The host remains in the legacy content-only state: `last-transaction.json` is retained read-only and the identity-v3 journal was absent during the maintenance preflight. The exact legacy no-op result does not mean that this run installed the policy or converted legacy state. No `sync --install`, `sync --rollback`, systemd reload/start, Polkit, or sudo was run. The next planned task is an evidence-based review of transient application scopes before changing the catalogue.
 
+## Auditoria de scopes transitórios — coleta host pendente
+
+O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` foi preparado para fotografar scopes e serviços carregados no `systemd --user`. Ele filtra famílias allowlisted, consulta apenas `Id`, `LoadState`, `ActiveState`, `Slice` e `ManagedOOMPreference`, e grava agregados sem nomes dinâmicos/PIDs. O matcher de `08_app_policy.py` é reutilizado para verificar o grupo esperado do catálogo. Scopes sem regra explícita permanecem `UNDECLARED`; não se infere regra genérica.
+
+O relatório previsto é `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. A execução não chama install/rollback, status/dry-run da fase 08, Polkit, sudo, systemd reload/start/stop, set-property ou o runner. Somente o arquivo sanitizado é criado. O snapshot é instantâneo: contagem zero não prova ausência histórica. Para Ghostty, usar o mesmo caminho via Rofi que originou o scope histórico; não iniciar cargas artificiais.
+
+A coleta host depende da CI e do handoff final com `NEXT.sh`. Não alterar `data/app-policy.toml` até revisar o relatório.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by

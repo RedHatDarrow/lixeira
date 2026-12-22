@@ -1,0 +1,274 @@
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+PROJECT = Path(__file__).resolve().parents[1]
+COLLECTOR_PATH = PROJECT / "tools/info/012_auditar_scopes_transitorios_readonly.py"
+SPEC = importlib.util.spec_from_file_location("transient_scope_readonly_collector", COLLECTOR_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Unable to load transient-scope collector")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+class TransientScopeCollectorTests(unittest.TestCase):
+    def test_matches_only_allowlisted_dynamic_scope_names(self) -> None:
+        examples = {
+            "app-org.kde.dolphin-25454.scope": "dolphin",
+            "app-ghostty-surface-transient-329161.scope": "ghostty",
+            "kitty-328100-0.scope": "kitty",
+            "app-com.vivaldi.Vivaldi-9812.scope": "vivaldi",
+            "app-org.chromium.Chromium-1234.scope": "chromium",
+            "app-com.google.Chrome-1234.scope": "chromium",
+            "app-org.mozilla.firefox-1234.scope": "firefox",
+            "app-menu.kando.Kando-3827.scope": "kando",
+        }
+        for unit, family in examples.items():
+            with self.subTest(unit_class=family):
+                self.assertEqual(MODULE.identify_family(unit, "scope"), family)
+
+    def test_rejects_unknown_or_near_match_scope_names(self) -> None:
+        for unit in (
+            "init.scope",
+            "tmux-spawn-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope",
+            "app-desktop\\x2dplus-281129.scope",
+            "app-org.kde.dolphin-123.scope.extra",
+            "app-org.kde.dolphin-x.scope",
+        ):
+            with self.subTest(unit=unit):
+                self.assertIsNone(MODULE.identify_family(unit, "scope"))
+
+    def test_matches_known_launcher_service_templates_only(self) -> None:
+        self.assertEqual(MODULE.identify_family("app-Hyprland-kitty@abc.service", "service"), "kitty")
+        self.assertEqual(MODULE.identify_family("app-Hyprland-vivaldi-stable@abc.service", "service"), "vivaldi")
+        self.assertIsNone(MODULE.identify_family("random-background.service", "service"))
+
+    def test_unit_listing_discards_descriptions_and_keeps_only_first_column(self) -> None:
+        output = (
+            "app-org.kde.dolphin-123.scope loaded active running private description /home/private\n"
+            "kitty-111-0.scope loaded active running private child process: 222 launched by: 111\n"
+            "not-a-scope.service loaded active running private\n"
+        )
+        units = MODULE.parse_unit_listing(output, ".scope")
+        self.assertEqual(
+            units,
+            ["app-org.kde.dolphin-123.scope", "kitty-111-0.scope"],
+        )
+        self.assertNotIn("private", str(units))
+        self.assertNotIn("/home", str(units))
+
+    def test_slice_and_oom_values_are_mapped_to_fixed_buckets(self) -> None:
+        self.assertEqual(MODULE.slice_code("app.slice"), "APP")
+        self.assertEqual(MODULE.slice_code("app-interactive.slice"), "APP_INTERACTIVE")
+        self.assertEqual(MODULE.slice_code("/user.slice/user-1000.slice/app.slice"), "OTHER")
+        self.assertEqual(MODULE.oom_code("avoid"), "AVOID")
+        self.assertEqual(MODULE.oom_code("none"), "NONE")
+        self.assertEqual(MODULE.oom_code("private-value"), "OTHER")
+
+    def test_systemctl_commands_are_read_only_and_unit_arguments_are_separated(self) -> None:
+        listing = MODULE.list_command("scope")
+        self.assertEqual(listing[:4], ["systemctl", "--user", "--no-pager", "list-units"])
+        self.assertIn("--all", listing)
+        self.assertIn("--type=scope", listing)
+        showing = MODULE.show_command("kitty-111-0.scope")
+        self.assertIn("show", showing)
+        self.assertIn("--", showing)
+        self.assertEqual(showing[-1], "kitty-111-0.scope")
+        for forbidden in ("start", "stop", "restart", "daemon-reload", "set-property"):
+            self.assertNotIn(forbidden, listing + showing)
+        with self.assertRaises(ValueError):
+            MODULE.show_command("bad\nunit.scope")
+
+    def test_parse_properties_rejects_missing_and_duplicate_allowlisted_fields(self) -> None:
+        valid = (
+            "Id=kitty-111-0.scope\n"
+            "LoadState=loaded\n"
+            "ActiveState=active\n"
+            "Slice=app-interactive.slice\n"
+            "ManagedOOMPreference=none\n"
+        )
+        self.assertIsNotNone(MODULE.parse_properties(valid))
+        self.assertIsNone(MODULE.parse_properties(valid + "ActiveState=inactive\n"))
+        self.assertIsNone(MODULE.parse_properties("Id=kitty-111-0.scope\n"))
+
+    def test_catalogue_expectation_uses_production_pattern_matcher(self) -> None:
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        self.assertEqual(
+            MODULE.catalogue_expectation(
+                "app-menu.kando.Kando-3827.scope",
+                "scope",
+                module,
+                catalogue,
+                patterns,
+            ),
+            ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
+        )
+        self.assertEqual(
+            MODULE.catalogue_expectation(
+                "app-org.kde.dolphin-25454.scope",
+                "scope",
+                module,
+                catalogue,
+                patterns,
+            ),
+            ("UNDECLARED", "UNSET", "UNSET"),
+        )
+
+    def test_default_app_service_uses_catalogue_default_group(self) -> None:
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        self.assertEqual(
+            MODULE.catalogue_expectation(
+                "app-Hyprland-firefox@session.service",
+                "service",
+                module,
+                catalogue,
+                patterns,
+            ),
+            ("DEFAULT_SERVICE", "APP_GRAPHICAL", "NONE"),
+        )
+
+    def test_registered_kando_scope_can_be_verified_aligned(self) -> None:
+        output = (
+            "Id=app-menu.kando.Kando-3827.scope\n"
+            "LoadState=loaded\n"
+            "ActiveState=active\n"
+            "Slice=app-interactive.slice\n"
+            "ManagedOOMPreference=avoid\n"
+        )
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        with patch.object(MODULE, "run_command", return_value=MODULE.CommandResult(0, output)):
+            observed = MODULE.observe_unit(
+                "app-menu.kando.Kando-3827.scope",
+                "scope",
+                "kando",
+                env={},
+                module=module,
+                catalogue=catalogue,
+                patterns=patterns,
+            )
+        self.assertEqual(observed.query_state, "PASS")
+        self.assertEqual(observed.slice_code, "APP_INTERACTIVE")
+        self.assertEqual(observed.oom_code, "AVOID")
+        self.assertEqual(observed.catalogue_code, "EXPLICIT")
+        self.assertEqual(observed.alignment_code, "ALIGNED")
+
+    def test_observation_redacts_dynamic_unit_id_and_compares_policy(self) -> None:
+        output = (
+            "Id=kitty-123456-0.scope\n"
+            "LoadState=loaded\n"
+            "ActiveState=active\n"
+            "Slice=app.slice\n"
+            "ManagedOOMPreference=none\n"
+        )
+        result = MODULE.CommandResult(0, output)
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        with patch.object(MODULE, "run_command", return_value=result):
+            observed = MODULE.observe_unit(
+                "app-menu.kando.Kando-987654.scope",
+                "scope",
+                "kando",
+                env={},
+                module=module,
+                catalogue=catalogue,
+                patterns=patterns,
+            )
+        self.assertEqual(observed.query_state, "IDENTITY_MISMATCH")
+        self.assertNotIn("987654", str(observed))
+
+    def test_render_report_contains_only_aggregates_and_fixed_values(self) -> None:
+        records = [
+            MODULE.UnitObservation(
+                family="dolphin",
+                query_state="PASS",
+                load_state="LOADED",
+                active_state="ACTIVE",
+                slice_code="APP",
+                oom_code="NONE",
+                catalogue_code="UNDECLARED",
+                alignment_code="UNDECLARED",
+            )
+        ]
+        report = MODULE.render_report(
+            collected_at="2026-12-22T00:00:00+00:00",
+            environment="READY",
+            catalogue_state="PASS",
+            scope_state="PASS",
+            scope_observations=records,
+            unclassified_scopes=3,
+            service_state="PASS",
+            service_observations=[],
+        )
+        self.assertIn("scope_dolphin_count: 1", report)
+        self.assertIn("scope_dolphin_slice_distribution: APP=1", report)
+        self.assertIn("RESULTADO_GLOBAL: PASS", report)
+        for private_value in ("25454", "kitty-123456", "app-org.kde.dolphin-", "/home/", "ControlGroup"):
+            self.assertNotIn(private_value, report)
+
+    def test_global_result_fails_when_collection_could_not_query_the_manager(self) -> None:
+        report = MODULE.render_report(
+            collected_at="2026-12-22T00:00:00+00:00",
+            environment="INCOMPLETE",
+            catalogue_state="PASS",
+            scope_state="NOT_RUN",
+            scope_observations=[],
+            unclassified_scopes=0,
+            service_state="NOT_RUN",
+            service_observations=[],
+        )
+        self.assertIn("RESULTADO_GLOBAL: FAIL", report)
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", report)
+
+    def test_report_file_is_private_and_unique(self) -> None:
+        with TemporaryDirectory() as temporary:
+            report_dir = Path(temporary) / "log" / "info"
+            report_dir.mkdir(parents=True, mode=0o755)
+            report_dir.chmod(0o755)
+            with patch.object(MODULE, "REPORT_DIR", report_dir):
+                path = MODULE.write_report("sanitized\n")
+            self.assertEqual(path.read_text(encoding="utf-8"), "sanitized\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_user_manager_can_use_default_bus_when_environment_variable_is_absent(self) -> None:
+        with patch.dict(os.environ, {"XDG_RUNTIME_DIR": "/run/user/1234"}, clear=True):
+            env = MODULE.minimal_environment(Path("/home/private"))
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
+        self.assertEqual(MODULE.environment_state(env), "READY")
+
+    def test_environment_requires_user_session_bus_but_never_reports_values(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "XDG_RUNTIME_DIR": "/run/user/1234",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1234/bus",
+            },
+            clear=True,
+        ):
+            env = MODULE.minimal_environment(Path("/home/private"))
+        self.assertEqual(MODULE.environment_state(env), "READY")
+        report = MODULE.render_report(
+            collected_at="2026-12-22T00:00:00+00:00",
+            environment="READY",
+            catalogue_state="PASS",
+            scope_state="PASS",
+            scope_observations=[],
+            unclassified_scopes=0,
+            service_state="PASS",
+            service_observations=[],
+        )
+        self.assertNotIn("1234", report)
+        self.assertNotIn("/home/private", report)
+
+
+if __name__ == "__main__":
+    unittest.main()

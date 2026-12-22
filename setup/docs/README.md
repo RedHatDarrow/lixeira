@@ -15,6 +15,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/009_status_fixture_parser_2026-12-22.md](stats/009_status_fixture_parser_2026-12-22.md): correção da fixture de teste para usar separadores de linha reais.
 - [stats/010_status_handoff_correcao_fase08_2026-12-22.md](stats/010_status_handoff_correcao_fase08_2026-12-22.md): instruções para correção condicional do modo privado e auditoria status/dry-run.
 - [stats/011_status_fase08_validacao_host_2026-12-22.md](stats/011_status_fase08_validacao_host_2026-12-22.md): resultado da manutenção restrita e da auditoria read-only final da fase 08.
+- [stats/012_status_preparacao_auditoria_scopes_2026-12-22.md](stats/012_status_preparacao_auditoria_scopes_2026-12-22.md): contrato, allowlist e testes da auditoria de scopes; coleta host pendente.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 
