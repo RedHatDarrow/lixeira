@@ -57,6 +57,7 @@ Esta pasta reúne as especificações, decisões, instruções e registros hist�
   - [050_inferencia_ativacao_transacao_identidade_2026-12-22.md](stats/050_inferencia_ativacao_transacao_identidade_2026-12-22.md): infere activation_required a partir dos callbacks supplied para preservar o comportamento transacional existente e o retry de ativação.
   - [051_migracao_fase07_python_transacao_identidade_2026-12-22.md](stats/051_migracao_fase07_python_transacao_identidade_2026-12-22.md): migra a fase 07 para Python com journal por identidade, compatibilidade estrita do legado e status/dry-run sem escrita privada.
   - [052_coletor_fase07_python_readonly_2026-12-22.md](stats/052_coletor_fase07_python_readonly_2026-12-22.md): atualiza o coletor 009 para status/dry-run Python, leitura sanitizada do manifesto por identidade e comparação de snapshots antes/depois.
+  - [053_preparacao_coleta_host_fase07_ci_aprovada_2026-12-22.md](stats/053_preparacao_coleta_host_fase07_ci_aprovada_2026-12-22.md): registra a CI 209/209 em Python 3.12/3.14 e a preparação final do NEXT.sh somente leitura.
 
 
 

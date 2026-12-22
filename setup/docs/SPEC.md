@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.36  
+**Versão:** 1.37  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -722,7 +722,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
-| 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction, compatibilidade FORMAT=2 estrita e status/dry-run sem escrita privada; CI e host read-only pendentes |
+| 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI PASS (209 testes em Python 3.12 e 3.14); coleta host somente leitura pendente |
 | 08 — catálogo de apps | src/08_app_policy.py | instalado; 10 apps, 3 grupos, 9 drop-ins gerenciados | CLI especializado; sync --install incluído no registry |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
@@ -952,7 +952,7 @@ O componente Python usa run_installer e setup_core. Faz dry-run por padrão, ofe
 
 Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
 
-### 11.6 Fase 07 — app subtree (Python; transação por identidade; validação pendente)
+### 11.6 Fase 07 — app subtree (Python; transação por identidade; CI aprovada; coleta host pendente)
 
 A política aprovada permanece byte a byte:
 - app.slice MemoryLow=2G;
@@ -991,9 +991,12 @@ usa baseline dos valores systemd/cgroup pré-instalação e mantém
 repetir a recuperação.
 
 O script `src/07_app_memory_slices.sh` é agora um stub não-executável. A fase
-Python está no runner depois das fases 02 e 06; a fase 08 depende dela. A CI e
-uma nova coleta host somente leitura ainda precisam ser concluídas antes de
-considerar a migração validada. Nenhum install/rollback host foi executado
+Python está no runner depois das fases 02 e 06; a fase 08 depende dela. A CI
+`50966482678` passou em Python 3.12 e 3.14, com 209 testes em cada ambiente,
+`compileall` e sintaxe Bash aprovados. O coletor 009 foi adaptado para executar
+somente `--status` e `--dry-run` Python, ler o manifesto por identidade sem
+expor conteúdo e verificar snapshots dos caminhos antes/depois. Falta apenas
+a nova coleta host somente leitura. Nenhum install/rollback host foi executado
 durante a implementação.
 
 ### 11.7 Fase 08 — catálogo especializado
@@ -1229,7 +1232,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 5. [x] Concluir a inspeção da proveniência user.control da fase 01. O relatório `log/info/003_fase01_user_control_completo_20261221T040633_387791Z.txt` consultou `session.slice` com sucesso e não encontrou nenhum `DropInPath` contendo `user.control` (zero em todas as origens); `MemorySwapMax=0`, `CPUWeight=500` e `NeedDaemonReload=no` permaneceram reportados. A conclusão vale para o estado observado; os seis outros DropInPaths não foram inspecionados pelo coletor. Nenhum override foi removido/recriado e nenhum install/rollback foi executado. O `NEXT.sh` de coleta foi removido antes deste commit.
 6. [x] Migrar a fase 04 para Python com helper root transacional, CLI somente leitura e rollback por identidade. CI e host: 106 testes, 41 fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot foi executada. O NEXT.sh foi removido após a revisão dos relatórios 004.
 7. [x] Migrar o código da fase 05 sysctl/Udev para Python, helper root fixo/autenticado, no-replace e journal por inode; atualizar runner, stub e testes. CI e validação host somente leitura aprovadas. O journal Bash legado é aceito somente em status/dry-run/install no-op; rollback legado permanece bloqueado por ausência de inode. Nenhum install/rollback foi executado no host.
-8. [x] Concluir a auditoria somente leitura e migrar a fase 07 para Python: preservar os valores instalados, registrar CREATE por identidade, manter KEEP preexistente sem ownership, reconhecer FORMAT=2 apenas em leitura/install no-op e bloquear rollback legado. [ ] Validar a migração pela CI Python 3.12/3.14 e por nova coleta host somente leitura de --status/--dry-run, sem instalar ou reverter.
+8. [x] Concluir a auditoria somente leitura, migrar a fase 07 para Python e aprovar a matriz CI: preservar a política aplicada, registrar CREATE por identidade, manter KEEP preexistente sem ownership, reconhecer FORMAT=2 apenas em leitura/install no-op e bloquear rollback legado. A CI `50966482678` passou com 209 testes em Python 3.12 e 3.14. [ ] Executar a nova coleta host somente leitura de `--status`/`--dry-run`, sem instalar ou reverter.
 9. Rever integração de 08_app_policy.py com o contrato comum sem quebrar suas funções de catálogo.
 10. Revisar scopes de Kitty, Vivaldi, Chromium e outras unidades transitórias, especialmente a diferença de preference entre o serviço Kitty e seu scope filho.
 11. Retomar as fases funcionais 09/10 somente após reexaminar o código atual e especificar claramente o que ainda falta.
@@ -1249,8 +1252,8 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência user.control foi examinada pelo coletor 005: o relatório 003 não encontrou DropInPaths dessa classe em `session.slice` no instante da consulta. A camada não foi removida/recriada e não se presume ausência histórica ou futura.
 - A fase 04 foi migrada para Python com helper root transacional e CLI `--dry-run`, `--status`, `--install` e `--rollback`. CI e host passaram: 106 testes, 41 fontes compiladas em memória, `--status PASS` e `--dry-run PASS` em duas coletas. A política permaneceu intacta; não houve install, rollback, reload ou alteração do zram ativo. O NEXT.sh foi removido antes do commit de fechamento.
 - A fase 05 sysctl/Udev foi migrada para Python; o helper fixo root-owned é autenticado por payload imutável/SHA-256, a promoção usa no-replace e o journal root-owned registra inode, owner, modo, tamanho e hash. CI (153 testes) e validação somente leitura no CachyOS passaram. O journal Bash legado é reconhecido sem conversão; rollback desse formato continua bloqueado por falta de inode. Nenhuma instalação/rollback foi executada no host.
-- Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado:
-  - 07: app subtree, após revisar o relatório sanitizado 007 e corrigir o contrato transacional legado; não reinstalar política já aplicada.
+- A fase 07 (app subtree) já foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI `50966482678` passou com 209 testes em Python 3.12 e 3.14; aguarda somente a coleta host read-only do coletor 009. Não reinstalar a política já aplicada.
+- Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
 - Fase 08 permanece ferramenta especializada Python; não forçar sua integração universal sem preservar seu CLI.
 - Revisar scopes e workers de apps (Dolphin/KIO, Ghostty, Kitty, Vivaldi, Firefox) e fechar lacunas da seção 8.4.
@@ -1344,5 +1347,6 @@ oomctl --no-pager dump
 | 1.34 | 22/12/2026 | Registra activation_pending no journal quando arquivos gerenciados já afetaram systemd; rollback retry repete o callback de ativação até sucesso, mesmo depois de os arquivos já terem sido removidos. |
 | 1.35 | 22/12/2026 | Infere activation_required quando a transação recebe callback de ativação, preservando o contrato existente e permitindo recuperação persistente de falhas em reload/start. |
 | 1.36 | 22/12/2026 | Migra a fase 07 para Python com IdentityFileTransaction, compatibilidade FORMAT=2 sem rollback, baseline para recuperação e status/dry-run sem escrita privada; CI e validação host pendentes. |
+| 1.37 | 22/12/2026 | Registra CI da fase 07/coletor 009 aprovada: 209 testes em Python 3.12 e 3.14, compileall e Bash syntax PASS; próxima ação é coleta host somente leitura via NEXT.sh. |
 
 **Fim da especificação mestre do projeto setup.**

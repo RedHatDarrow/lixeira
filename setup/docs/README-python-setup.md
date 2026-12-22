@@ -259,6 +259,14 @@ pre-existing KEEP file to be already effective before applying CREATE files.
 The Bash file is a non-executing compatibility stub. The runner requires both
 phase 02 and phase 06 before phase 07; phase 08 depends on phase 07.
 
+Automated validation passed in GitHub Actions run `50966482678`: 209 tests
+passed under Python 3.12 and 209 under Python 3.14; `compileall` and Bash
+syntax validation also passed. The updated collector 009 invokes only this
+component's `--status` and `--dry-run`, reads the identity manifest without
+exposing content, and compares metadata snapshots before/after to detect
+writes. A fresh host-side read-only collection remains pending; do not run
+`--install`, `--rollback` or the central runner for this validation.
+
 ## Runner
 
 `src/setup.py` is the single orchestration entrypoint. It is not called by
