@@ -330,7 +330,9 @@ acceptance criteria are in docs/stats/061. This is a design decision only;
 only the low-level filesystem primitives are now implemented: `DirectoryChain`,
 `MutationObjectIdentity`, fd-relative capture/staging, hard-link no-replace, and
 `renameat2` exchange/no-replace. Fourteen primitive tests were added; see
-stats/062. The high-level transaction class, journal, recovery, rollback and
+stats/062. The first CI run `50974173750` found one fixture mode mismatch under
+`umask 077`; stats/063 records an explicit `chmod(0o644)` test-only fix. The
+high-level transaction class, journal, recovery, rollback and
 phase-08 integration remain pending.
 
 ## Runner

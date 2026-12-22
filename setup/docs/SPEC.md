@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.46  
+**Versão:** 1.47  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -539,7 +539,7 @@ A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` 
 
 A primeira camada de implementação foi adicionada em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`, `MutationObjectIdentity` captura e valida identidade por dirfd, e os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`.
 
-Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
+Essas funções são primitivas de baixo nível; **a classe `IdentityMutationTransaction` ainda não existe**. Elas não foram ligadas à fase 08 nem às classes de transação existentes. A suíte `tests/test_identity_mutation.py` cobre 14 casos isolados; a CI ainda é necessária. A primeira matriz `50974173750` encontrou uma expectativa de modo incorreta no fixture sob `umask 077`; stats/063 registra a correção explícita com `chmod(0o644)`, sem alteração das primitivas. A próxima implementação deve adicionar journal/recovery e usar estas primitivas sem introduzir fallback para `os.replace` em UPDATE. Não executar install/rollback até a transação completa estar testada.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1398,5 +1398,6 @@ oomctl --no-pager dump
 | 1.44 | 22/12/2026 | Registra a CI aprovada da refatoração read-only da fase 08: 232 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; transação identity-safe permanece pendente. |
 | 1.45 | 22/12/2026 | Define a arquitetura IdentityMutationTransaction para CREATE/KEEP/UPDATE/REMOVE, renameat2, backups por inode, journal PREPARED/COMMITTED e recuperação; implementação e testes completos ficam como próximas etapas. |
 | 1.46 | 22/12/2026 | Adiciona primitivas Linux fd-relative para captura de identidade, staging, hard link no-replace e renameat2 exchange/no-replace, com 14 testes isolados; a classe transacional ainda não foi implementada. |
+| 1.47 | 22/12/2026 | Corrige o fixture do teste de captura de identidade para aplicar explicitamente modo 0644 sob umask 077; somente testes/documentação alterados, sem mudança de produção. |
 
 **Fim da especificação mestre do projeto setup.**

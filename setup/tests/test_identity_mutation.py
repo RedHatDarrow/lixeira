@@ -29,6 +29,7 @@ class IdentityMutationPrimitiveTests(unittest.TestCase):
     def test_capture_records_inode_metadata_and_content(self) -> None:
         target = self.root / "target.conf"
         target.write_bytes(b"policy\n")
+        target.chmod(0o644)
         with DirectoryChain(self.root) as directory:
             identity = capture_object_at(directory.fd, target.name)
             self.assertEqual(identity.size, 7)
