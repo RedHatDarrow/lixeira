@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.93  
+**Versão:** 1.94  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -942,6 +942,19 @@ O teste exercita collect() com todos os pré-requisitos simulados e o user manag
 
 A correção está validada, mas não se reutiliza o NEXT.sh anterior. O handoff atualizado será publicado em commit separado e será o último commit antes da nova execução host.
 
+
+### 8.43 Resultado da instalação controlada do catálogo de scopes da fase 09
+
+O handoff corrigido foi publicado no commit 29d0166ee588c757eaa8712d86bc28a60c66ea4b e executado no host. O relatório sanitizado `log/info/019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt` registra `RESULTADO_GLOBAL: PASS`.
+
+O preflight imediato confirmou catálogo válido com 11 aplicações, cinco regras de scope, 13 drop-ins desejados e nenhuma aplicação pendente. O user manager respondeu, o terminal interativo estava pronto, o journal identity-v3 anterior estava COMMITTED e status/dry-run/snapshot passaram. O plano foi exatamente CREATE=4, KEEP=9, UPDATE=1 do manifesto e REMOVE=0.
+
+A instalação foi tentada uma única vez e terminou com exit code 0. O daemon-reload foi confirmado. A pós-verificação confirmou status PASS, journal COMMITTED, 13 drop-ins registrados, EXACT=13, AUSENTE=0, ALTERADO=0 e snapshot PASS. O contador de avisos de reinício de unidades carregadas foi zero. A integridade persistente da instalação está confirmada.
+
+O relatório não contém caminhos privados, nomes de unidades, conteúdo, hashes, identificadores dinâmicos, PIDs nem saída bruta. Nenhum comando explícito de rollback, recovery ou migração legacy foi invocado. O PASS valida o estado persistente e o journal; não significa que processos já em execução tenham sido movidos retroativamente. O relatório não sinaliza avisos de reinício, mas essa limitação conceitual continua válida.
+
+Com o relatório revisado, não há outro comando de host pendente nesta etapa. O `NEXT.sh` consumido foi removido do repositório. KIO, Ghostty e Firefox continuam fora das inferências desta instalação.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1866,5 +1879,6 @@ oomctl --no-pager dump
 | 1.91 | 22/12/2026 | Registra a CI #139 aprovada do instalador 015: 402 testes em Python 3.12 e 3.14, compileall e verificações de sintaxe/entrypoint. A instalação host ainda não foi executada; handoff NEXT.sh será commit final. |
 | 1.92 | 23/12/2026 | Registra a falha TypeError do primeiro handoff 015, identifica o argumento manager_connection_state ausente antes do bloco de instalação, corrige o gate e adiciona regressão que prova que gate bloqueado não chama sync --install. CI e novo handoff pendentes. |
 | 1.93 | 23/12/2026 | Registra a CI #142 aprovada da correção do gate: 403 testes em Python 3.12 e 3.14; a regressão confirma que um gate BLOCKED não chama sync --install. Novo NEXT.sh será publicado separadamente como último commit. |
+| 1.94 | 23/12/2026 | Registra a instalação host concluída da fase 09: sync --install único com exit 0, daemon-reload confirmado, journal COMMITTED, 13 drop-ins EXACT, snapshots PASS e zero avisos de reinício; remove o NEXT.sh consumido. |
 
 **Fim da especificação mestre do projeto setup.**
