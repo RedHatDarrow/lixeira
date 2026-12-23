@@ -156,11 +156,11 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
                 if MODULE.system_ancestor_contract(code, 1000)[0] == unit
             )
             _expected_unit, expected_group = MODULE.system_ancestor_contract(code, 1000)
-            return "PASS", (
-                f"Id={unit}\\n"
-                f"ControlGroup={expected_group}\\n"
-                f"MemoryLow={MODULE.SYSTEM_BUDGET_BYTES}\\n"
-            )
+            return "PASS", "\n".join((
+                f"Id={unit}",
+                f"ControlGroup={expected_group}",
+                f"MemoryLow={MODULE.SYSTEM_BUDGET_BYTES}",
+            )) + "\n"
 
         with patch.object(MODULE, "run_command", side_effect=fake_run):
             observed = MODULE.query_system_ancestors(1000, env=env)
