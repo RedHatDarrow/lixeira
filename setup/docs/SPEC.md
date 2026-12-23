@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.82  
+**Versão:** 1.83  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -801,6 +801,25 @@ Os códigos são enums definidos no código; não são derivados nem incluem PID
 **Limite sobre KIO:** esta auditoria enumera somente unidades `.scope`/`.service` allowlisted no gerenciador systemd do usuário. Não faz varredura de processos nem identifica workers KIO que não apareçam como unidade allowlisted. Portanto, KIO permanece não confirmado; não criar padrão de unidade ou regra de política a partir de suposição.
 
 A revisão não muda `data/app-policy.toml`, drop-ins, slices, propriedades runtime ou unidades. O relatório 013 anterior continua sendo uma fotografia histórica e não identifica a variante Chromium. Uma nova coleta pelo coletor revisado é necessária antes de qualquer decisão de política; não gerar carga artificial nem iniciar aplicativos apenas para produzir evidência. O handoff host só deve ser publicado depois de CI aprovada.
+
+### 8.33 Handoff final da auditoria revisada de scopes
+
+A revisão do coletor 012 e seus testes foi aprovada na CI #127, workflow [51221687798](https://github.com/RedHatDarrow/lixeira/actions/runs/51221687798). Os jobs Python 3.12 e 3.14 concluíram com sucesso, cada um executando 378 testes; `compileall`, validação Bash do stub legado e verificação de sintaxe do entrypoint também passaram.
+
+O commit de handoff adiciona o `NEXT.sh` raiz como último commit antes da execução no host. O script:
+- recusa execução como root;
+- deriva o caminho canônico `setup/` a partir da própria localização;
+- executa somente `tools/info/012_auditar_scopes_transitorios_readonly.py` com `python3`;
+- não chama status/dry-run da fase 08, install, rollback, recover, systemd de escrita, Polkit ou sudo.
+
+Executar na raiz do repositório, em sessão gráfica do usuário e sem privilégios:
+```bash
+./NEXT.sh
+```
+
+O coletor grava um novo relatório sanitizado `setup/log/info/013_auditar_scopes_transitorios_<timestamp>.txt`, com agregados por família, estados de slice/OOM e distribuições dos códigos fixos de variante Chromium/Firefox. Nomes de unidades e identificadores dinâmicos não são preservados. O relatório continua limitado às unidades systemd allowlisted; não identifica processos ou workers KIO.
+
+Não iniciar aplicativos, transferências ou cargas artificiais para produzir evidência. A coleta é apenas uma fotografia do que estiver carregado naturalmente no momento. Não alterar `data/app-policy.toml` com base no relatório antigo ou por inferência; revisar a nova fotografia antes de decidir qualquer regra. Após este commit, não publicar commits adicionais enquanto o handoff estiver pendente. Ao receber o relatório, revisá-lo e remover o `NEXT.sh` no commit de fechamento correspondente.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1713,5 +1732,6 @@ oomctl --no-pager dump
 | 1.80 | 22/12/2026 | Registra o resultado do handoff executado: relatório 017 com migração exit 0, manifesto IDENTITY_V3, journal COMMITTED, status/dry-run/snapshot PASS e limites NOT_RUN/NOT_MEASURED. Atualiza o estado corrente, corrige o cabeçalho do transactor integrado à fase 08 e remove NEXT.sh consumido; catálogo TOML preservado. |
 | 1.81 | 22/12/2026 | Registra a aprovação da CI #125 para a consolidação Identity V3: 374 testes PASS em Python 3.12 e 374 em Python 3.14, compileall e verificações de sintaxe Bash/entrypoint PASS. NEXT.sh permanece ausente; nenhum comando de host ou alteração de política foi necessário. |
 | 1.82 | 22/12/2026 | Distingue por códigos enumerados as variantes de scope Chromium/Firefox e os templates de serviço Firefox no coletor 012, adiciona testes de redaction/distribuição e explicita que a auditoria não identifica processos KIO. Catálogo e host permanecem sem alterações; nova coleta depende de CI e handoff. |
+| 1.83 | 22/12/2026 | Registra a CI #127 aprovada (378 testes em Python 3.12 e 3.14), os limites do handoff read-only e a execução do novo coletor 012 pelo NEXT.sh como último commit antes da coleta host. Nenhuma política foi alterada. |
 
 **Fim da especificação mestre do projeto setup.**

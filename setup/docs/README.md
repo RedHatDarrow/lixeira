@@ -28,6 +28,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/022_status_consolidacao_transicao_identity_v3_2026-12-22.md](stats/022_status_consolidacao_transicao_identity_v3_2026-12-22.md): registra o resultado do relatório 017 produzido pelo NEXT.sh, consolida o estado identity-v3 e remove o entrypoint consumido.
 - [stats/023_status_ci_consolidacao_identity_v3_2026-12-22.md](stats/023_status_ci_consolidacao_identity_v3_2026-12-22.md): registra a CI #125 aprovada para a consolidação, com 374 testes em Python 3.12 e 3.14.
 - [stats/024_status_identificacao_variantes_scopes_2026-12-22.md](stats/024_status_identificacao_variantes_scopes_2026-12-22.md): registra a revisão do coletor de scopes para emitir códigos fixos de variantes, mantendo a coleta sanitizada e o catálogo sem alterações.
+- [stats/025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md](stats/025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md): registra a CI #127 aprovada, o novo handoff somente leitura e as instruções para a coleta atualizada no host.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 
