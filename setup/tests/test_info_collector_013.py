@@ -4,6 +4,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -140,6 +141,19 @@ class Phase08MigrationFailureProbeTests(unittest.TestCase):
             states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
             self.assertEqual(states["manifest"], "UNSAFE_METADATA")
 
+    def test_private_file_metadata_classifier_rejects_wrong_group(self) -> None:
+        with TemporaryDirectory() as temporary:
+            state_dir = Path(temporary) / "app-policy"
+            state_dir.mkdir(mode=0o700)
+            state_dir.chmod(0o700)
+            manifest = state_dir / MODULE.PHASE.MANIFEST_NAME
+            manifest.write_text("private", encoding="utf-8")
+            manifest.chmod(0o600)
+            actual_gid = os.getgid()
+            with patch.object(MODULE.os, "getgid", return_value=actual_gid + 1):
+                states = MODULE.inspect_private_files(state_dir, uid=os.getuid())
+            self.assertEqual(states["manifest"], "UNSAFE_METADATA")
+
     def test_private_file_metadata_classifier_rejects_symlinks(self) -> None:
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -252,6 +266,51 @@ class Phase08MigrationFailureProbeTests(unittest.TestCase):
                 )
                 self.assertEqual(result, "BLOCKED")
 
+
+    def test_migration_result_requires_committed_identity_and_readonly_verification(self) -> None:
+        checks = {"manifest_schema": "IDENTITY_V3", "identity_journal_state": "COMMITTED"}
+        success = MODULE.classify_migration_result(
+            0, checks,
+            current_preflight="IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE",
+            status_state="PASS", dry_run_state="PASS", snapshot_state="PASS",
+        )
+        self.assertEqual(success, "MIGRATION_COMMITTED_AND_READONLY_VERIFIED")
+
+        checks["identity_journal_state"] = "PREPARED"
+        pending = MODULE.classify_migration_result(
+            1, checks,
+            current_preflight="IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE",
+            status_state="PASS", dry_run_state="NONZERO_EXIT", snapshot_state="PASS",
+        )
+        self.assertEqual(pending, "IDENTITY_V3_TRANSACTION_PENDING_MANUAL_REVIEW")
+
+        legacy = MODULE.classify_migration_result(
+            1, {"manifest_schema": "EXACT_LEGACY_SCHEMA"},
+            current_preflight="PASS", status_state="PASS", dry_run_state="PASS", snapshot_state="PASS",
+        )
+        self.assertEqual(legacy, "MIGRATION_NOT_COMMITTED_LEGACY_STATE_REMAINS")
+
+    def test_post_migration_report_records_only_exit_code_and_fixed_outcome(self) -> None:
+        report = MODULE.render_report(
+            collected_at="2026-12-23T00:00:00+00:00",
+            checks={"manifest_schema": "EXACT_LEGACY_SCHEMA", "identity_journal_state": "NOT_RUN"},
+            desired_count=9, status_state="PASS", dry_run_state="PASS", snapshot_state="PASS",
+            current_preflight="PASS",
+            historical_failure="NOT_RECONSTRUCTABLE_FROM_REPORT_014",
+            migration_exit_code=1,
+        )
+        self.assertIn("migration_command_exit_code: 1", report)
+        self.assertIn("migration_command_invoked: YES", report)
+        self.assertIn("identity_transaction_apply_attempted: NOT_MEASURED_BY_POSTCHECK", report)
+        self.assertIn("RESULTADO_GLOBAL: MIGRATION_NOT_COMMITTED_LEGACY_STATE_REMAINS", report)
+        self.assertNotIn("traceback", report.casefold())
+        self.assertNotIn("/home/", report)
+
+    def test_argument_parser_accepts_only_process_exit_codes(self) -> None:
+        parser = MODULE.build_argument_parser()
+        self.assertEqual(parser.parse_args(["--migration-exit-code", "1"]).migration_exit_code, 1)
+        with self.assertRaises(SystemExit):
+            parser.parse_args(["--migration-exit-code", "256"])
 
 
 if __name__ == "__main__":

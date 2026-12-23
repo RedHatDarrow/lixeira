@@ -35,3 +35,6 @@ A primeira execução do coletor 013 foi interrompida antes de executar comandos
 
 
 O relatório 015 da coleta corrigida confirmou todos os pré-requisitos como PASS, mas registrou `current_migration_preflight: BLOCKED` por erro no agregador: o schema válido `EXACT_LEGACY_SCHEMA` era comparado com o literal `PASS`. A classificação foi corrigida e protegida por testes; a próxima execução cria relatório `016_fase08_diagnostico_falha_migracao_<timestamp>.txt`. O relatório 015 permanece como evidência imutável e não autorizou migração.
+
+
+O relatório 017_fase08_migracao_identity_<timestamp>.txt registra o código de saída da tentativa interativa sync --migrate-legacy, classificações do manifesto/journal identity-v3 e a pós-verificação sync --status/sync --dry-run com snapshot. A saída e os códigos de causa da CLI ficam somente no terminal; o relatório não grava mensagens, tracebacks ou paths. Se o journal estiver PREPARED/ROLLBACK_FAILED ou os checks divergirem, não há recover/rollback automático.

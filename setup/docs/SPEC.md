@@ -735,7 +735,7 @@ O transactor registra as identidades atuais e usa backup/rename por inode. Não 
 
 **Reversibilidade:** se a geração de migração ainda for a geração ativa, `sync --rollback` reconhece sua forma exata e desfaz a transição sem reancorar uma geração KEEP, restaurando o manifesto e `last-transaction.json` legados e removendo o journal identity-v3. Depois de uma geração normal subsequente ser COMMITTED, a retenção do transactor finaliza o backup da geração anterior; o rollback passa então a seguir o contrato identity-v3 normal.
 
-A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. A implementação passou na CI #110 (workflow 51184140972), em Python 3.12 e 3.14. O handoff 017 foi executado no host, mas o relatório log/info/014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra legacy_migration_exit_code=1; status e dry-run ficaram NOT_RUN. O relatório confirma que catálogo e drop-ins não foram alterados e que não houve reload, instalação, rollback, Polkit ou sudo. Como a saída da CLI não foi preservada, a causa histórica não pode ser inferida desse relatório. A migração permanece pendente de diagnóstico.
+A operação deve falhar fechada diante de drift, campos desconhecidos no manifesto, arquivos privados com metadados diferentes, hardlinks/symlinks, journal coexistente, backup ausente/substituído, paths inesperados, ou ausência de TTY/confirmação literal. O teste automatizado usa somente diretórios temporários. A implementação passou na CI #110 (workflow 51184140972), em Python 3.12 e 3.14. O handoff 017 foi executado no host, mas o relatório log/info/014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra legacy_migration_exit_code=1; status e dry-run ficaram NOT_RUN. O relatório confirma que catálogo e drop-ins não foram alterados e que não houve reload, instalação, rollback, Polkit ou sudo. Como a saída da CLI não foi preservada, a causa histórica não pode ser inferida desse relatório. O diagnóstico 016 confirmou que o estado atual continua legado e exato, com os nove drop-ins preservados, plano KEEP/UPDATE/REMOVE PASS e sync --status/sync --dry-run PASS. A migração continua pendente de nova confirmação interativa; o relatório 016 não a executou nem autorizou por si só.
 
 
 ### 8.29 Diagnóstico read-only após falha da tentativa legacy→identity-v3
@@ -751,6 +751,16 @@ Mesmo que o preflight atual passe, isso não reconstrói a causa da execução a
 O primeiro relatório 015, gerado depois da correção do `AttributeError`, mostrou todos os pré-requisitos legados, metadados, plano transacional, `sync --status`, `sync --dry-run` e snapshot como `PASS`, mas terminou com `current_migration_preflight: BLOCKED`. A revisão do agregador identificou um falso bloqueio: `manifest_schema` é uma classificação e o valor válido é `EXACT_LEGACY_SCHEMA`, não `PASS`; o código comparava todos os campos pelo literal `PASS`. O agregador foi separado em `classify_current_preflight()`, que aceita somente o schema legado exato e mantém os gates de metadados, dry-run, comandos read-only e snapshot. Quatro regressões cobrem o estado válido, identity-v3, schema desconhecido e falhas de cada gate. A próxima coleta gera relatório 016, distinguindo a classificação corrigida do relatório 015 sem sobrescrever a evidência anterior.
 
 A primeira execução do coletor 013 foi interrompida por uma falha de integração: o código chamava `BASE.inspect_private_files()`, método inexistente no coletor 010. O `AttributeError` ocorreu antes de `sync --status` e `sync --dry-run`; a coleta não produziu relatório e não alterou arquivos do host. A correção implementa a classificação dos três arquivos privados no próprio coletor 013, usando exclusivamente `lstat` e validando tipo, owner, modo 0600, link count e tamanho, sem abrir conteúdo. Quatro testes de regressão cobrem arquivos ausentes, metadados, symlinks, hardlinks e o contrato do módulo auxiliar. A revisão de código passou na CI #115 (run 51201916606): compilação e 365 testes em Python 3.12 e 3.14. O handoff final recoloca `NEXT.sh` somente depois dessa aprovação.
+
+
+### 8.30 Handoff interativo e verificação posterior da transição legacy→identity-v3
+
+Depois da revisão do relatório 016, um novo handoff pode chamar uma única vez sync --migrate-legacy em terminal real. A CLI continua exigindo a frase literal REANCORAR FASE08 LEGADO depois de explicar que o journal content-only não preserva device/inode históricos. Não fornecer a frase automaticamente, não usar pipes/tee e não executar como root. A operação não instala políticas, não altera o TOML e não recarrega/controla systemd; seu contrato transacional é KEEP dos nove drop-ins, UPDATE do manifesto e REMOVE/backup do journal legado.
+
+O wrapper preserva a saída da CLI apenas no terminal local e passa ao coletor somente seu código de saída. O coletor 013 gera 017_fase08_migracao_identity_<timestamp>.txt, contendo o exit code, classificação do manifesto/journal, status/dry-run e snapshot da fase somente leitura. Mensagens/tracebacks e paths da CLI não são armazenados. Falhas transacionais recebem um código de causa estático visível no terminal; causas não reconhecidas viram UNCLASSIFIED_TRANSACTION_FAILURE.
+
+Se a migração for concluída, o resultado global exige manifesto identity-v3, journal COMMITTED, status/dry-run PASS e snapshot PASS. Se aparecer journal PREPARED/ROLLBACK_FAILED ou qualquer resultado inconsistente, a coleta para em REVIEW_REQUIRED. Não chamar recover, rollback ou repetir a migração automaticamente: o relatório deve ser revisado antes de qualquer ação corretiva. A reversibilidade especial permanece disponível na CLI, mas exige decisão e handoff próprios.
+
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1495,15 +1505,17 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
 21. [x] Implementar e aprovar na CI #110 a transição opt-in sync --migrate-legacy: KEEP dos drop-ins, UPDATE do manifesto, REMOVE transacional do journal antigo, confirmação TTY literal, verificação do backup e rollback especial para restaurar o legado. Testes em diretórios temporários; nenhuma execução host.
 22. [x] Executar o handoff 017 no host e revisar o relatório 014: a migração retornou código 1; status/dry-run ficaram NOT_RUN. O relatório confirma catálogo/drop-ins intactos e nenhuma ação systemd/install/rollback; a causa da CLI não foi preservada.
-23. [ ] Executar o diagnóstico 013 somente leitura para classificar o estado legado atual, a identidade dos objetos, o plano transacional e os modos status/dry-run. Não repetir a migração nesta etapa.
-24. [ ] Revisar o relatório 015. Se o preflight atual passar, preparar um novo handoff separado para nova confirmação explícita; se bloquear, corrigir somente após compreender a causa e aprovar um procedimento restrito.
-25. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
-26. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser concluída e verificada; manter o TOML atual enquanto o host estiver em legado estrito.
-27. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-28. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-29. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-30. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-31. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+23. [x] Executar o diagnóstico 013 somente leitura corrigido. O relatório 016 confirmou estado legado exato, nove drop-ins, identidades, plano transacional, status/dry-run e snapshot PASS; nenhum arquivo foi alterado.
+24. [x] Revisar o código de produção e o relatório 016. A verificação de identidade dos drop-ins e arquivos privados exige UID/GID atuais; o preflight atual está apto à revisão, mas não reconstrói a causa do relatório 014 nem executa migração.
+25. [ ] Executar uma única tentativa opt-in sync --migrate-legacy via handoff TTY, com frase literal do usuário; preservar saída apenas no terminal e registrar código de saída sanitizado. Depois, executar exclusivamente status/dry-run e snapshot, sem recover/rollback automático.
+26. [ ] Revisar o relatório 017. Somente manifesto identity-v3 + journal COMMITTED + status/dry-run + snapshot PASS encerram a transição; qualquer estado pendente exige investigação separada.
+27. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
+28. [ ] Aplicar as regras de scopes confirmadas somente após a transição identity-v3 ser concluída e verificada; manter o TOML atual enquanto o host estiver em legado estrito.
+29. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
+30. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
+31. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
+32. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
+33. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
 
 ### 16.2 Saneamento dos runners
 
@@ -1655,5 +1667,7 @@ oomctl --no-pager dump
 | 1.77 | 22/12/2026 | Corrige a falha de integração do coletor 013 ao classificar metadados privados por `lstat`, adiciona quatro testes de regressão e registra a CI #115 aprovada antes do novo handoff read-only. |
 
 | 1.78 | 22/12/2026 | Corrige falso bloqueio do coletor 013: o agregador passa a exigir `EXACT_LEGACY_SCHEMA` explicitamente, preserva os gates read-only e privados, adiciona quatro regressões e reserva o relatório 016 para a nova coleta. |
+
+| 1.79 | 22/12/2026 | Prepara novo handoff TTY após o preflight 016 PASS: falhas transacionais recebem códigos sanitizados, wrapper preserva exit code e coletor 013 gera relatório 017 com estado pós-migração; sem recover/rollback automático. |
 
 **Fim da especificação mestre do projeto setup.**

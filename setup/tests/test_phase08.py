@@ -584,6 +584,28 @@ class Phase08IdentityTransactionIntegrationTests(unittest.TestCase):
             inode_snapshot,
         )
 
+    def test_legacy_migration_failure_reports_only_a_sanitized_reason_code(self) -> None:
+        desired, inodes = self.make_exact_legacy_state()
+        private_marker = "/private-host/path-that-must-not-be-printed"
+        failure = self.phase.ConflictError(
+            f"Target identity differs from expected_before: {private_marker}"
+        )
+        with patch.object(self.phase, "_confirm_legacy_migration"), patch.object(
+            self.phase.IdentityMutationTransaction, "apply", side_effect=failure
+        ):
+            with self.assertRaises(self.phase.PolicyError) as caught:
+                self.phase.sync_catalogue(
+                    self.data, self.catalog, self.systemd, self.state,
+                    "migrate-legacy", no_reload=True,
+                )
+        self.assertIn("IDENTITY_TARGET_CHANGED", str(caught.exception))
+        self.assertNotIn(private_marker, str(caught.exception))
+        self.assertTrue((self.state / self.phase.TRANSACTION_NAME).is_file())
+        self.assertFalse((self.state / self.phase.IDENTITY_TRANSACTION_NAME).exists())
+        self.assertEqual(
+            {rel: (self.systemd / rel).stat().st_ino for rel in desired}, inodes
+        )
+
     def test_legacy_migration_refuses_catalogue_or_dropin_drift_before_confirmation(self) -> None:
         desired, _ = self.make_exact_legacy_state()
         target = self.systemd / next(iter(desired))

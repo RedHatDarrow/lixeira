@@ -1178,6 +1178,50 @@ def _build_legacy_migration_requests(
     return requests
 
 
+def _legacy_migration_failure_code(exc: BaseException) -> str:
+    """Return a fixed reason code; never expose exception text or host paths."""
+    chain: list[BaseException] = []
+    pending = [exc]
+    seen: set[int] = set()
+    while pending and len(chain) < 8:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        chain.append(current)
+        if current.__context__ is not None:
+            pending.append(current.__context__)
+        if current.__cause__ is not None:
+            pending.append(current.__cause__)
+    messages = "\n".join(str(item).casefold() for item in chain)
+    known = (
+        ("target identity differs from expected_before", "IDENTITY_TARGET_CHANGED"),
+        ("keep target changed before commit", "IDENTITY_KEEP_CHANGED"),
+        ("update target changed before exchange", "IDENTITY_UPDATE_CHANGED"),
+        ("remove target changed before rename", "IDENTITY_REMOVE_CHANGED"),
+        ("private legacy state metadata or content differs", "PRIVATE_STATE_IDENTITY_MISMATCH"),
+        ("managed drop-in changed during legacy migration preflight", "MANAGED_DROPIN_MISMATCH"),
+        ("a previous identity mutation is incomplete", "IDENTITY_JOURNAL_INCOMPLETE"),
+        ("committed generation backup cleanup is pending", "IDENTITY_CLEANUP_PENDING"),
+        ("only create may target a path below missing directories", "IDENTITY_PLAN_CONFLICT"),
+        ("identity journal", "IDENTITY_JOURNAL_CONFLICT"),
+    )
+    for needle, code in known:
+        if needle in messages:
+            return code
+    if any(isinstance(item, PermissionError) for item in chain):
+        return "ACCESS_DENIED"
+    if any(isinstance(item, FileNotFoundError) for item in chain):
+        return "REQUIRED_OBJECT_MISSING"
+    if any(isinstance(item, ConflictError) for item in chain):
+        return "IDENTITY_TRANSACTION_CONFLICT"
+    if any(type(item).__name__ == "TransactionError" for item in chain):
+        return "IDENTITY_TRANSACTION_ERROR"
+    if any(isinstance(item, OSError) for item in chain):
+        return "FILESYSTEM_OPERATION_FAILED"
+    return "UNCLASSIFIED_TRANSACTION_FAILURE"
+
+
 def _migrate_exact_legacy_state(
     data: dict[str, Any],
     catalog_path: Path,
@@ -1228,7 +1272,8 @@ def _migrate_exact_legacy_state(
         transaction.dry_run(requests)
         transaction.apply(requests)
     except Exception as exc:
-        fail(f"Identity-v3 legacy migration failed safely: {type(exc).__name__}")
+        reason = _legacy_migration_failure_code(exc)
+        fail(f"Identity-v3 legacy migration failed safely [{reason}].")
     journal = transaction.status()
     migrated_manifest = load_manifest(state_dir.expanduser().absolute() / MANIFEST_NAME)
     if journal is None or migrated_manifest is None:

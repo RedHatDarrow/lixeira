@@ -2,6 +2,7 @@
 """Sanitized, read-only diagnosis after a failed phase-08 legacy migration."""
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
 import pwd
@@ -18,7 +19,7 @@ PROJECT_ROOT = Path(__file__).absolute().parents[2]
 SRC = PROJECT_ROOT / "src"
 TOOLS_INFO = PROJECT_ROOT / "tools" / "info"
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
-REPORT_PREFIX = "016_fase08_diagnostico_falha_migracao"
+REPORT_PREFIX = "017_fase08_migracao_identity"
 PHASE08_PATH = SRC / "08_app_policy.py"
 BASE_COLLECTOR_PATH = TOOLS_INFO / "010_auditar_fase08_readonly.py"
 TIMEOUT_SECONDS = 120
@@ -146,6 +147,44 @@ def classify_current_preflight(
     )
 
 
+def classify_migration_result(
+    migration_exit_code: int | None,
+    checks: dict[str, str],
+    *,
+    current_preflight: str,
+    status_state: str,
+    dry_run_state: str,
+    snapshot_state: str,
+) -> str:
+    """Classify the attempted migration from its exit code and verified post-state."""
+    if migration_exit_code is None:
+        return (
+            "PASS_CURRENT_STATE_READY_FOR_REVIEW"
+            if current_preflight == "PASS" and status_state == "PASS"
+            and dry_run_state == "PASS" and snapshot_state == "PASS"
+            else "REVIEW_REQUIRED"
+        )
+    schema = checks.get("manifest_schema")
+    journal_state = checks.get("identity_journal_state")
+    readonly_pass = status_state == "PASS" and dry_run_state == "PASS" and snapshot_state == "PASS"
+    if schema == "IDENTITY_V3":
+        if journal_state in {"PREPARED", "ROLLBACK_FAILED"}:
+            return "IDENTITY_V3_TRANSACTION_PENDING_MANUAL_REVIEW"
+        if journal_state == "COMMITTED" and readonly_pass:
+            return (
+                "MIGRATION_COMMITTED_AND_READONLY_VERIFIED"
+                if migration_exit_code == 0
+                else "IDENTITY_V3_COMMITTED_NONZERO_EXIT_REVIEW"
+            )
+        return "IDENTITY_V3_STATE_REVIEW_REQUIRED"
+    if schema == "EXACT_LEGACY_SCHEMA" and current_preflight == "PASS":
+        return (
+            "MIGRATION_EXIT_ZERO_BUT_LEGACY_STATE_REMAINS"
+            if migration_exit_code == 0
+            else "MIGRATION_NOT_COMMITTED_LEGACY_STATE_REMAINS"
+        )
+    return "REVIEW_REQUIRED"
+
 
 
 
@@ -173,6 +212,7 @@ def inspect_private_files(state_dir: Path, *, uid: int) -> dict[str, str]:
         safe = (
             stat.S_ISREG(info.st_mode)
             and info.st_uid == uid
+            and info.st_gid == os.getgid()
             and stat.S_IMODE(info.st_mode) == 0o600
             and info.st_nlink == 1
             and info.st_size <= BASE.MAX_PRIVATE_FILE_BYTES
@@ -232,31 +272,36 @@ def render_report(
     snapshot_state: str,
     current_preflight: str,
     historical_failure: str,
+    migration_exit_code: int | None = None,
 ) -> str:
-    overall = (
-        "PASS_CURRENT_STATE_READY_FOR_REVIEW"
-        if current_preflight == "PASS" and status_state == "PASS" and dry_run_state == "PASS" and snapshot_state == "PASS"
-        else "REVIEW_REQUIRED"
+    overall = classify_migration_result(
+        migration_exit_code, checks,
+        current_preflight=current_preflight,
+        status_state=status_state,
+        dry_run_state=dry_run_state,
+        snapshot_state=snapshot_state,
     )
-    lines = [
-        "DIAGNÓSTICO SANITIZADO — FALHA NA MIGRAÇÃO LEGACY→IDENTITY-V3",
-        f"Coletado em UTC: {collected_at}",
-        "Escopo: inspeção de leitura, pré-validação transacional e sync --status/--dry-run.",
-        "",
-        "CLASSIFICAÇÕES DO ESTADO ATUAL",
-    ]
     allowed_check_keys = {
         "state_ancestry", "private_state", "state_directory_owner", "state_directory_mode",
         "private_manifest_metadata", "legacy_journal_metadata", "identity_journal_metadata",
         "catalogue", "manifest_schema", "legacy_state_exactness", "private_identity_capture",
         "identity_dry_run_plan", "identity_journal_state",
     }
+    lines = [
+        "DIAGNÓSTICO SANITIZADO — RESULTADO DA TRANSIÇÃO LEGACY→IDENTITY-V3",
+        f"Coletado em UTC: {collected_at}",
+        "Escopo: resultado da CLI opt-in e verificação somente leitura pós-operação.",
+        "",
+        "CLASSIFICAÇÕES DO ESTADO ATUAL",
+    ]
     for key in sorted(allowed_check_keys):
         value = checks.get(key, "NOT_CHECKED")
         safe_value = value if isinstance(value, str) and re.fullmatch(r"[A-Z0-9_]+", value) else "UNCLASSIFIED"
         lines.append(f"{key}: {safe_value}")
     lines.extend([
         f"managed_dropin_count_expected: {desired_count}",
+        f"migration_command_invoked: {'YES' if migration_exit_code is not None else 'NO'}",
+        f"migration_command_exit_code: {migration_exit_code if migration_exit_code is not None else 'NOT_RUN'}",
         f"phase08_status: {status_state}",
         f"phase08_dry_run: {dry_run_state}",
         f"readonly_snapshot: {snapshot_state}",
@@ -264,10 +309,11 @@ def render_report(
         f"historical_failure_cause: {historical_failure}",
         "",
         "GARANTIAS",
-        "catalogue_or_managed_dropins_changed: NO",
-        "private_state_or_journal_changed: NO",
-        "identity_transaction_apply_attempted: NO",
-        "migration_confirmation_requested: NO",
+        f"catalogue_or_managed_dropins_changed: {'NO' if migration_exit_code is None else 'NO_BY_MIGRATION_CONTRACT'}",
+        f"private_state_or_journal_changed_during_migration: {'NO' if migration_exit_code is None else 'NOT_MEASURED_BY_POSTCHECK'}",
+        f"identity_transaction_apply_attempted: {'NO' if migration_exit_code is None else 'NOT_MEASURED_BY_POSTCHECK'}",
+        f"migration_confirmation_requested: {'NO' if migration_exit_code is None else 'NOT_MEASURED_BY_POSTCHECK'}",
+        "read_only_collector_changed_state: NO",
         "install_or_rollback_attempted: NO",
         "systemd_reload_or_unit_control_attempted: NO",
         "polkit_or_sudo_invoked: NO",
@@ -278,18 +324,24 @@ def render_report(
         f"RESULTADO_GLOBAL: {overall}",
         "",
         "INTERPRETAÇÃO",
-        "- Este relatório classifica o estado observado após a falha; não reconstrói a entrada TTY nem a frase digitada anteriormente.",
-        "- PASS_CURRENT_STATE_READY_FOR_REVIEW não repete nem autoriza a migração; apenas indica que o preflight atual não encontrou bloqueios.",
-        "- REVIEW_REQUIRED exige revisar os códigos locais antes de qualquer nova operação mutável.",
-        "- Nenhuma transação é aplicada e nenhum rollback/recovery é iniciado por este coletor.",
+        "- O código de saída é recebido do wrapper; stdout/stderr da CLI não são armazenados no relatório.",
+        "- A mensagem da CLI e o código de motivo sanitizado aparecem somente no terminal local.",
+        "- MIGRATION_COMMITTED_AND_READONLY_VERIFIED exige manifesto identity-v3, journal COMMITTED, status/dry-run e snapshot PASS.",
+        "- Uma transação PREPARED ou ROLLBACK_FAILED exige revisão manual; este coletor não executa recover nem rollback.",
+        "- A causa histórica da tentativa 014 continua não reconstruível a partir do relatório 014.",
+        "- Nenhuma ação de recuperação é iniciada automaticamente.",
         "",
     ])
     return "\n".join(lines)
 
 
-def collect() -> str:
+def collect(migration_exit_code: int | None = None) -> str:
     if os.getuid() == 0 or os.geteuid() == 0:
         raise RuntimeError("REGULAR_USER_REQUIRED")
+    if migration_exit_code is not None and (
+        type(migration_exit_code) is not int or not 0 <= migration_exit_code <= 255
+    ):
+        raise RuntimeError("INVALID_MIGRATION_EXIT_CODE")
     try:
         account = pwd.getpwuid(os.getuid())
     except KeyError as exc:
@@ -369,7 +421,8 @@ def collect() -> str:
                     journal = transaction.status()
                     journal_state = journal.get("state") if isinstance(journal, dict) else None
                     checks["identity_journal_state"] = (
-                        journal_state if journal_state in {"prepared", "committed", "rollback_failed"}
+                        journal_state.upper()
+                        if journal_state in {"prepared", "committed", "rollback_failed"}
                         else "INVALID_OR_EMPTY"
                     )
                 except Exception as exc:
@@ -454,6 +507,7 @@ def collect() -> str:
         snapshot_state=snapshot_state,
         current_preflight=current_preflight,
         historical_failure=historical_failure,
+        migration_exit_code=migration_exit_code,
     )
 
 
@@ -491,15 +545,29 @@ def write_report(content: str) -> Path:
     return path
 
 
-def main() -> int:
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Verifica em modo somente leitura o resultado da transição legacy→identity-v3."
+    )
+    parser.add_argument(
+        "--migration-exit-code",
+        type=int,
+        choices=range(256),
+        help="Código de saída da chamada interativa sync --migrate-legacy.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_argument_parser().parse_args(argv)
     try:
-        report = collect()
+        report = collect(migration_exit_code=args.migration_exit_code)
         path = write_report(report)
     except Exception as exc:
         print(f"ERRO: diagnóstico não concluído ({type(exc).__name__}).", file=sys.stderr)
         return 1
     print(f"Relatório sanitizado criado: {path.relative_to(PROJECT_ROOT).as_posix()}")
-    print("Nenhuma configuração do host, catálogo, drop-in ou transação foi alterada.")
+    print("A coleta posterior executou somente status/dry-run e não tentou recuperação.")
     return 0
 
 

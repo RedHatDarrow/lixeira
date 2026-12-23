@@ -401,6 +401,13 @@ A primeira execução do handoff de diagnóstico terminou imediatamente com `Att
 
 O relatório `015_fase08_diagnostico_falha_migracao_20261222T235524_802149Z.txt` confirmou catálogo, estado privado, manifesto legado, journal, nove drop-ins, captura de identidades, plano `KEEP/UPDATE/REMOVE`, `sync --status`, `sync --dry-run` e snapshots como `PASS`. O resultado final `BLOCKED` foi causado por um erro no agregador: ele comparava `manifest_schema` com `PASS`, embora o classificador represente corretamente o schema com `EXACT_LEGACY_SCHEMA`. A função `classify_current_preflight()` agora compara essa classificação explicitamente e conserva os demais gates; quatro regressões protegem o caso válido e os bloqueios. A próxima coleta usa o prefixo `016_`; nenhuma migração foi executada ou autorizada pelo relatório 015.
 
+### Segundo handoff legacy→identity-v3 e pós-verificação
+
+O relatório 016 confirmou que o host continua no schema legado exato e que os nove drop-ins estão preservados por identidade; sync --status, sync --dry-run e snapshot passaram. A causa do exit 1 do relatório 014 segue desconhecida.
+
+O novo NEXT.sh chama uma única vez src/08_app_policy.py sync --migrate-legacy em TTY, como usuário normal. A CLI exibe novamente o risco e exige a frase literal REANCORAR FASE08 LEGADO; o script não digita a frase. A saída da CLI permanece no terminal. Em seguida, o wrapper passa somente o código de saída ao coletor 013, que executa sync --status, sync --dry-run e snapshot e grava log/info/017_fase08_migracao_identity_<timestamp>.txt. Não há install, rollback, recover, systemd control, Polkit, sudo, pipes ou armazenamento de mensagens brutas. Estado PREPARED/ROLLBACK_FAILED ou divergência exige revisão manual; o wrapper nunca tenta recuperação automática.
+
+
 
 ## Runner
 
