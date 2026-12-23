@@ -1,0 +1,103 @@
+DIAGNOSTICO SANITIZADO — PROPAGACAO DO CONTROLADOR IO EM CGROUP V2
+Coletado em UTC: 2026-12-23T14:27:53+00:00
+Escopo: leitura de cgroup v2 e consultas somente leitura de unidades systemd do usuario.
+
+PRE-CONDICOES
+user_manager_environment: READY
+catalogue_validation: PASS
+user_manager_root: READY
+cgroup_v2: READY
+
+HIERARQUIA FIXA
+cgroup_root_controllers_read: PASS
+cgroup_root_subtree_control_read: PASS
+cgroup_root_io_available_for_children: YES
+cgroup_root_io_enabled_for_children: YES
+cgroup_root_active_catalogued_units: 0
+user_slice_controllers_read: PASS
+user_slice_subtree_control_read: PASS
+user_slice_io_available_for_children: YES
+user_slice_io_enabled_for_children: YES
+user_slice_active_catalogued_units: 0
+user_uid_slice_controllers_read: PASS
+user_uid_slice_subtree_control_read: PASS
+user_uid_slice_io_available_for_children: YES
+user_uid_slice_io_enabled_for_children: YES
+user_uid_slice_active_catalogued_units: 0
+user_manager_service_controllers_read: PASS
+user_manager_service_subtree_control_read: PASS
+user_manager_service_io_available_for_children: YES
+user_manager_service_io_enabled_for_children: YES
+user_manager_service_active_catalogued_units: 0
+session_controllers_read: PASS
+session_subtree_control_read: PASS
+session_io_available_for_children: YES
+session_io_enabled_for_children: NO
+session_active_catalogued_units: 0
+session_graphical_controllers_read: PASS
+session_graphical_subtree_control_read: PASS
+session_graphical_io_available_for_children: NO
+session_graphical_io_enabled_for_children: NO
+session_graphical_active_catalogued_units: 2
+app_controllers_read: PASS
+app_subtree_control_read: PASS
+app_io_available_for_children: YES
+app_io_enabled_for_children: YES
+app_active_catalogued_units: 0
+app_graphical_controllers_read: PASS
+app_graphical_subtree_control_read: PASS
+app_graphical_io_available_for_children: YES
+app_graphical_io_enabled_for_children: NO
+app_graphical_active_catalogued_units: 6
+app_interactive_controllers_read: PASS
+app_interactive_subtree_control_read: PASS
+app_interactive_io_available_for_children: YES
+app_interactive_io_enabled_for_children: NO
+app_interactive_active_catalogued_units: 5
+
+UNIDADES CATALOGADAS — SOMENTE CONTAGENS
+scope_scan: PASS
+scope_matched_total: 4
+scope_active_total: 4
+scope_inactive_total: 0
+scope_query_failed_total: 0
+scope_active_parent_verified_total: 4
+scope_active_parent_unverified_total: 0
+service_scan: PASS
+service_matched_total: 14
+service_active_total: 9
+service_inactive_total: 5
+service_query_failed_total: 0
+service_active_parent_verified_total: 9
+service_active_parent_unverified_total: 0
+active_catalogued_units_by_parent_session: 0
+active_catalogued_units_by_parent_session_graphical: 2
+active_catalogued_units_by_parent_app: 0
+active_catalogued_units_by_parent_app_graphical: 6
+active_catalogued_units_by_parent_app_interactive: 5
+
+GARANTIAS DE PRIVACIDADE E ESCOPO
+unit_names_written: NO
+dynamic_unit_identifiers_or_pids_written: NO
+unit_descriptions_or_process_arguments_written: NO
+control_group_paths_or_user_ids_written: NO
+device_numbers_or_device_names_written: NO
+raw_systemd_output_written: NO
+raw_cgroup_file_contents_written: NO
+environment_values_written: NO
+system_manager_or_root_commands_invoked: NO
+controller_enable_disable_or_write_attempted: NO
+io_weight_or_policy_changed: NO
+unit_start_stop_restart_or_property_set_attempted: NO
+persistent_configuration_changed: NO
+runtime_configuration_changed: NO
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETACAO
+- cgroup.controllers indica controladores disponiveis para habilitacao naquele cgroup; cgroup.subtree_control indica os habilitados para controlar os filhos imediatos.
+- O diagnostico apenas leu os arquivos e nao tentou habilitar/desabilitar controladores.
+- IO em NO significa ausencia no conjunto observado; UNAVAILABLE/INVALID nao equivalem a NO.
+- A contagem por slice inclui somente unidades catalogadas ativas cujo ControlGroup corresponde exatamente a um filho direto da slice esperada.
+- Nenhum nome de unidade, identificador dinamico, PID, caminho, dispositivo ou conteudo bruto e preservado.
+- PASS significa coleta completa e estruturalmente consistente; nao significa que IO esteja habilitado.
