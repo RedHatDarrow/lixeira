@@ -1,0 +1,49 @@
+DIAGNÓSTICO SANITIZADO — RESULTADO DA TRANSIÇÃO LEGACY→IDENTITY-V3
+Coletado em UTC: 2026-12-23T01:07:32+00:00
+Escopo: resultado da CLI opt-in e verificação somente leitura pós-operação.
+
+CLASSIFICAÇÕES DO ESTADO ATUAL
+catalogue: PASS
+identity_dry_run_plan: NOT_RUN
+identity_journal_metadata: PASS
+identity_journal_state: COMMITTED
+legacy_journal_metadata: ABSENT
+legacy_state_exactness: NOT_LEGACY_STATE
+manifest_schema: IDENTITY_V3
+private_identity_capture: NOT_RUN
+private_manifest_metadata: PASS
+private_state: PASS
+state_ancestry: PASS
+state_directory_mode: EXACT_0700
+state_directory_owner: EXPECTED
+managed_dropin_count_expected: 9
+migration_command_invoked: YES
+migration_command_exit_code: 0
+phase08_status: PASS
+phase08_dry_run: PASS
+readonly_snapshot: PASS
+current_migration_preflight: IDENTITY_V3_PRESENT_NOT_A_LEGACY_MIGRATION_CANDIDATE
+historical_failure_cause: NOT_RECONSTRUCTABLE_FROM_REPORT_014
+
+GARANTIAS
+catalogue_or_managed_dropins_changed: NO_BY_MIGRATION_CONTRACT
+private_state_or_journal_changed_during_migration: NOT_MEASURED_BY_POSTCHECK
+identity_transaction_apply_attempted: NOT_MEASURED_BY_POSTCHECK
+migration_confirmation_requested: NOT_MEASURED_BY_POSTCHECK
+read_only_collector_changed_state: NO
+install_or_rollback_attempted: NO
+systemd_reload_or_unit_control_attempted: NO
+polkit_or_sudo_invoked: NO
+raw_command_output_or_exception_messages_written: NO
+host_paths_user_ids_pids_or_environment_written: NO
+private_file_contents_or_hashes_written: NO
+
+RESULTADO_GLOBAL: MIGRATION_COMMITTED_AND_READONLY_VERIFIED
+
+INTERPRETAÇÃO
+- O código de saída é recebido do wrapper; stdout/stderr da CLI não são armazenados no relatório.
+- A mensagem da CLI e o código de motivo sanitizado aparecem somente no terminal local.
+- MIGRATION_COMMITTED_AND_READONLY_VERIFIED exige manifesto identity-v3, journal COMMITTED, status/dry-run e snapshot PASS.
+- Uma transação PREPARED ou ROLLBACK_FAILED exige revisão manual; este coletor não executa recover nem rollback.
+- A causa histórica da tentativa 014 continua não reconstruível a partir do relatório 014.
+- Nenhuma ação de recuperação é iniciada automaticamente.
