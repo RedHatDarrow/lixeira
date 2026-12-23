@@ -2,9 +2,10 @@
 
 **Data:** 22/12/2026  
 **Branch:** main  
-**HEAD preparatório:** 214e31f9fb46058046ec19c29ec300ea9689917f  
+**Commit de preparação:** 66f854880e167f4d2aa5443d6eca5659d2303a9e  
+**CI de preparação:** workflow #121 (run 51207558771), PASS em Python 3.12 e 3.14, 374 testes em cada versão.  
 **Relatório analisado:** setup/log/info/016_fase08_diagnostico_falha_migracao_20261223T000427_606966Z.txt  
-**Estado:** preflight PASS; novo handoff interativo preparado; CI e coleta pendentes.
+**Estado:** preflight PASS; código de migração e pós-verificação validados; NEXT.sh temporariamente ausente até o commit final do handoff; coleta host pendente.
 
 ## 1. Resultado do relatório 016
 
@@ -37,9 +38,17 @@ A implementação agora classifica falhas da transação em códigos estáticos,
 
 O relatório distingue migração COMMITTED e verificada, legado ainda presente após falha, journal pendente e estado inconsistente. Quando existe tentativa mutável, o relatório não declara como inalterados os arquivos privados sem snapshot anterior àquela tentativa; só atesta que o próprio coletor não alterou o estado observado.
 
-## 4. Execução solicitada e limites
+## 4. Validação de código
 
-Depois da CI aprovada, executar ./NEXT.sh na raiz do repositório, como usuário normal e em terminal real. O wrapper chama uma única vez python3 src/08_app_policy.py sync --migrate-legacy, sem pipes, e deixa a CLI apresentar o aviso e solicitar a frase exata:
+A CI #121 (run 51207558771) passou nos dois jobs:
+- Python 3.12: compilação PASS; 374 testes PASS;
+- Python 3.14: compilação PASS; 374 testes PASS.
+
+A verificação de sintaxe do NEXT.sh também passou no commit de preparação; neste commit intermediário, o entrypoint é removido e será adicionado novamente apenas no último commit, depois da atualização final do handoff.
+
+## 5. Execução solicitada e limites
+
+Depois da CI do commit final, executar ./NEXT.sh na raiz do repositório, como usuário normal e em terminal real. O wrapper chama uma única vez python3 src/08_app_policy.py sync --migrate-legacy, sem pipes, e deixa a CLI apresentar o aviso e solicitar a frase exata:
 
 REANCORAR FASE08 LEGADO
 
