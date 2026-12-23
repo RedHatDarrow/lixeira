@@ -1,7 +1,8 @@
 """Identity-bound, fd-relative transactions for CREATE/KEEP/UPDATE/REMOVE.
 
-The layer journals and creates missing parent directories. It is not integrated
-with phase 08 and does not rotate committed journal generations yet.
+Integrated into phase 08 app-policy synchronization. The identity-v3 journal
+supports committed-generation handoff/rotation, crash recovery and
+identity-bound rollback of files and parent directories.
 """
 from __future__ import annotations
 

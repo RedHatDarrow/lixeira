@@ -25,6 +25,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/019_status_correcao_coletor_013_2026-12-22.md](stats/019_status_correcao_coletor_013_2026-12-22.md): registra a falha `AttributeError` na primeira execução do coletor, a correção por `lstat`, os testes e a CI #115 aprovada, antes do novo handoff.
 - [stats/020_status_correcao_preflight_coletor_013_2026-12-22.md](stats/020_status_correcao_preflight_coletor_013_2026-12-22.md): registra o relatório 015, o falso `BLOCKED` causado pelo valor `EXACT_LEGACY_SCHEMA` e a correção do agregador antes da coleta read-only seguinte.
 - [stats/021_status_handoff_transicao_legacy_identity_2026-12-22.md](stats/021_status_handoff_transicao_legacy_identity_2026-12-22.md): registra o relatório 016 PASS e o novo handoff TTY, com exit code preservado e verificação pós-migração somente leitura.
+- [stats/022_status_consolidacao_transicao_identity_v3_2026-12-22.md](stats/022_status_consolidacao_transicao_identity_v3_2026-12-22.md): registra o resultado do relatório 017 produzido pelo NEXT.sh, consolida o estado identity-v3 e remove o entrypoint consumido.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 

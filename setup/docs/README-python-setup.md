@@ -367,7 +367,7 @@ The restricted maintenance report `log/info/012_fase08_modo_privado_20261222T205
 
 The subsequent read-only report `log/info/010_fase08_auditoria_somente_leitura_20261222T205650_352039Z.txt` records 65 Python sources compiled, 330 tests passed under Python 3.14.10, `sync --status` and `sync --dry-run` both PASS, all nine managed drop-ins EXACT, and unchanged before/after snapshots. GitHub Actions workflow #103 passed its Python 3.12 and 3.14 jobs.
 
-The host remains in the legacy content-only state: `last-transaction.json` is retained read-only and the identity-v3 journal was absent during the maintenance preflight. The exact legacy no-op result does not mean that this run installed the policy or converted legacy state. No `sync --install`, `sync --rollback`, systemd reload/start, Polkit, or sudo was run. The next planned task is an evidence-based review of transient application scopes before changing the catalogue.
+At the time of that maintenance preflight, the host was still in the legacy content-only state: `last-transaction.json` was retained read-only and the identity-v3 journal was absent. That historical observation was superseded by the later migration handoff documented below. No `sync --install`, `sync --rollback`, systemd reload/start, Polkit, or sudo was run by the earlier maintenance/read-only collection.
 
 ## Transição explícita do estado legado da fase 08
 
@@ -381,7 +381,7 @@ O handoff 017 foi executado no host. O relatório log/info/014_fase08_migracao_i
 
 O coletor tools/info/012_auditar_scopes_transitorios_readonly.py fotografou scopes e serviços carregados no systemd --user, filtrando famílias allowlisted e consultando apenas Id, LoadState, ActiveState, Slice e ManagedOOMPreference. O matcher de 08_app_policy.py foi reutilizado. O relatório log/info/013_auditar_scopes_transitorios_20261222T215216_217743Z.txt passou: 6 scopes e 3 serviços foram consultados sem falhas; foram observados três scopes Kitty sem avoid, um scope Vivaldi e um Chromium em app.slice sem regra explícita, Kando alinhado e quatro scopes não classificados descartados. Dolphin/Ghostty/Firefox não estavam carregados nessa fotografia; KIO não foi confirmado.
 
-O catálogo não foi alterado. A auditoria é uma fotografia, não uma prova de ausência histórica. Nenhuma regra de scope foi adicionada, e o host continuou bloqueado no estado legado content-only até a transição identity-v3.
+O catálogo não foi alterado. A auditoria é uma fotografia, não uma prova de ausência histórica. Nenhuma regra de scope foi adicionada. Naquele instante, o host ainda estava bloqueado pelo estado legado content-only; a transição posterior está registrada abaixo.
 
 ## Diagnóstico após falha da tentativa de migração legacy→identity-v3
 
@@ -408,6 +408,14 @@ O relatório 016 confirmou que o host continua no schema legado exato e que os n
 O novo NEXT.sh chama uma única vez src/08_app_policy.py sync --migrate-legacy em TTY, como usuário normal. A CLI exibe novamente o risco e exige a frase literal REANCORAR FASE08 LEGADO; o script não digita a frase. A saída da CLI permanece no terminal. Em seguida, o wrapper passa somente o código de saída ao coletor 013, que executa sync --status, sync --dry-run e snapshot e grava log/info/017_fase08_migracao_identity_<timestamp>.txt. Não há install, rollback, recover, systemd control, Polkit, sudo, pipes ou armazenamento de mensagens brutas. Estado PREPARED/ROLLBACK_FAILED ou divergência exige revisão manual; o wrapper nunca tenta recuperação automática.
 
 
+
+### Resultado do handoff executado — relatório 017
+
+O `NEXT.sh` foi executado no host e chamou uma única vez `src/08_app_policy.py sync --migrate-legacy`; em seguida passou somente o código de saída ao coletor 013, que gerou `log/info/017_fase08_migracao_identity_20261223T010732_858059Z.txt`. O relatório registra `migration_command_exit_code: 0`, manifesto `IDENTITY_V3`, journal `COMMITTED`, journal legado ausente, `sync --status`/`sync --dry-run` e snapshot `PASS`. O resultado global é `MIGRATION_COMMITTED_AND_READONLY_VERIFIED`.
+
+O relatório também registra `identity_dry_run_plan: NOT_RUN` e `private_identity_capture: NOT_RUN`; o apply e eventuais alterações do journal durante a migração não foram medidos pelo pós-coletor. Esses limites devem ser preservados: o campo `identity_dry_run_plan` não substitui os resultados PASS dos comandos CLI `sync --status` e `sync --dry-run`, que foram executados. A causa da tentativa malsucedida do relatório 014 permanece desconhecida. Catálogo e drop-ins não foram alterados pela migração; não houve reload/controle systemd, install, rollback, Polkit ou sudo.
+
+A transição legacy→identity-v3 está concluída segundo o resultado global do relatório 017. Não repetir `--migrate-legacy`, não usar install/rollback como teste e não assumir que regras de scopes tenham sido adicionadas. O TOML permanece inalterado. O `NEXT.sh` foi removido após a coleta; não há comando de host pendente nesta etapa.
 
 ## Runner
 
