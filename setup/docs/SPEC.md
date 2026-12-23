@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.03  
+**Versão:** 2.04  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -989,8 +989,57 @@ ausentes ou não suportados aparecem como UNAVAILABLE, nunca como zero.
 
 PASS significa apenas que as propriedades amostradas correspondem ao catálogo
 e às slices esperadas; não prova desempenho sustentado nem ausência de workers
-sem unidade allowlisted. Divergências devem ser interpretadas antes de
-qualquer mudança. O resultado não autoriza automaticamente alterações no catálogo.
+sem unidade allowlisted. A classificação global PASS não significa que todas
+as métricas tenham sido lidas: as falhas de telemetria devem ser avaliadas
+separadamente e não autorizam automaticamente alterações no catálogo.
+
+### 8.45 Resultado da coleta da telemetria ampliada
+
+O relatório `log/info/020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`
+foi gerado em 23/12/2026 às 10:54:54 (America/Sao_Paulo), com janela de
+amostragem de 3010 ms. Ambiente do user manager READY, catálogo PASS,
+cgroup v2 READY, raiz do cgroup do usuário READY e resultado global PASS.
+
+As seis slices e os três ancestrais do system manager ficaram alinhados com
+as propriedades esperadas; topologia OOMD EXPECTED, um monitor de memória e
+nenhum monitor de swap. As consultas de scopes e serviços passaram, sem
+falhas de consulta nem divergências de política. A fotografia agregou quatro
+scopes ativos reconhecidos e dez serviços ativos reconhecidos, com um scope
+não classificado. A contagem anterior de dois scopes não classificados era
+de outra fotografia; as quantidades são temporais e não identificam quais
+unidades apareceram ou desapareceram.
+
+A nova separação por arquivo mostrou, nas 14 unidades ativas catalogadas:
+`memory.current` PASS em 14/14; `cpu.stat` PASS em 14/14; `io.stat`
+MISSING em 14/14. Consequentemente, `cgroup_read_failed=14` corresponde
+exatamente às leituras ausentes de `io.stat`; os agregados de I/O por
+unidade não são utilizáveis e seus valores reportados como zero não provam
+ausência de atividade. Nos snapshots de slice, `io.stat` estava disponível
+em root, session, app, app-graphical e app-interactive; estava indisponível
+em session-graphical.
+
+CPU PSI e `memory.stat` foram lidos com estado PASS nas slices e nos
+ancestrais amostrados. `memory.events.low` teve delta zero. Os contadores
+allowlisted de pgscan/pgsteal e workingset refault não aumentaram na janela
+curta. Os valores baixos de CPU PSI são apenas uma fotografia; não permitem
+inferir responsividade sustentada.
+
+Pela semântica do cgroup v2, a presença das interfaces de um controlador em
+um cgroup filho depende de o controlador estar habilitado no
+`cgroup.subtree_control` do pai. O padrão observado — `io.stat` disponível
+em algumas slices, mas ausente em todas as unidades filhas amostradas — é
+compatível com ausência de habilitação do controlador IO nos respectivos
+pais imediatos, mas esta causa ainda não foi verificada diretamente. Uma
+próxima coleta read-only deve comparar `cgroup.controllers` e
+`cgroup.subtree_control` nos pais e não deve habilitar controladores nem
+alterar pesos.
+
+O relatório preserva as garantias de privacidade: nomes de unidades,
+identificadores dinâmicos, PIDs, caminhos, dispositivos, conteúdos brutos e
+valores de ambiente não foram escritos. Nenhuma política, propriedade,
+unidade ou configuração persistente/runtime foi alterada. O NEXT.sh usado
+para esta coleta foi consumido e será removido do repositório antes do commit
+deste registro.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1727,13 +1776,15 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
-4. [ ] Identificar, por coleta sanitizada dedicada, a finalidade dos dois scopes que permaneceram no contador `scope_unclassified_total`; preservar anonimização e não criar padrões genéricos.
+4. [ ] Identificar, por coleta sanitizada dedicada, a finalidade do scope que permaneceu não classificado na fotografia mais recente; preservar anonimização e não criar padrões genéricos.
 5. [ ] Investigar o worker KIO durante uma transferência real do Dolphin e determinar se ele vive numa unidade própria ou herda o cgroup do launcher; verificar a aplicação efetiva de slice/IOWeight no trabalho.
 6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
-8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação. A coleta real dessa versão revisada ainda depende de CI aprovada e handoff host.
-9. [ ] Após validar a implementação e coletar as novas métricas, realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
-9. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
+9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
+10. [ ] Investigar read-only a disponibilidade do controlador IO nos pais das unidades: comparar `cgroup.controllers` e `cgroup.subtree_control`; não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
+11. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
+12. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -1914,5 +1965,6 @@ oomctl --no-pager dump
 
 | 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações de telemetria por unidade. |
 | 2.03 | 23/12/2026 | Melhora a telemetria por unidade com resultados de leitura separados para memory.current/cpu.stat/io.stat; acrescenta CPU PSI, memory.events.low e deltas de reclaim/refault de memory.stat nas slices/ancestrais. Atualiza testes, privacidade, documentação e plano de continuidade; nenhuma política ou configuração host é alterada. |
+| 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |
 
 **Fim da especificação mestre do projeto setup.**

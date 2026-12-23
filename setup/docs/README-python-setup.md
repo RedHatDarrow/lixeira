@@ -607,34 +607,42 @@ A revisão não justificou mudanças em `app-policy.toml` nem no código de posi
 
 O handoff foi encerrado e o `NEXT.sh` consumido foi removido, pois não há outra ação host pendente nesta etapa. Uma futura avaliação de desempenho deverá usar uma janela maior e carga representativa; não se deve inferir desempenho sustentado a partir das amostras curtas.
 
-## Current project state after phase 09 (2026-12-23)
+## Current project state after the expanded runtime collection (2026-12-23)
 
-The application catalogue sync is installed and verified on the host. Report
-`log/info/019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt`
+The application catalogue sync remains installed and verified on the host.
+Report `log/info/019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt`
 records one successful `sync --install`, a committed identity-v3 journal,
 a confirmed user-manager daemon reload, and 13 exact managed drop-ins.
-The subsequent runtime reports 020 both returned PASS. Do not reinstall the
-catalogue or change the approved memory/OOMD/CPU/I/O policy without new
-evidence.
+Do not reinstall the catalogue or change the approved memory/OOMD/CPU/I/O
+policy without new evidence.
 
-The current normative inventory and continuation plan are in
-`docs/SPEC.md` version 2.03; the review is recorded in
-`docs/stats/045_status_melhoria_telemetria_runtime_2026-12-23.md`. The runtime
-collector now reports separate fixed-bucket read states for per-unit
-`memory.current`, `cpu.stat` and `io.stat`, and exposes CPU PSI,
-`memory.events.low` and allowlisted reclaim/refault counters from
-`memory.stat` for sampled slices and system ancestors. Remaining work is
-limited to a new host collection, longer representative sampling, identifying
-two anonymized unclassified scopes, investigating Dolphin/KIO transfer-worker
-placement, observing Ghostty/Firefox launch units, and specifying launcher
-integration. These items do not authorize generic catalogue rules or changes
-to installed policy.
+The normative inventory is `docs/SPEC.md` version 2.04. Status 048 analyses
+the latest host report:
+`log/info/020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`.
+The collection returned global PASS for policy/topology: all six slices and
+the three system-manager ancestors were aligned, OOMD topology was expected,
+and the unit scans completed without query or policy-alignment failures.
 
-The final host handoff is now published in the repository-root `NEXT.sh`.
-After pulling the latest `main`, run `./NEXT.sh` from the repository root as
-the regular user, without sudo. It invokes only the read-only collector
-`setup/tools/info/016_auditar_runtime_politica_apps_readonly.py` and writes a
-sanitized `020_auditar_runtime_politica_apps_<timestamp>.txt` report under
-`setup/log/info/`. Do not run any installer or systemd control command. This
-is the final commit before host execution; no further repository commit should
-be made until the resulting report has been reviewed.
+The expanded telemetry was readable for CPU PSI and allowlisted
+`memory.stat` reclaim/refault fields. `memory.events.low` did not increase
+during the 3.01-second sample. Among 14 active catalogued units,
+`memory.current` and `cpu.stat` were readable in 14/14, while
+`io.stat` was MISSING in 14/14. Therefore `cgroup_read_failed=14` is
+fully explained by the per-unit I/O file being absent; it does not mean
+zero I/O. The current snapshot also reports one unclassified scope.
+No catalogue, drop-in, unit, cgroup or persistent/runtime policy was changed.
+
+The project plan now separates the pending investigations: characterize the
+unclassified scope with a sanitized collection; inspect the immediate parent
+cgroups' `cgroup.controllers` and `cgroup.subtree_control` to understand
+the missing per-unit `io.stat` interfaces; investigate Dolphin/KIO during
+a real transfer; observe Ghostty/Firefox launch units; and later collect a
+longer representative sample. The kernel's hierarchical controller model
+makes parent `subtree_control` relevant, but the cause has not yet been
+verified on this host. None of these tasks authorizes enabling a controller,
+changing IOWeight, adding generic catalogue rules or changing installed
+policy.
+
+The handoff for the expanded runtime collection has been consumed. The
+repository-root `NEXT.sh` is removed in the commit that records status 048.
+No host command is pending from that collection.
