@@ -128,9 +128,11 @@ class IoCapacityCollectorTests(unittest.TestCase):
             "devid 1 size 1000 used 50 path /dev/fake1\n"
             "devid 2 size 1000 used 50 path /dev/fake2\n"
         )
-        fake = lambda _path: SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(259, 0))
+        def fake(path: str) -> SimpleNamespace:
+            minor = 0 if path.endswith("fake1") else 1
+            return SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(259, minor))
         devices, complete = MODULE.parse_btrfs_show(output, stat_fn=fake)
-        self.assertEqual(devices, {(259, 0)})
+        self.assertEqual(devices, {(259, 0), (259, 1)})
         self.assertTrue(complete)
         devices, complete = MODULE.parse_btrfs_show(output.replace("devid 2 size 1000 used 50 path /dev/fake2\n", ""), stat_fn=fake)
         self.assertEqual(devices, set())

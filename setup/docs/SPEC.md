@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.18  
+**Versão:** 2.19  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -168,7 +168,8 @@ setup/
 │       ├── 062_status_diagnostico_motivos_topologia_capacidade_io_2026-12-23.md
 │       ├── 063_status_correcao_inicializador_contadores_io_2026-12-23.md
 │       ├── 064_status_ci_e_handoff_coleta_capacidade_io_2026-12-23.md
-│       └── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
+│       ├── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
+│       └── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -2431,6 +2432,7 @@ oomctl --no-pager dump
 | 2.15 | 23/12/2026 | Acrescenta códigos de causa allowlisted para montagens locais não resolvidas e falhas de validação dos caminhos Btrfs no coletor 018; mantém UNKNOWN diante de topologia incompleta, amplia testes de sanitização e atualiza o inventário documental. Nenhuma política ou configuração host é alterada.
 | 2.16 | 23/12/2026 | Corrige a recursão no inicializador de contadores de mountinfo detectada pela CI #179 e adiciona teste direto para os inicializadores de buckets; nenhuma alteração de política ou host.
 | 2.17 | 23/12/2026 | Registra CI #180 aprovada com 461 testes em Python 3.12 e 3.14, compileall e sintaxe Bash; encerra a validação de código e prepara novo handoff read-only do coletor 018. NEXT.sh será adicionado somente no commit final antes da coleta.
-| 2.18 | 23/12/2026 | Acrescenta correlação do inventário Btrfs com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`, com recuperação somente quando a topologia kernel é completa e coerente; classifica o filesystem das montagens locais não resolvidas por allowlist. Atualiza testes, sem alterar políticas ou estado host. |
+| 2.18 | 23/12/2026 | Acrescenta correlação do inventário Btrfs com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`, com recuperação somente quando a topologia kernel é completa e coerente; classifica o filesystem das montagens locais não resolvidas por allowlist. Atualiza testes, sem alterar políticas ou estado host.
+| 2.19 | 23/12/2026 | Corrige a fixture preexistente de Btrfs para representar dois dispositivos com identidades major/minor distintas. A CI #184 revelou a duplicação irreal; a validação conservadora de identidade permanece inalterada. |
 
 **Fim da especificação mestre do projeto setup.**
