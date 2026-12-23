@@ -1,0 +1,35 @@
+PREFLIGHT SANITIZADO — CATÁLOGO DE SCOPES / FASE 09
+Coletado em UTC: 2026-12-23T02:36:25+00:00
+Escopo: validação do TOML, matcher de produção e sync --status/--dry-run.
+
+PRÉ-CONDIÇÕES
+catalogue_validation: PASS
+scope_mapping_validation: PASS
+catalogue_application_count: 11
+catalogue_scope_rule_count: 5
+identity_journal_state: COMMITTED
+
+FASE 08 — SOMENTE LEITURA
+phase08_status: PASS
+phase08_dry_run: PASS
+dry_run_action_counts: CREATE=4,KEEP=9,UPDATE=1,REMOVE=0
+dry_run_plan_contract: PASS
+read_only_snapshot: PASS
+
+GARANTIAS DE ESCOPO
+raw_status_or_dry_run_output_written: NO
+host_paths_or_unit_names_written: NO
+dynamic_identifiers_or_pids_written: NO
+file_contents_or_hashes_written: NO
+install_or_rollback_attempted: NO
+systemd_daemon_reload_or_unit_control_attempted: NO
+persistent_configuration_or_runtime_state_changed: NO
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- O plano esperado contém quatro CREATE dos novos scopes, nove KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE.
+- Qualquer contagem diferente exige revisão; este coletor nunca aplica o plano.
+- PASS confirma apenas o preflight read-only. A instalação requer handoff separado.
+- A fotografia não confirma workers KIO, nem autoriza regras para Ghostty/Firefox.
+- Nenhuma unidade é iniciada, parada, recarregada ou modificada.
