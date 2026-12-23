@@ -577,3 +577,18 @@ A PASS means the sampled runtime properties matched the configured policy;
 it is not proof of long-term workload performance or absence of unobserved
 workers. Any divergence is evidence for a separate review, not permission to
 change the catalogue.
+
+## Runtime audit validation and host handoff
+
+The collector passed GitHub Actions run
+[#51258818234](https://github.com/RedHatDarrow/lixeira/actions/runs/51258818234):
+423 tests in Python 3.12 and 423 in Python 3.14, plus compileall and Bash
+syntax checks. The audit includes the phase-02 hierarchy (4 GiB in the three
+system-manager ancestors; 1 GiB in session.slice and session-graphical.slice)
+as well as app slices, OOMD topology and catalogued units.
+
+The repository-root `NEXT.sh` invokes only this read-only collector. Run
+`./NEXT.sh` from the repository root as the regular user in an interactive
+terminal; do not use sudo. The report is written under `setup/log/info/`.
+A `REVIEW_REQUIRED` result still produces a report for analysis; it does not
+mean the collector changed policy or configuration.

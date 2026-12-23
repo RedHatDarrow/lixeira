@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.00  
+**Versão:** 2.01  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -964,13 +964,17 @@ carga. Antes de qualquer alteração no TOML ou no código, executar
 `tools/info/016_auditar_runtime_politica_apps_readonly.py` pelo handoff
 `NEXT.sh`.
 
-O coletor consulta apenas `systemctl --user list-units/show`, `oomctl dump`
-e arquivos de leitura do cgroup v2. Compara slices e topologia OOMD com a
-política aprovada; usa o matcher da fase 08 para verificar serviços/scopes
-catalogados; agrega memória, swap, eventos/pressão, CPU/throttling e I/O por
-slice e grupo. A janela curta de amostragem permite calcular deltas de
-contadores. A coleta não executa status/dry-run dos instaladores, install,
-rollback, recovery, daemon-reload, Polkit, sudo ou controles de unidade.
+O coletor consulta o system manager com `systemctl show` para verificar
+MemoryLow de 4 GiB em `user.slice`, `user-UID.slice` e
+`user@UID.service`; consulta o user manager para as slices de sessão
+(`session.slice` e `session-graphical.slice`, 1 GiB cada) e a árvore de
+aplicativos. Também consulta `oomctl dump` e arquivos de leitura do cgroup
+v2. Compara slices e topologia OOMD com a política aprovada; usa o matcher
+da fase 08 para verificar serviços/scopes catalogados; agrega memória, swap,
+eventos/pressão, CPU/throttling e I/O por slice e grupo. A janela curta de
+amostragem permite calcular deltas de contadores. A coleta não executa
+status/dry-run dos instaladores, install, rollback, recovery, daemon-reload,
+Polkit, sudo ou controles de unidade.
 
 O relatório `020_auditar_runtime_politica_apps_<timestamp>.txt` omite
 nomes/unidades dinâmicas, PIDs, caminhos cgroup, IDs de dispositivos, conteúdo
@@ -1920,5 +1924,6 @@ oomctl --no-pager dump
 | 1.98 | 23/12/2026 | Corrige a comparação das propriedades das slices e a classificação de serviços cobertos por regras explícitas; preserva agregados de scopes e serviços; amplia a coleta à hierarquia MemoryLow de 4 GiB do system manager e às slices de sessão de 1 GiB. CI e handoff host pendentes. |
 | 1.99 | 23/12/2026 | Corrige o validador dos nomes de unidades system manager e adiciona regressão para as consultas somente leitura; atualiza o fixture do relatório com os três ancestrais de 4 GiB. CI e handoff host pendentes. |
 | 2.00 | 23/12/2026 | Corrige a fixture da consulta systemctl show para devolver propriedades em linhas separadas; os testes do coletor passam a exercitar a forma real da saída. CI e handoff host pendentes. |
+| 2.01 | 23/12/2026 | Registra CI #51258818234 aprovada (423 testes em Python 3.12 e 3.14, compileall e sintaxe Bash) e publica o handoff final somente leitura via NEXT.sh para medir a hierarquia system/user cgroup e as políticas de OOMD/CPU/I/O. Nenhuma política é alterada. |
 
 **Fim da especificação mestre do projeto setup.**
