@@ -112,6 +112,57 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(stats["mountinfo_logical_skipped_total"], 2)
         self.assertEqual(stats["mountinfo_unresolved_local_total"], 0)
 
+    def test_nodev_filesystem_catalog_parser_is_strict_and_does_not_classify_fuseblk(self) -> None:
+        parsed = MODULE.parse_nodev_filesystems(
+            "nodev sysfs\\n ext4\\nnodev efivarfs\\nnodev fuse\\n fuseblk\\n"
+        )
+        self.assertEqual(parsed, frozenset({"sysfs", "efivarfs", "fuse"}))
+        self.assertNotIn("fuseblk", parsed)
+        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev efivarfs\\nnodev efivarfs\\n"))
+        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev /private\\n"))
+        self.assertIsNone(MODULE.parse_nodev_filesystems(""))
+
+    def test_nodev_filesystem_catalog_read_failure_is_preserved(self) -> None:
+        with patch.object(MODULE, "read_text", return_value=("PERMISSION_DENIED", "")):
+            state, filesystems = MODULE.read_nodev_filesystems()
+        self.assertEqual(state, "PERMISSION_DENIED")
+        self.assertEqual(filesystems, frozenset())
+
+    def test_mountinfo_skips_kernel_nodev_filesystems_without_logging_names_or_paths(self) -> None:
+        sample = "30 20 0:36 / /private/firmware rw - private-fs private-source rw"
+        with patch.object(MODULE, "resolve_device_node_detailed") as resolver:
+            devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(
+                sample, nodev_filesystems=frozenset({"private-fs"})
+            )
+        resolver.assert_not_called()
+        self.assertEqual(devices, set())
+        self.assertFalse(has_btrfs)
+        self.assertTrue(complete)
+        self.assertEqual(stats["mountinfo_nodev_skipped_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_local_total"], 0)
+
+        report = MODULE.render_report(
+            collected_at="2026-12-23T19:00:00+00:00",
+            mount_state="PASS", btrfs_state="NOT_REQUIRED", config_state="PASS",
+            controller_read="PASS", io_controller="YES", qos_state="PASS",
+            result={
+                "topology_complete": True, "device_count": 0,
+                "effective_state": "UNKNOWN", "bfq_supported_count": 0,
+                "bfq_inactive_count": 0, "iocost_supported_count": 0,
+                "iocost_inactive_count": 0, "scheduler_unknown_device_count": 0,
+                "nodev_filesystem_catalog_read": "PASS",
+                "nodev_filesystem_catalog_entries_total": 1,
+                "mount_stats": stats, "btrfs_stats": MODULE.empty_btrfs_stats(),
+                "btrfs_inventory_complete": True, "mapping_failures": {},
+            },
+            complete=True,
+        )
+        self.assertIn("nodev_filesystem_catalog_read: PASS", report)
+        self.assertIn("nodev_filesystem_catalog_entries_total: 1", report)
+        self.assertIn("mountinfo_nodev_skipped_total: 1", report)
+        for private_value in ("private-fs", "private-source", "/private/firmware"):
+            self.assertNotIn(private_value, report)
+
     def test_mountinfo_parser_keeps_unmapped_unknown_local_filesystem_incomplete(self) -> None:
         sample = "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
         with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
@@ -221,6 +272,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertTrue(all(value == 0 for value in mount_stats.values()))
         self.assertTrue(all(value == 0 for value in btrfs_stats.values()))
         self.assertIn("mountinfo_unresolved_device_entry_missing_total", mount_stats)
+        self.assertIn("mountinfo_nodev_skipped_total", mount_stats)
         self.assertIn("mountinfo_unresolved_fs_fuseblk_total", mount_stats)
         self.assertIn("btrfs_inventory_path_missing_total", btrfs_stats)
 
@@ -277,7 +329,9 @@ class IoCapacityCollectorTests(unittest.TestCase):
     def test_mountinfo_fuseblk_is_allowlisted_but_still_requires_device_resolution(self) -> None:
         sample = "30 20 8:1 / /private/mount rw - fuseblk /dev/private-device rw"
         with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
-            devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(sample)
+            devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(
+                sample, nodev_filesystems=frozenset({"fuse", "efivarfs"})
+            )
 
         self.assertEqual(devices, set())
         self.assertFalse(has_btrfs)
@@ -286,6 +340,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(stats["mountinfo_unresolved_device_entry_missing_total"], 1)
         self.assertEqual(stats["mountinfo_unresolved_fs_fuseblk_total"], 1)
         self.assertEqual(stats["mountinfo_unresolved_fs_other_total"], 0)
+        self.assertEqual(stats["mountinfo_nodev_skipped_total"], 0)
 
         report = MODULE.render_report(
             collected_at="2026-12-23T19:00:00+00:00",
@@ -526,9 +581,12 @@ class IoCapacityCollectorTests(unittest.TestCase):
                 "effective_state": "PARTIAL", "bfq_supported_count": 1,
                 "bfq_inactive_count": 1, "iocost_supported_count": 0,
                 "iocost_inactive_count": 2, "scheduler_unknown_device_count": 0,
+                "nodev_filesystem_catalog_read": "PASS",
+                "nodev_filesystem_catalog_entries_total": 2,
                 "mount_stats": {
                     "mountinfo_entries_total": 10,
                     "mountinfo_logical_skipped_total": 3,
+                    "mountinfo_nodev_skipped_total": 0,
                 },
                 "btrfs_stats": {
                     "btrfs_filesystems_total": 1,
@@ -545,12 +603,17 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertIn("backing_device_count: 2", report)
         self.assertIn("proportional_io_capacity: PARTIAL", report)
         self.assertIn("mountinfo_logical_skipped_total: 3", report)
+        self.assertIn("nodev_filesystem_catalog_read: PASS", report)
+        self.assertIn("nodev_filesystem_catalog_entries_total: 2", report)
+        self.assertIn("mountinfo_nodev_skipped_total: 0", report)
         self.assertIn("mountinfo_unresolved_device_entry_missing_total: 0", report)
         self.assertIn("btrfs_inventory_path_missing_total: 0", report)
         self.assertIn("btrfs_sysfs_recovered_filesystems_total: 0", report)
         self.assertIn("mountinfo_unresolved_fs_ext4_total: 0", report)
         self.assertIn("btrfs_devices_declared_total: 2", report)
         self.assertIn("device_numbers_or_major_minor_written: NO", report)
+        self.assertIn("filesystem_names_or_types_written: NO", report)
+        self.assertIn("filesystem_catalog_content_written: NO", report)
         self.assertEqual(report.splitlines()[0], "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO")
         self.assertGreater(len(report.splitlines()), 20)
         self.assertNotIn("\\n", report)

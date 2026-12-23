@@ -22,10 +22,12 @@ SYS_DEVICES = Path("/sys/devices")
 SYS_FS_BTRFS = Path("/sys/fs/btrfs")
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 MOUNTINFO = Path("/proc/self/mountinfo")
+PROC_FILESYSTEMS = Path("/proc/filesystems")
 MINIMAL_PATH = "/usr/bin:/bin"
 MAX_TEXT_BYTES = 1024 * 1024
 MAX_CONFIG_BYTES = 8 * 1024 * 1024
 MAX_MOUNT_LINES = 4096
+MAX_FILESYSTEM_LINES = 1024
 MAX_DEVICES = 128
 MAX_DEPTH = 16
 COMMAND_TIMEOUT = 20
@@ -33,6 +35,7 @@ COMMAND_TIMEOUT = 20
 FILE_FLAGS = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
 DEV_TOKEN = re.compile(r"([0-9]{1,10}):([0-9]{1,10})\Z")
 FSID_TOKEN = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
+FILESYSTEM_NAME = re.compile(r"[A-Za-z0-9_.+-]{1,64}\Z")
 CONFIG_KEYS = ("IOSCHED_BFQ", "BFQ_GROUP_IOSCHED", "BLK_CGROUP_IOCOST")
 CONFIG_LINE = re.compile(r"CONFIG_([A-Z0-9_]+)=(y|m|n)\Z")
 CONFIG_UNSET = re.compile(r"# CONFIG_([A-Z0-9_]+) is not set\Z")
@@ -394,11 +397,50 @@ def map_backing_devices(
 LOGICAL_FILESYSTEMS = frozenset({"overlay", "fuse"})
 
 
+def parse_nodev_filesystems(content: str) -> frozenset[str] | None:
+    lines = content.splitlines()
+    if not lines or len(lines) > MAX_FILESYSTEM_LINES:
+        return None
+    nodev: set[str] = set()
+    seen: set[str] = set()
+    for line in lines:
+        fields = line.split()
+        if not fields:
+            continue
+        if len(fields) == 1 and fields[0] != "nodev":
+            filesystem = fields[0]
+            is_nodev = False
+        elif len(fields) == 2 and fields[0] == "nodev":
+            filesystem = fields[1]
+            is_nodev = True
+        else:
+            return None
+        if not FILESYSTEM_NAME.fullmatch(filesystem) or filesystem in seen:
+            return None
+        seen.add(filesystem)
+        if is_nodev:
+            nodev.add(filesystem)
+    if not seen:
+        return None
+    return frozenset(nodev)
+
+
+def read_nodev_filesystems() -> tuple[str, frozenset[str]]:
+    state, content = read_text(PROC_FILESYSTEMS, 64 * 1024)
+    if state != "PASS":
+        return state, frozenset()
+    parsed = parse_nodev_filesystems(content)
+    if parsed is None:
+        return "INVALID", frozenset()
+    return "PASS", parsed
+
+
 def empty_mountinfo_stats() -> dict[str, int]:
     stats = {
         "mountinfo_entries_total": 0,
         "mountinfo_block_entries_total": 0,
         "mountinfo_pseudo_remote_skipped_total": 0,
+        "mountinfo_nodev_skipped_total": 0,
         "mountinfo_logical_skipped_total": 0,
         "mountinfo_btrfs_synthetic_total": 0,
         "mountinfo_unresolved_local_total": 0,
@@ -430,6 +472,8 @@ def empty_btrfs_stats() -> dict[str, int]:
 
 def parse_mountinfo_detailed(
     content: str,
+    *,
+    nodev_filesystems: frozenset[str] | None = None,
 ) -> tuple[set[tuple[int, int]], bool, bool, dict[str, int]]:
     devices: set[tuple[int, int]] = set()
     has_btrfs = False
@@ -455,8 +499,14 @@ def parse_mountinfo_detailed(
         filesystem = after[0]
         if filesystem == "btrfs":
             has_btrfs = True
+        if filesystem in LOGICAL_FILESYSTEMS or filesystem.startswith("fuse."):
+            stats["mountinfo_logical_skipped_total"] += 1
+            continue
         if filesystem in PSEUDO_FS or filesystem in REMOTE_FS:
             stats["mountinfo_pseudo_remote_skipped_total"] += 1
+            continue
+        if nodev_filesystems is not None and filesystem in nodev_filesystems:
+            stats["mountinfo_nodev_skipped_total"] += 1
             continue
         match = DEV_TOKEN.fullmatch(before[2])
         if not match:
@@ -494,8 +544,12 @@ def parse_mountinfo_detailed(
     return devices, has_btrfs, complete, stats
 
 
-def parse_mountinfo(content: str) -> tuple[set[tuple[int, int]], bool, bool]:
-    devices, has_btrfs, complete, _ = parse_mountinfo_detailed(content)
+def parse_mountinfo(
+    content: str, *, nodev_filesystems: frozenset[str] | None = None
+) -> tuple[set[tuple[int, int]], bool, bool]:
+    devices, has_btrfs, complete, _ = parse_mountinfo_detailed(
+        content, nodev_filesystems=nodev_filesystems
+    )
     return devices, has_btrfs, complete
 
 def run_btrfs_show() -> tuple[str, str]:
@@ -962,6 +1016,9 @@ def render_report(
     mount_stats = result.get("mount_stats", {})
     btrfs_stats = result.get("btrfs_stats", {})
     mapping_failures = result.get("mapping_failures", {})
+    nodev_catalog_state = result.get("nodev_filesystem_catalog_read", "UNKNOWN")
+    if not isinstance(nodev_catalog_state, str) or nodev_catalog_state not in {"PASS", "MISSING", "PERMISSION_DENIED", "UNAVAILABLE", "INVALID"}:
+        nodev_catalog_state = "INVALID"
     lines = [
         "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO",
         f"Coletado em UTC: {collected_at}",
@@ -969,9 +1026,12 @@ def render_report(
         "",
         "PRE-CONDICOES E DESCOBERTA",
         f"mountinfo_read: {mount_state}",
+        f"nodev_filesystem_catalog_read: {nodev_catalog_state}",
+        f"nodev_filesystem_catalog_entries_total: {_safe_counter(result, 'nodev_filesystem_catalog_entries_total')}",
         f"mountinfo_entries_total: {_safe_counter(mount_stats, 'mountinfo_entries_total')}",
         f"mountinfo_block_entries_total: {_safe_counter(mount_stats, 'mountinfo_block_entries_total')}",
         f"mountinfo_pseudo_remote_skipped_total: {_safe_counter(mount_stats, 'mountinfo_pseudo_remote_skipped_total')}",
+        f"mountinfo_nodev_skipped_total: {_safe_counter(mount_stats, 'mountinfo_nodev_skipped_total')}",
         f"mountinfo_logical_skipped_total: {_safe_counter(mount_stats, 'mountinfo_logical_skipped_total')}",
         f"mountinfo_btrfs_synthetic_total: {_safe_counter(mount_stats, 'mountinfo_btrfs_synthetic_total')}",
         f"mountinfo_unresolved_local_total: {_safe_counter(mount_stats, 'mountinfo_unresolved_local_total')}",
@@ -1020,6 +1080,8 @@ def render_report(
         "device_numbers_or_major_minor_written: NO",
         "mount_paths_or_mount_sources_written: NO",
         "filesystem_labels_or_uuids_written: NO",
+        "filesystem_names_or_types_written: NO",
+        "filesystem_catalog_content_written: NO",
         "kernel_config_content_written: NO",
         "raw_sysfs_or_cgroup_content_written: NO",
         "raw_command_output_written: NO",
@@ -1052,30 +1114,22 @@ def collect() -> str:
     if os.getuid() == 0 or os.geteuid() == 0:
         raise RuntimeError("regular user required")
 
+    filesystem_catalog_state, nodev_filesystems = read_nodev_filesystems()
     mount_state, mountinfo = read_text(MOUNTINFO, MAX_TEXT_BYTES)
     seeds: set[tuple[int, int]] = set()
     has_btrfs = False
     topology_complete = False
-    mount_stats = {
-        "mountinfo_entries_total": 0,
-        "mountinfo_block_entries_total": 0,
-        "mountinfo_pseudo_remote_skipped_total": 0,
-        "mountinfo_logical_skipped_total": 0,
-        "mountinfo_btrfs_synthetic_total": 0,
-        "mountinfo_unresolved_local_total": 0,
-        "mountinfo_malformed_total": 0,
-    }
-    btrfs_stats = {
-        "btrfs_filesystems_total": 0,
-        "btrfs_devices_declared_total": 0,
-        "btrfs_device_paths_reported_total": 0,
-        "btrfs_device_paths_valid_total": 0,
-        "btrfs_inventory_errors_total": 0,
-    }
+    mount_stats = empty_mountinfo_stats()
+    btrfs_stats = empty_btrfs_stats()
     btrfs_inventory_complete = True
     btrfs_state = "NOT_REQUIRED"
     if mount_state == "PASS":
-        seeds, has_btrfs, topology_complete, mount_stats = parse_mountinfo_detailed(mountinfo)
+        seeds, has_btrfs, topology_complete, mount_stats = parse_mountinfo_detailed(
+            mountinfo,
+            nodev_filesystems=nodev_filesystems if filesystem_catalog_state == "PASS" else None,
+        )
+        if filesystem_catalog_state != "PASS":
+            topology_complete = False
 
     if has_btrfs:
         btrfs_state, btrfs_output = run_btrfs_show()
@@ -1097,17 +1151,24 @@ def collect() -> str:
 
     result = inspect_devices(
         seeds,
-        topology_complete=(mount_state == "PASS" and topology_complete),
+        topology_complete=(
+            mount_state == "PASS"
+            and filesystem_catalog_state == "PASS"
+            and topology_complete
+        ),
         config=config,
         qos_state=qos_state,
         qos=qos,
         io_controller=io_controller,
     )
+    result["nodev_filesystem_catalog_read"] = filesystem_catalog_state
+    result["nodev_filesystem_catalog_entries_total"] = len(nodev_filesystems)
     result["mount_stats"] = mount_stats
     result["btrfs_stats"] = btrfs_stats
     result["btrfs_inventory_complete"] = btrfs_inventory_complete
     complete = (
         mount_state == "PASS"
+        and filesystem_catalog_state == "PASS"
         and result["topology_complete"]
         and config_state == "PASS"
         and controller_read == "PASS"

@@ -101,3 +101,13 @@ A revisão que acrescenta o bucket fixo `fuseblk` passou na CI #189:
 PASS. O handoff anterior foi consumido e removido; a quarta coleta do
 diagnóstico 018 será publicada por um novo `NEXT.sh` isolado, como último
 commit antes da execução host. Executar como usuário normal, sem sudo.
+
+O coletor 018 também lê `/proc/filesystems` para identificar os
+filesystems registrados pelo kernel com a marca `nodev`. A lista é
+validada e usada somente em memória; o relatório contém apenas o estado
+da leitura, a contagem de entradas nodev e o número de mounts ignorados
+por essa classificação. Isso evita tratar um filesystem virtual ainda
+não listado no conjunto estático como dispositivo local ausente.
+`fuseblk` continua sujeito à resolução sysfs se o kernel não o marcar
+como nodev. Se a leitura ou validação do catálogo falhar, o agregado
+permanece UNKNOWN.

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.22  
+**Versão:** 2.23  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -172,7 +172,8 @@ setup/
 │       ├── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
 │       ├── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
 │       ├── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
-│       └── 069_status_ci_handoff_quarta_coleta_capacidade_io_2026-12-23.md
+│       ├── 069_status_ci_handoff_quarta_coleta_capacidade_io_2026-12-23.md
+│       └── 070_status_catalogo_nodev_mountinfo_quinta_coleta_022_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -1554,6 +1555,50 @@ O próximo comando host não altera scheduler, IOCost, IOAccounting,
 controladores, cgroups, unidades, slices, IOWeight, catálogo ou políticas.
 Após sincronizar o relatório, nenhuma alteração adicional será publicada
 até sua revisão.
+### 8.57 Catálogo kernel de filesystems sem dispositivo de bloco e quinta coleta 022
+
+O quinto relatório,
+`log/info/022_capacidade_controle_io_20261223T192646_320684Z.txt`,
+foi sincronizado no commit `37804140097bac0dcd8dddc9e33cd50c88bbdbac`.
+A topologia Btrfs continuou completa por sysfs (um link validado, um
+registro devinfo coerente, nenhum dispositivo missing e uma recuperação).
+O caminho userspace do Btrfs permaneceu PATH_MISSING, mas a recuperação
+validada não dependeu desse alias.
+
+Fora do Btrfs, continuou existindo uma montagem local sem resolução:
+`DEVICE_ENTRY_MISSING=1`, `mountinfo_unresolved_fs_other_total=1`,
+`mountinfo_unresolved_fs_fuseblk_total=0`. Não houve erro de permissão,
+metadado inválido/divergente ou mountinfo malformado. O relatório mantém
+`backing_topology: INCOMPLETE`, capacidade `UNKNOWN` e
+`REVIEW_REQUIRED`. A coleta não permite identificar o tipo dinâmico dessa
+montagem; não se deve inferir que seja fuseblk ou efivarfs.
+
+A revisão 2.23 passa a ler `/proc/filesystems` em modo somente leitura.
+Segundo `proc_filesystems(5)`, a marca `nodev` identifica filesystems que
+não exigem dispositivo de bloco para serem montados. O coletor valida
+estritamente a sintaxe e a unicidade da lista, usa os nomes somente em
+memória e grava exclusivamente o estado da leitura, a quantidade de
+entradas nodev e a quantidade de mounts classificados por essa lista.
+Nomes de filesystem, origem, mountpoint, dispositivo e conteúdo bruto
+continuam fora do relatório.
+
+As listas estáticas atuais de pseudo/remote e logical continuam aplicadas.
+Um filesystem registrado pelo kernel como nodev, mas ainda não presente
+na lista estática, deixa de ser tratado como backing local. `fuseblk`
+permanece fora desse tratamento quando não aparece com a marca nodev e
+continua sujeito à resolução/validação de bloco no sysfs. Se
+`/proc/filesystems` não puder ser lido ou tiver formato inválido, a coleta
+é marcada como incompleta e a capacidade continua UNKNOWN; não há
+fallback que permita uma conclusão positiva com o catálogo ausente.
+
+A revisão é read-only e não altera scheduler, IOCost, IOAccounting,
+controladores, cgroups, unidades, slices, IOWeight, catálogo de apps ou
+políticas. CI e nova coleta host ainda pendentes.
+
+Referências:
+- https://man7.org/linux/man-pages/man5/proc_filesystems.5.html
+- https://www.kernel.org/doc/html/latest/filesystems/efivarfs.html
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2501,5 +2546,6 @@ oomctl --no-pager dump
 | 2.20 | 23/12/2026 | Registra CI #185 aprovada com 466 testes em Python 3.12 e 3.14, compileall e Bash; confirma a correlação read-only Btrfs/sysfs e prepara a terceira coleta host. O novo NEXT.sh será adicionado somente no commit final do handoff. |
 | 2.21 | 23/12/2026 | Registra a terceira coleta 022: Btrfs recuperado por sysfs, mas uma montagem local continua UNKNOWN por DEVICE_ENTRY_MISSING. Acrescenta fuseblk à allowlist fixa de classes mountinfo, sem tratá-lo como FUSE lógico nem relaxar a exigência de resolução do dispositivo. CI e próxima coleta read-only pendentes. |
 | 2.22 | 23/12/2026 | Registra CI #189 aprovada para a classificação allowlisted de fuseblk (467 testes em Python 3.12/3.14, compileall e Bash) e prepara o quarto handoff read-only do coletor 018, com NEXT.sh em commit final isolado. |
+| 2.23 | 23/12/2026 | Analisa a quarta coleta 022, que continua UNKNOWN com uma montagem local classificada como OTHER e fuseblk=0. Acrescenta leitura read-only de /proc/filesystems para classificar dinamicamente filesystems nodev sem registrar nomes; falha de leitura/formato mantém a topologia UNKNOWN. CI e quinta coleta pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

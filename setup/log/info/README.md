@@ -160,3 +160,12 @@ resolução do dispositivo de bloco; a topologia permanece UNKNOWN diante
 de qualquer montagem local não resolvida. O próximo handoff executará
 somente o coletor 018, após publicação de novo `NEXT.sh` como commit final
 isolado.
+
+A quinta coleta 022 (`022_capacidade_controle_io_20261223T192646_320684Z.txt`)
+manteve a topologia INCOMPLETE: o inventário Btrfs foi recuperado por sysfs,
+mas uma montagem local adicional ficou em `DEVICE_ENTRY_MISSING=1` e
+`mountinfo_unresolved_fs_other_total=1`; `fuseblk=0`. O relatório não
+permite identificar o tipo da montagem. A próxima revisão consulta
+`/proc/filesystems` e trata as entradas marcadas `nodev` como filesystems
+sem backing de bloco. Apenas contagens e estado da leitura serão gravados;
+se o catálogo não puder ser validado, o resultado seguirá UNKNOWN.
