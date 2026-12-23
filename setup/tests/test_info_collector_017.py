@@ -8,7 +8,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-COLLECTOR_PATH = Path(__file__).with_name("017_diagnosticar_io_controller_readonly.py")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+COLLECTOR_PATH = PROJECT_ROOT / "tools" / "info" / "017_diagnosticar_io_controller_readonly.py"
 SPEC = importlib.util.spec_from_file_location("io_controller_readonly_collector", COLLECTOR_PATH)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("Unable to load IO-controller collector")
