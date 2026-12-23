@@ -192,3 +192,9 @@ session.slice, app-graphical.slice e app-interactive.slice. Nenhum
 mecanismo ou configuração foi ativado/alterado. O handoff foi consumido
 e o NEXT.sh removido.
 
+O commit documental `4e08c2a6bc485deb59d3db83c7e6187ef2e3de10`
+foi aprovado pela CI #198 (`51426534467`): 470 testes em Python 3.12,
+470 em Python 3.14, `compileall` e verificações de sintaxe Bash PASS.
+O `NEXT.sh` foi removido após o quinto handoff e permanece ausente;
+nenhuma nova ação host está pendente.
+
