@@ -90,7 +90,7 @@ BTRFS_SYSFS_REASON_COUNTERS = {
     "DEVICE_IDENTITY_MISMATCH": "btrfs_sysfs_device_identity_mismatch_total",
 }
 MOUNTINFO_FS_CLASSES = frozenset({
-    "ext4", "xfs", "btrfs", "f2fs", "vfat", "exfat", "ntfs3",
+    "ext4", "xfs", "btrfs", "f2fs", "fuseblk", "vfat", "exfat", "ntfs3",
     "squashfs", "erofs", "iso9660",
 })
 MOUNTINFO_FS_CLASS_COUNTERS = {

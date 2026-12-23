@@ -221,6 +221,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertTrue(all(value == 0 for value in mount_stats.values()))
         self.assertTrue(all(value == 0 for value in btrfs_stats.values()))
         self.assertIn("mountinfo_unresolved_device_entry_missing_total", mount_stats)
+        self.assertIn("mountinfo_unresolved_fs_fuseblk_total", mount_stats)
         self.assertIn("btrfs_inventory_path_missing_total", btrfs_stats)
 
     def test_read_bytes_preserves_permission_denied_state(self) -> None:
@@ -272,6 +273,37 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(stats["mountinfo_unresolved_device_entry_missing_total"], 1)
         self.assertEqual(stats["mountinfo_unresolved_device_metadata_mismatch_total"], 1)
         self.assertTrue(all(key.startswith("mountinfo_") and key.endswith("_total") for key in stats))
+
+    def test_mountinfo_fuseblk_is_allowlisted_but_still_requires_device_resolution(self) -> None:
+        sample = "30 20 8:1 / /private/mount rw - fuseblk /dev/private-device rw"
+        with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
+            devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(sample)
+
+        self.assertEqual(devices, set())
+        self.assertFalse(has_btrfs)
+        self.assertFalse(complete)
+        self.assertEqual(stats["mountinfo_unresolved_local_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_device_entry_missing_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_fs_fuseblk_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_fs_other_total"], 0)
+
+        report = MODULE.render_report(
+            collected_at="2026-12-23T19:00:00+00:00",
+            mount_state="PASS", btrfs_state="NOT_REQUIRED", config_state="PASS",
+            controller_read="PASS", io_controller="YES", qos_state="PASS",
+            result={
+                "topology_complete": False, "device_count": 0,
+                "effective_state": "UNKNOWN", "bfq_supported_count": 0,
+                "bfq_inactive_count": 0, "iocost_supported_count": 0,
+                "iocost_inactive_count": 0, "scheduler_unknown_device_count": 0,
+                "mount_stats": stats, "btrfs_stats": MODULE.empty_btrfs_stats(),
+                "btrfs_inventory_complete": True, "mapping_failures": {},
+            },
+            complete=False,
+        )
+        self.assertIn("mountinfo_unresolved_fs_fuseblk_total: 1", report)
+        for private_value in ("/private/mount", "/dev/private-device", "private-device"):
+            self.assertNotIn(private_value, report)
 
     def test_btrfs_path_failures_have_allowlisted_reasons_and_never_echo_paths(self) -> None:
         paths = (

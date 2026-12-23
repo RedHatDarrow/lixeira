@@ -141,3 +141,13 @@ todos esses gates passam. Classes de filesystem de mountinfo são contadas por
 allowlist; valores não reconhecidos caem em OTHER. Nenhum UUID, path ou nome
 de dispositivo é incluído no relatório.
 
+A terceira coleta 022, `022_capacidade_controle_io_20261223T190623_034756Z.txt`,
+confirmou o inventário Btrfs completo por sysfs (um link válido, um registro
+devinfo coerente, zero dispositivos missing e uma recuperação). O caminho
+Btrfs informado por userspace permaneceu PATH_MISSING, mas foi recuperado
+de forma consistente pela interface do kernel. Uma montagem local não Btrfs
+continuou sem resolução: DEVICE_ENTRY_MISSING=1 e classe fixa OTHER=1.
+Assim, a topologia permaneceu INCOMPLETE e a capacidade UNKNOWN; a coleta
+não permite saber qual filesystem foi agrupado em OTHER. A próxima revisão
+inclui um bucket fixo separado para fuseblk, sem assumir que esse seja o
+filesystem observado e sem ignorar a necessidade de resolver seu dispositivo.

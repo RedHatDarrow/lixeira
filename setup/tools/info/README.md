@@ -57,8 +57,9 @@ pelo systemd fica como próxima etapa separada; não escrever diretamente em
   dos dispositivos Btrfs montados. Em topologia incompleta (incluindo
   loop/file-backed não resolvido) retorna UNKNOWN, sem inferir suporte.
   Distingue SUPPORTED, AVAILABLE_INACTIVE, UNSUPPORTED, UNKNOWN e PARTIAL.
-  Não grava nomes, IDs major/minor, paths, UUIDs, labels, conteúdo bruto
-  ou saída Btrfs; não troca scheduler, habilita IOCost, escreve cgroups
+  Não grava nomes arbitrários de filesystem; somente buckets fixos da
+  allowlist aparecem como contadores. Não grava nomes de dispositivos,
+  IDs major/minor, paths, UUIDs, labels, conteúdo bruto ou saída Btrfs; não troca scheduler, habilita IOCost, escreve cgroups
   ou altera políticas. Gera
   `022_capacidade_controle_io_<timestamp>.txt`.
 
@@ -87,3 +88,10 @@ Bash PASS). O novo `NEXT.sh` executa apenas o coletor 018; o segundo
 relatório `022_capacidade_controle_io_<timestamp>.txt` incluirá contagens
 sanitizadas de mounts lógicos, mounts não resolvidos, inventário Btrfs e
 falhas sysfs/partição/slaves/loop. Execute como usuário normal, sem sudo.
+
+A classificação das montagens locais não resolvidas usa somente buckets
+fixos. A classe `fuseblk` possui contador próprio e continua sendo tratada
+como filesystem local: sua entrada de dispositivo em sysfs precisa ser
+resolvida e validada. Isso é distinto de `fuse`/`fuse.*` lógicos, que
+podem ser ignorados quando não têm dispositivo de bloco direto. Classes
+desconhecidas continuam em `other`; nenhum nome dinâmico é escrito.

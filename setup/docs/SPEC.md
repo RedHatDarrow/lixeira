@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.20  
+**Versão:** 2.21  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -170,7 +170,8 @@ setup/
 │       ├── 064_status_ci_e_handoff_coleta_capacidade_io_2026-12-23.md
 │       ├── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
 │       ├── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
-│       └── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
+│       ├── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
+│       └── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -1491,6 +1492,41 @@ o coletor 018 read-only, como usuário normal e sem sudo. A segunda coleta
 os novos buckets identificam a classe da falha sem expor dispositivos,
 paths ou mounts. Nenhuma configuração do host é alterada.
 
+### 8.55 Terceira coleta 022 e classificação allowlist de mountinfo
+
+O relatório `log/info/022_capacidade_controle_io_20261223T190623_034756Z.txt`
+foi sincronizado no commit `937fb063cee334ca39ca1c7785724a83f05a691c`.
+A coleta confirmou que o inventário Btrfs está completo: um filesystem,
+um dispositivo declarado, um link sysfs válido, um registro `devinfo`
+coerente e nenhum dispositivo marcado como ausente. O caminho reportado
+pela ferramenta em userspace continuou sem validação
+(`PATH_MISSING`), mas a interface sysfs permitiu recuperar a identidade
+de forma completa e consistente.
+
+Permaneceu uma montagem local não resolvida fora do inventário Btrfs:
+`DEVICE_ENTRY_MISSING=1` e `mountinfo_unresolved_fs_other_total=1`.
+Não houve falha de permissão, metadado inválido/divergente ou mountinfo
+malformado. Como a coleta descarta o nome dinâmico do filesystem e a
+origem/mountpoint, não é possível afirmar qual tipo foi agrupado em
+`other`. Portanto, `backing_topology` continua INCOMPLETE,
+`proportional_io_capacity` continua UNKNOWN e o resultado global é
+REVIEW_REQUIRED. Os estados BFQ/IOCost observados no dispositivo Btrfs
+mapeado não autorizam inferência sobre o dispositivo local não resolvido.
+
+A próxima revisão amplia a allowlist fixa de classes de filesystem com
+`fuseblk`, mantendo-o como filesystem local que requer resolução do
+dispositivo em `/sys/dev/block`. Ele não é tratado como montagem lógica
+`fuse`/`fuse.*` nem ignorado. Valores desconhecidos continuam no bucket
+`other`; nenhum valor bruto, caminho, origem, nome de dispositivo ou
+major/minor é registrado. A inclusão do bucket não pressupõe que a
+montagem atual seja `fuseblk` e não torna a topologia completa quando a
+resolução do dispositivo falha.
+
+A revisão é exclusivamente diagnóstica. Não modifica scheduler,
+IOCost, IOAccounting, controladores, cgroups, unidades, IOWeight,
+catálogo ou política. A CI do ajuste de classificação e a próxima coleta
+read-only ainda serão realizadas em handoffs separados.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2436,5 +2472,6 @@ oomctl --no-pager dump
 | 2.18 | 23/12/2026 | Acrescenta correlação do inventário Btrfs com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`, com recuperação somente quando a topologia kernel é completa e coerente; classifica o filesystem das montagens locais não resolvidas por allowlist. Atualiza testes, sem alterar políticas ou estado host.
 | 2.19 | 23/12/2026 | Corrige a fixture preexistente de Btrfs para representar dois dispositivos com identidades major/minor distintas. A CI #184 revelou a duplicação irreal; a validação conservadora de identidade permanece inalterada.
 | 2.20 | 23/12/2026 | Registra CI #185 aprovada com 466 testes em Python 3.12 e 3.14, compileall e Bash; confirma a correlação read-only Btrfs/sysfs e prepara a terceira coleta host. O novo NEXT.sh será adicionado somente no commit final do handoff. |
+| 2.21 | 23/12/2026 | Registra a terceira coleta 022: Btrfs recuperado por sysfs, mas uma montagem local continua UNKNOWN por DEVICE_ENTRY_MISSING. Acrescenta fuseblk à allowlist fixa de classes mountinfo, sem tratá-lo como FUSE lógico nem relaxar a exigência de resolução do dispositivo. CI e próxima coleta read-only pendentes. |
 
 **Fim da especificação mestre do projeto setup.**
