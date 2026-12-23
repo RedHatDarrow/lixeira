@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.96  
+**Versão:** 1.97  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -955,6 +955,31 @@ O relatório não contém caminhos privados, nomes de unidades, conteúdo, hashe
 
 Com o relatório revisado, não há outro comando de host pendente nesta etapa. O `NEXT.sh` consumido foi removido do repositório. KIO, Ghostty e Firefox continuam fora das inferências desta instalação.
 
+### 8.44 Auditoria somente leitura do runtime da política de aplicativos
+
+A instalação da fase 09 e seus 13 drop-ins foram confirmados no relatório 019.
+Essa confirmação atesta persistência e journal, mas não mede a convergência
+das unidades que já estavam carregadas nem o comportamento dos cgroups sob
+carga. Antes de qualquer alteração no TOML ou no código, executar
+`tools/info/016_auditar_runtime_politica_apps_readonly.py` pelo handoff
+`NEXT.sh`.
+
+O coletor consulta apenas `systemctl --user list-units/show`, `oomctl dump`
+e arquivos de leitura do cgroup v2. Compara slices e topologia OOMD com a
+política aprovada; usa o matcher da fase 08 para verificar serviços/scopes
+catalogados; agrega memória, swap, eventos/pressão, CPU/throttling e I/O por
+slice e grupo. A janela curta de amostragem permite calcular deltas de
+contadores. A coleta não executa status/dry-run dos instaladores, install,
+rollback, recovery, daemon-reload, Polkit, sudo ou controles de unidade.
+
+O relatório `020_auditar_runtime_politica_apps_<timestamp>.txt` omite
+nomes/unidades dinâmicas, PIDs, caminhos cgroup, IDs de dispositivos, conteúdo
+bruto, argumentos e valores do ambiente. PASS significa apenas que as
+propriedades amostradas correspondem ao catálogo e às slices esperadas; não
+prova desempenho sustentado nem ausência de workers sem unidade allowlisted.
+Divergências devem ser interpretadas antes de qualquer mudança. O resultado
+não autoriza automaticamente alterações no catálogo.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1891,5 +1916,6 @@ oomctl --no-pager dump
 | 1.94 | 23/12/2026 | Registra a instalação host concluída da fase 09: sync --install único com exit 0, daemon-reload confirmado, journal COMMITTED, 13 drop-ins EXACT, snapshots PASS e zero avisos de reinício; remove o NEXT.sh consumido. |
 | 1.95 | 23/12/2026 | Aposenta as implementações Bash das fases de instalação: fase 06 vira stub fail-closed; runner aceita somente Python; preserva stubs nos caminhos antigos e mantém operação Btrfs/ferramentas Bash independentes fora do registry. Atualiza testes, CI e inventário documental. |
 | 1.96 | 23/12/2026 | Registra CI #51255630239 aprovada para a aposentadoria Bash: 405 testes em Python 3.12 e 405 em Python 3.14, compileall e sintaxe de todos os scripts Bash retidos. Nenhuma alteração de host. |
+| 1.97 | 23/12/2026 | Prepara a coleta somente leitura do runtime da política de aplicativos após a fase 09: slices, OOMD, alinhamento do catálogo e métricas cgroup agregadas. Não altera TOML, drop-ins ou políticas; handoff host depende da CI e será publicado em commit final separado. |
 
 **Fim da especificação mestre do projeto setup.**

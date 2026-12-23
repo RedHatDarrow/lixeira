@@ -557,3 +557,23 @@ Commit `c6de3cf56bb1d6d45f4850ecfaeecd9bb7817738` passed GitHub Actions run
 The Python 3.12 and Python 3.14 jobs each passed all 405 tests. Python
 `compileall` and `bash -n` over every retained `.sh` file also passed.
 The CI validation did not execute installation phases or alter the host.
+
+## Runtime evidence collection after phase 09
+
+`tools/info/016_auditar_runtime_politica_apps_readonly.py` collects a
+sanitized post-install snapshot of the live application policy. It compares
+the effective user slices and OOMD topology with the approved values, then
+checks loaded catalogued services/scopes against the production phase-08
+matcher. It also aggregates cgroup memory, swap, memory events/PSI, CPU,
+throttling and I/O counters. The sample window is short and read-only.
+
+The report is `log/info/020_auditar_runtime_politica_apps_<timestamp>.txt`.
+Only fixed group categories and aggregate numeric values are retained; unit
+names, dynamic identifiers, PIDs, cgroup paths, device numbers, process
+arguments, raw command output and raw cgroup contents are discarded. The
+collector does not call phase-08/phase-07 installers or their status/dry-run
+modes, and it never invokes systemd control operations, Polkit or sudo.
+A PASS means the sampled runtime properties matched the configured policy;
+it is not proof of long-term workload performance or absence of unobserved
+workers. Any divergence is evidence for a separate review, not permission to
+change the catalogue.

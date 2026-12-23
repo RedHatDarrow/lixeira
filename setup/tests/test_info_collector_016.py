@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+PROJECT = Path(__file__).resolve().parents[1]
+COLLECTOR_PATH = PROJECT / "tools" / "info" / "016_auditar_runtime_politica_apps_readonly.py"
+SPEC = importlib.util.spec_from_file_location("runtime_policy_audit", COLLECTOR_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Unable to load runtime policy collector")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+class RuntimePolicyCollectorTests(unittest.TestCase):
+    def test_commands_are_read_only_and_unit_argument_is_delimited(self) -> None:
+        show = MODULE.show_argv("app-example-123.scope", MODULE.UNIT_PROPERTIES)
+        listing = MODULE.list_argv("scope")
+        self.assertEqual(show[0:4], ["systemctl", "--user", "--no-pager", "show"])
+        self.assertIn("--", show)
+        self.assertEqual(show[-1], "app-example-123.scope")
+        self.assertIn("--type=scope", listing)
+        self.assertNotIn("set-property", show + listing)
+        self.assertNotIn("--install", show + listing)
+        for invalid in ("../../etc/passwd.scope", "not a unit.scope", "app-x.timer"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    MODULE.show_argv(invalid, MODULE.UNIT_PROPERTIES)
+
+    def test_property_parser_keeps_only_required_values_and_rejects_duplicates(self) -> None:
+        raw = "Id=app-example.scope\nActiveState=active\nControlGroup=/private/path\nIgnored=secret\n"
+        parsed = MODULE.parse_properties(raw, ("Id", "ActiveState", "ControlGroup"))
+        self.assertEqual(parsed, {"Id": "app-example.scope", "ActiveState": "active", "ControlGroup": "/private/path"})
+        self.assertIsNone(MODULE.parse_properties(raw + "Id=duplicate\n", ("Id",)))
+        self.assertIsNone(MODULE.parse_properties("Id=x\n", ("Id", "Slice")))
+
+    def test_control_group_validation_requires_user_tree_and_rejects_traversal(self) -> None:
+        valid = "/user.slice/user-1000.slice/user@1000.service/app.slice"
+        self.assertEqual(MODULE.safe_control_group(valid)[-1], "app.slice")
+        self.assertIsNone(MODULE.safe_control_group("/system.slice/example.service"))
+        self.assertIsNone(MODULE.safe_control_group("/user.slice/../etc"))
+        self.assertIsNone(MODULE.safe_control_group("user.slice/user-1000.slice"))
+        self.assertIsNone(MODULE.safe_control_group(valid, "/user.slice/user-2000.slice"))
+
+    def test_read_cgroup_file_uses_nofollow_directory_walk(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "user.slice" / "user-1000.slice" / "user@1000.service" / "app.slice"
+            path.mkdir(parents=True)
+            (path / "memory.current").write_text("12345\n", encoding="ascii")
+            cg = "/user.slice/user-1000.slice/user@1000.service/app.slice"
+            with patch.object(MODULE, "CGROUP_ROOT", root):
+                state, value = MODULE.read_cgroup_file(cg, "memory.current", expected_root=cg)
+            self.assertEqual((state, value), ("PASS", "12345"))
+
+    def test_read_cgroup_file_rejects_symlink_component(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside = root / "outside"
+            outside.mkdir()
+            link = root / "user.slice"
+            link.symlink_to(outside, target_is_directory=True)
+            with patch.object(MODULE, "CGROUP_ROOT", root):
+                state, _ = MODULE.read_cgroup_file("/user.slice/user-1000.slice/app.slice", "memory.current")
+            self.assertIn(state, {"UNSAFE_PATH", "UNAVAILABLE"})
+
+    def test_cgroup_file_allowlist_is_closed(self) -> None:
+        with self.assertRaises(ValueError):
+            MODULE.read_cgroup_file("/user.slice/user-1000.slice", "cmdline")
+
+    def test_event_cpu_and_io_parsers_discard_unrecognized_fields(self) -> None:
+        events = MODULE.parse_event_counters("low 1\nhigh 2\nmax 3\noom 4\noom_kill 5\n")
+        self.assertEqual(events, {"high": 2, "max": 3, "oom": 4, "oom_kill": 5})
+        cpu = MODULE.parse_cpu_stat("usage_usec 100\nuser_usec 40\nsystem_usec 60\nnr_throttled 2\nsome_future_key 99\n")
+        self.assertEqual(cpu["usage_usec"], 100)
+        self.assertNotIn("some_future_key", cpu)
+        io = MODULE.parse_io_stat("8:0 rbytes=100 wbytes=200 rios=3 wios=4 dbytes=0 dios=0\n259:0 rbytes=50 wbytes=75 rios=2 wios=1 dbytes=0 dios=0\n")
+        self.assertEqual(io["rbytes"], 150)
+        self.assertEqual(io["wbytes"], 275)
+        self.assertNotIn("8:0", str(io))
+        self.assertIsNone(MODULE.parse_io_stat("private device record"))
+
+    def test_pressure_and_weight_parsers_accept_only_numeric_values(self) -> None:
+        psi = MODULE.parse_psi(
+            "some avg10=0.10 avg60=0.20 avg300=0.30 total=123\n"
+            "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+        )
+        self.assertEqual(psi["some"]["avg10"], 0.10)
+        self.assertEqual(MODULE.parse_default_io_weight("default 300\n8:0 weight=300\n"), 300)
+        self.assertIsNone(MODULE.parse_default_io_weight("8:0 weight=300\n"))
+        self.assertIsNone(MODULE.parse_psi("some avg10=999 avg60=0 avg300=0 total=1\n"))
+
+    def test_slice_property_expectations_are_fixed(self) -> None:
+        props = {
+            "MemoryLow": str(2 * 1024**3),
+            "ManagedOOMSwap": "auto",
+            "ManagedOOMMemoryPressure": "kill",
+            "ManagedOOMMemoryPressureLimit": "2576980377",
+            "ManagedOOMMemoryPressureDurationUSec": "10000000",
+        }
+        self.assertEqual(MODULE.expected_slice_state("APP", props), "ALIGNED")
+        props["ManagedOOMMemoryPressure"] = "auto"
+        self.assertEqual(MODULE.expected_slice_state("APP", props), "DIVERGENT")
+
+    def test_cgroup_policy_compares_memory_and_interactive_weights(self) -> None:
+        self.assertEqual(
+            MODULE.cgroup_policy_state("APP_INTERACTIVE", {
+                "memory_low_bytes": 1024**3, "cpu_weight": 300, "io_default_weight": 300,
+            }),
+            "ALIGNED",
+        )
+        self.assertEqual(
+            MODULE.cgroup_policy_state("APP_INTERACTIVE", {
+                "memory_low_bytes": 1024**3, "cpu_weight": 100, "io_default_weight": 300,
+            }),
+            "DIVERGENT",
+        )
+        self.assertEqual(MODULE.cgroup_policy_state("APP", {"memory_low_bytes": None}), "UNVERIFIED")
+
+    def test_catalogue_loader_and_production_matcher(self) -> None:
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        match = module.select_matching_pattern("app-menu.kando.Kando-123.scope", "scope", patterns)
+        self.assertIsNotNone(match)
+        self.assertEqual(match[1], "interactive")
+        code, group = MODULE.catalogue_group(module, catalogue, patterns, "app-qimgv@1.service", "service")
+        self.assertEqual((code, group), ("DEFAULT_SERVICE", catalogue["default_group"]))
+
+    def test_scope_and_service_aggregates_do_not_include_dynamic_names(self) -> None:
+        result = MODULE.empty_unit_counts()
+        rendered = "\n".join(MODULE.render_group_counts(result))
+        self.assertIn("scope_interactive_count: 0", rendered)
+        self.assertIn("service_graphical_count: 0", rendered)
+        self.assertNotIn("app-menu.kando", rendered)
+        self.assertNotIn("1000", rendered)
+
+    def test_oomctl_parser_extracts_paths_only_for_internal_comparison(self) -> None:
+        paths = MODULE.oomctl_paths(
+            "Memory Pressure Monitored CGroups:\n  Path: /user.slice/user-1000.slice/user@1000.service/app.slice\n"
+            "Swap Monitored CGroups:\n"
+        )
+        self.assertEqual(len(paths), 1)
+        self.assertEqual(paths[0][0], "memory")
+        result = MODULE.query_oomd if callable(MODULE.query_oomd) else None
+        self.assertIsNotNone(result)
+
+    def test_report_contains_only_fixed_categories_and_sanitized_fields(self) -> None:
+        counts = MODULE.empty_unit_counts()
+        slices = {
+            code: {"query_state": "PASS", "policy_state": "ALIGNED", "path_state": "ALIGNED",
+                   "memory_low_property": None, "control_group": ""}
+            for code in MODULE.SLICE_EXPECTATIONS
+        }
+        snapshots = {
+            code: {"memory_current_bytes": 10, "memory_low_bytes": 20,
+                   "memory_events": None, "memory_events_local": None, "cpu_stat": None,
+                   "io_stat": None, "memory_pressure": None, "read_states": {}}
+            for code in MODULE.SLICE_EXPECTATIONS
+        }
+        report = MODULE.render_report(
+            collected_at="2026-12-23T00:00:00+00:00",
+            environment="READY", catalogue_state="PASS", cgroup_state="READY",
+            root_state="READY", slices=slices, before=snapshots, after=snapshots,
+            sample_window_ms=3000,
+            oomd={"state": "PASS", "topology": "EXPECTED", "memory_count": 1, "swap_count": 0},
+            unit_scan_states={"scope": "PASS", "service": "PASS"},
+            unit_counts=counts, unclassified_scopes=2,
+        )
+        self.assertIn("RESULTADO_GLOBAL:", report)
+        self.assertIn("scope_unclassified_total: 2", report)
+        self.assertNotIn("/user.slice", report)
+        self.assertNotIn("app-menu.kando", report)
+        self.assertNotIn("1000", report)
+        self.assertNotIn("private", report)
+        self.assertIn("raw_cgroup_file_contents_written: NO", report)
+
+    def test_report_writer_creates_private_unique_file_and_rejects_symlinks(self) -> None:
+        with TemporaryDirectory() as temporary:
+            report_dir = Path(temporary) / "log" / "info"
+            report_dir.mkdir(parents=True, mode=0o700)
+            report_dir.chmod(0o700)
+            with patch.object(MODULE, "REPORT_DIR", report_dir):
+                path = MODULE.write_report("sanitized\n")
+                second = MODULE.write_report("sanitized\n")
+            self.assertNotEqual(path, second)
+            self.assertEqual(stat_mode(path), 0o600)
+            outside = Path(temporary) / "outside"
+            outside.mkdir()
+            link = Path(temporary) / "link"
+            link.symlink_to(outside, target_is_directory=True)
+            with patch.object(MODULE, "REPORT_DIR", link / "reports"):
+                with self.assertRaisesRegex(OSError, "unsafe report path"):
+                    MODULE.write_report("must not be written\n")
+            self.assertFalse((outside / "reports").exists())
+
+
+def stat_mode(path: Path) -> int:
+    import stat
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+if __name__ == "__main__":
+    unittest.main()
