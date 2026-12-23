@@ -151,3 +151,12 @@ Assim, a topologia permaneceu INCOMPLETE e a capacidade UNKNOWN; a coleta
 não permite saber qual filesystem foi agrupado em OTHER. A próxima revisão
 inclui um bucket fixo separado para fuseblk, sem assumir que esse seja o
 filesystem observado e sem ignorar a necessidade de resolver seu dispositivo.
+
+A revisão 2.21 do coletor 018 passou na CI #189
+(`51416919723`): 467 testes em Python 3.12, 467 em Python 3.14,
+`compileall` e sintaxe Bash PASS. O teste específico para `fuseblk`
+confirma que a classe é identificada por bucket fixo, mas continua exigindo
+resolução do dispositivo de bloco; a topologia permanece UNKNOWN diante
+de qualquer montagem local não resolvida. O próximo handoff executará
+somente o coletor 018, após publicação de novo `NEXT.sh` como commit final
+isolado.

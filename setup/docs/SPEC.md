@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.21  
+**Versão:** 2.22  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -171,7 +171,8 @@ setup/
 │       ├── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
 │       ├── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
 │       ├── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
-│       └── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
+│       ├── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
+│       └── 069_status_ci_handoff_quarta_coleta_capacidade_io_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -1527,6 +1528,32 @@ IOCost, IOAccounting, controladores, cgroups, unidades, IOWeight,
 catálogo ou política. A CI do ajuste de classificação e a próxima coleta
 read-only ainda serão realizadas em handoffs separados.
 
+### 8.56 CI #189 e preparação do quarto handoff de capacidade de I/O
+
+A revisão 2.21 do coletor 018 foi aprovada pela CI #189
+(`51416919723`), associada ao commit
+`972fbc605acb1049bacfaa12f1ec2f962646be84`:
+- Python 3.12: 467 testes aprovados;
+- Python 3.14: 467 testes aprovados;
+- `compileall`: PASS;
+- sintaxe dos scripts Bash mantidos: PASS.
+
+O teste novo confirma que `fuseblk` recebe contador allowlisted próprio,
+permanece classificado como montagem local e não deixa de bloquear a
+topologia quando a identidade em `/sys/dev/block` não pode ser resolvida.
+As classes não reconhecidas continuam em `other`, sem qualquer relaxamento
+da regra que mantém UNKNOWN diante de topologia incompleta.
+
+O `NEXT.sh` usado na coleta anterior foi removido no commit da revisão.
+O próximo handoff será adicionado em commit isolado final e executará
+exclusivamente o coletor 018, como usuário normal e sem sudo. O relatório
+seguinte continuará sendo sanitizado e gravado em
+`log/info/022_capacidade_controle_io_<timestamp>.txt`.
+
+O próximo comando host não altera scheduler, IOCost, IOAccounting,
+controladores, cgroups, unidades, slices, IOWeight, catálogo ou políticas.
+Após sincronizar o relatório, nenhuma alteração adicional será publicada
+até sua revisão.
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2473,5 +2500,6 @@ oomctl --no-pager dump
 | 2.19 | 23/12/2026 | Corrige a fixture preexistente de Btrfs para representar dois dispositivos com identidades major/minor distintas. A CI #184 revelou a duplicação irreal; a validação conservadora de identidade permanece inalterada.
 | 2.20 | 23/12/2026 | Registra CI #185 aprovada com 466 testes em Python 3.12 e 3.14, compileall e Bash; confirma a correlação read-only Btrfs/sysfs e prepara a terceira coleta host. O novo NEXT.sh será adicionado somente no commit final do handoff. |
 | 2.21 | 23/12/2026 | Registra a terceira coleta 022: Btrfs recuperado por sysfs, mas uma montagem local continua UNKNOWN por DEVICE_ENTRY_MISSING. Acrescenta fuseblk à allowlist fixa de classes mountinfo, sem tratá-lo como FUSE lógico nem relaxar a exigência de resolução do dispositivo. CI e próxima coleta read-only pendentes. |
+| 2.22 | 23/12/2026 | Registra CI #189 aprovada para a classificação allowlisted de fuseblk (467 testes em Python 3.12/3.14, compileall e Bash) e prepara o quarto handoff read-only do coletor 018, com NEXT.sh em commit final isolado. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -95,3 +95,9 @@ como filesystem local: sua entrada de dispositivo em sysfs precisa ser
 resolvida e validada. Isso é distinto de `fuse`/`fuse.*` lógicos, que
 podem ser ignorados quando não têm dispositivo de bloco direto. Classes
 desconhecidas continuam em `other`; nenhum nome dinâmico é escrito.
+
+A revisão que acrescenta o bucket fixo `fuseblk` passou na CI #189:
+467 testes em Python 3.12 e 467 em Python 3.14, compileall e sintaxe Bash
+PASS. O handoff anterior foi consumido e removido; a quarta coleta do
+diagnóstico 018 será publicada por um novo `NEXT.sh` isolado, como último
+commit antes da execução host. Executar como usuário normal, sem sudo.
