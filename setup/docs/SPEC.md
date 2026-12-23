@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.08  
+**Versão:** 2.09  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -393,13 +393,85 @@ MemoryLow protege memória de melhor esforço: o kernel tenta preservar as pági
 
 ### 6.4 I/O e Dolphin
 
-app-interactive.slice mantém IOWeight=300. O valor deve ser preservado mesmo que o dispositivo atual não aplique enforcement proporcional, porque integra a política portátil do projeto.
+`app-interactive.slice` mantém `IOWeight=300`. Esse valor é a intenção
+portátil da política e deve permanecer no projeto mesmo quando o
+equipamento de referência não oferecer enforcement proporcional efetivo.
+A propriedade configurada pelo systemd, ou a presença de `io.weight`, não
+comprova que o dispositivo esteja aplicando o peso.
 
-A eficácia de IOWeight depende do caminho de I/O e do dispositivo. Em cgroup v2, io.weight precisa de política compatível, como BFQ com suporte hierárquico ou IOCost habilitado e configurado no dispositivo. A existência do arquivo io.weight ou a propriedade IOWeight aceita por systemd não prova, sozinha, que o throughput está sendo ponderado.
+A eficácia do peso depende do mecanismo ativo em cada dispositivo de
+armazenamento. Dois caminhos documentados para cgroup v2 são:
+- **BFQ:** precisa ser o scheduler ativo no dispositivo e ter suporte
+  hierárquico a cgroups (`CONFIG_BFQ_GROUP_IOSCHED`). A implementação
+  fornece compartilhamento proporcional e hierárquico.
+- **IOCost:** requer suporte do kernel (`CONFIG_BLK_CGROUP_IOCOST`) e
+  habilitação/configuração para o dispositivo em `io.cost.qos`
+  (`enable=1`). O controlador IOCost é desabilitado por padrão.
 
-O NVMe principal foi observado com scheduler none; BFQ estava disponível, mas não ativo, e IOCost não estava configurado para o dispositivo. A eficácia proporcional no NVMe não foi comprovada. Não trocar o scheduler, habilitar IOCost ou remover IOWeight sem nova decisão e validação.
+Não trocar automaticamente o scheduler nem configurar IOCost. Mesmo que
+um mecanismo esteja disponível no kernel, a sua seleção/ativação pode
+mudar latência, throughput e uso de CPU; qualquer mudança exige estudo,
+autorização e validação de workload.
 
-Para Dolphin, identificar também os processos de transferência KIO e as unidades/scopes que realmente executam cópia/movimentação de arquivos. Priorizar apenas a interface Dolphin não garante que o worker de transferência receba o mesmo peso. Manter a investigação específica de KIO no plano da fase 09/validação de scopes.
+No equipamento de referência, o estado observado foi scheduler `none`,
+BFQ disponível mas não ativo e IOCost não configurado. O usuário confirmou
+que esse hardware/caminho de armazenamento não dispõe atualmente de
+controle efetivo de carga de I/O. Portanto, `IOWeight=300` permanece como
+intenção portátil, mas não deve ser descrito como prioridade efetivamente
+aplicada neste computador. Isso não limita a implementação em outros
+equipamentos compatíveis.
+
+Para Dolphin, identificar também os processos de transferência KIO e as
+unidades/scopes que realmente executam cópia/movimentação de arquivos.
+Priorizar apenas a interface Dolphin não garante que o worker de
+transferência receba o mesmo peso. Manter a investigação específica de
+KIO no plano de cobertura.
+
+### 6.5 Contabilidade e detecção de capacidade de I/O
+
+Contabilidade e controle de carga são capacidades distintas:
+- `IOAccounting=yes` ativa contabilidade de bloco na hierarquia unificada.
+  O kernel expõe estatísticas por dispositivo em `io.stat` quando o
+  controlador está habilitado nos cgroups correspondentes. Essa leitura
+  pode continuar sendo útil mesmo quando o dispositivo não oferece
+  enforcement de `io.weight`.
+- `IOWeight=` expressa uma participação relativa entre unidades irmãs.
+  Não é um limite rígido e sua aplicação depende de um mecanismo de
+  controle suportado e ativo no dispositivo.
+
+O systemd habilita controladores automaticamente quando uma unidade tem
+configuração de resource-control. `IOAccounting=` também tem propagação
+implícita: ativá-lo em uma unidade liga accounting para as unidades
+contidas na mesma slice, para as slices ancestrais e para as unidades
+contidas nelas. Portanto, não deve ser tratado como uma opção isolada
+apenas para uma unidade ou uma pequena subárvore; o alcance efetivo na
+árvore do user manager e o conjunto de unidades afetadas precisam ser
+validados antes de aplicar.
+
+A detecção de suporte a `IOWeight` deve ser feita por dispositivo de
+backing, não somente pela existência do controlador `io`, de
+`io.weight` ou pela aceitação de `IOWeight=` pelo systemd. A futura
+telemetria deve distinguir:
+- `SUPPORTED`: mecanismo compatível efetivamente ativo no dispositivo;
+- `AVAILABLE_INACTIVE`: mecanismo conhecido no kernel, mas não ativo/
+  habilitado para o dispositivo;
+- `UNSUPPORTED`: nenhum mecanismo de peso compatível identificado;
+- `UNKNOWN`: não foi possível mapear com segurança o dispositivo de
+  backing ou validar os dados;
+- `PARTIAL`: agregado de vários dispositivos com resultados mistos.
+
+A inspeção deve considerar dispositivos empilhados e filesystems
+multidispositivo; se o mapeamento não for completo, usar `UNKNOWN`, nunca
+declarar suporte global a partir de um único dispositivo. Relatórios
+devem preservar apenas estados e contagens agregadas, sem nomes de
+dispositivos, major/minor, caminhos ou conteúdo bruto.
+
+`IOAccounting=` não foi habilitado nesta revisão. Seu alcance implícito
+pode ampliar a contabilidade para toda a árvore de unidades do user
+manager, e o overhead específico do host ainda não foi medido. A decisão
+de aplicar accounting requer um teste controlado separado, leitura
+sanitizada antes/depois e medição representativa. Nunca escrever
+diretamente em `cgroup.subtree_control`; deixar a ativação ao systemd.
 
 ## 7. Política systemd-oomd
 
@@ -1188,6 +1260,65 @@ candidato para uma avaliação separada, sem escrita direta em
 `cgroup.subtree_control`; não foi aplicado nem testado
 nesta etapa.
 
+
+### 8.50 Revisão documental de IOAccounting e suporte portátil a IOWeight
+
+A revisão documental foi concluída em 23/12/2026, sem alteração de código
+funcional, política, configuração ou estado do host.
+
+A documentação systemd registra que `IOAccounting=` controla o
+controlador `io` na hierarquia unificada, ativa contabilidade de bloco e
+existe desde systemd 230. O systemd habilita controladores quando unidades
+têm configuração de resource-control e ativa os ancestrais/irmãos
+necessários para respeitar a hierarquia. Há uma consequência relevante:
+ligar `IOAccounting=` em uma unidade também o liga implicitamente nas
+unidades contidas na mesma slice, nas slices ancestrais e nas unidades
+contidas nelas. Isso pode tornar o accounting mais amplo que a unidade ou
+slice indicada. A documentação não quantifica o overhead do accounting;
+não presumir custo zero.
+
+A documentação cgroup v2 separa:
+- `io.stat`: contadores read-only de bytes e operações por dispositivo;
+- `io.weight`: participação relativa de tempo de I/O entre cgroups irmãos;
+- `io.cost.qos`: configuração do controlador IOCost, disponível na raiz
+  cgroup e associado a `CONFIG_BLK_CGROUP_IOCOST`. O peso só é efetivo
+  quando o controle do dispositivo é habilitado (`enable=1`); por padrão
+  o mecanismo está desabilitado;
+- BFQ: suporta cgroup v2 e compartilhamento proporcional, mas precisa
+  ser o scheduler ativo no dispositivo e de `BFQ_GROUP_IOSCHED`.
+
+O equipamento de referência não tem atualmente mecanismo efetivo de
+controle proporcional de carga de I/O no caminho de armazenamento
+utilizado. A política `IOWeight=300` permanece no projeto como intenção
+portátil para hardware compatível; o valor configurado não deve ser
+apresentado como enforcement comprovado no equipamento atual.
+
+Decisões desta revisão:
+1. Preservar `IOWeight=300` e não remover o recurso por causa da limitação
+   do equipamento de referência.
+2. Não trocar scheduler, ativar IOCost, habilitar accounting ou alterar
+   unidades/cgroups nesta etapa.
+3. A próxima implementação será um diagnóstico read-only e sanitizado de
+   capacidade por dispositivo, distinguindo suporte ativo, mecanismo
+   disponível porém inativo, ausência de suporte e resultado desconhecido.
+   A agregação deve indicar `PARTIAL` quando os dispositivos de backing
+   forem heterogêneos; jamais inferir suporte total de uma unidade isolada.
+4. Avaliar separadamente um teste controlado de `IOAccounting=`, pois a
+   propagação implícita pode envolver a árvore maior do user manager e o
+   overhead local ainda é desconhecido.
+
+Referências normativas:
+- systemd resource control:
+  https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html
+- Linux cgroup v2:
+  https://docs.kernel.org/admin-guide/cgroup-v2.html
+- Linux BFQ:
+  https://docs.kernel.org/block/bfq-iosched.html
+
+Nenhuma coleta host foi solicitada ou executada. Nenhum arquivo de
+configuração, scheduler, IOCost, controlador, peso, unidade, cgroup,
+catálogo ou política instalada foi alterado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1930,9 +2061,11 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
 10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
-11. [ ] Avaliar o mecanismo suportado pelo systemd para ativar contabilidade IO nas unidades descendentes (especialmente `IOAccounting=` em slices/units), verificando compatibilidade, propagação, overhead e preservação do peso entre slices. Não editar diretamente `cgroup.subtree_control`; não aplicar configuração persistente/runtime sem decisão e validação separadas.
-12. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
-13. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+11. [x] Revisar documentalmente `IOAccounting=`, `IOWeight`, BFQ e IOCost. A revisão confirmou que accounting é distinto de enforcement, que `IOAccounting=` tem propagação implícita ampla e que o peso depende de mecanismo ativo por dispositivo. Não houve alteração host.
+12. [ ] Implementar diagnóstico read-only/sanitizado de capacidade proporcional por dispositivo de backing: BFQ ativo com suporte hierárquico, IOCost habilitado, mecanismo disponível porém inativo, ausência de suporte ou estado desconhecido. Considerar dispositivos empilhados/multidispositivo e agregar `PARTIAL` quando aplicável; não trocar scheduler nem habilitar IOCost.
+13. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
+14. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
+15. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2118,5 +2251,6 @@ oomctl --no-pager dump
 | 2.06 | 23/12/2026 | Especifica o coletor 017 de diagnóstico read-only da propagação do controlador IO, com caminhos fixos, leitura nofollow, validação dos pais de unidades catalogadas e relatório agregado; execução host ainda pendente de CI/handoff. |
 | 2.07 | 23/12/2026 | Registra CI #51355310052 aprovada com 439 testes em Python 3.12/3.14, correção do path do teste e publicação do handoff final para a auditoria read-only do controlador IO; coleta host pendente. |
 | 2.08 | 23/12/2026 | Registra o relatório 021: 13 unidades ativas verificadas, controlador IO disponível/habilitado nos ancestrais, mas sem propagação a session-graphical/app-graphical/app-interactive; encerra NEXT.sh e define avaliação separada de IOAccounting via systemd, sem mudança de política. |
+| 2.09 | 23/12/2026 | Conclui a revisão de IOAccounting/BFQ/IOCost, separa contabilidade de enforcement e registra que IOWeight=300 permanece como intenção portátil; define detecção read-only de capacidade por dispositivo e teste separado do alcance/overhead de IOAccounting. |
 
 **Fim da especificação mestre do projeto setup.**

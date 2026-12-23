@@ -709,14 +709,46 @@ O coletor não habilita controladores, não altera IOWeight e não modifica
 unidades, cgroups, catálogo ou políticas.
 
 
-## Próxima avaliação de accounting IO
+## Resultado da avaliação de I/O (23/12/2026)
 
-A documentação atual do systemd descreve `IOAccounting=` como a opção
-para ativar contabilidade de bloco no cgroup v2, com propagação da
-necessidade de accounting pela hierarquia de unidades/slices. Esse é o
-caminho a investigar antes de qualquer alteração; avaliar onde a opção
-seria aplicada para obter `io.stat` por unidade, seu overhead e a
-preservação do peso entre slices. Referências:
+A revisão documental da SPEC 2.09 concluiu que contabilidade e controle de
+carga não são equivalentes. `IOAccounting=yes` habilita contabilidade
+de bloco no cgroup v2, enquanto `IOWeight=300` define uma participação
+relativa que só é aplicada quando existe um mecanismo compatível ativo
+no dispositivo de backing.
+
+O systemd documenta `IOAccounting=` desde a versão 230. O ajuste
+também tem propagação implícita: ativa accounting para unidades contidas
+na mesma slice, slices ancestrais e unidades contidas nelas. Por isso,
+não equivale a um interruptor isolado para um único aplicativo; o alcance
+na árvore do user manager deve ser medido antes de habilitá-lo. O overhead
+específico ainda não foi medido.
+
+O kernel documenta dois caminhos para enforcement proporcional:
+- BFQ precisa estar ativo no dispositivo e compilado com
+  `CONFIG_BFQ_GROUP_IOSCHED`.
+- IOCost requer `CONFIG_BLK_CGROUP_IOCOST` e habilitação do dispositivo
+  por `io.cost.qos` (`enable=1`); começa desabilitado por padrão.
+
+No equipamento de referência, o controle efetivo de carga de I/O não está
+disponível no caminho de armazenamento utilizado. Isso não é uma
+limitação universal do projeto: `IOWeight=300` permanece na política
+como intenção portátil para equipamentos compatíveis. A presença de
+`io.weight` ou a aceitação da propriedade pelo systemd não deve ser
+usada como prova de enforcement.
+
+A próxima etapa será um diagnóstico read-only/sanitizado da capacidade
+por dispositivo de backing, que diferenciará suporte ativo, mecanismo
+disponível porém inativo, ausência de suporte, resultado desconhecido e
+suporte parcial em sistemas multidispositivo/empilhados. Ele não trocará
+scheduler nem ativará IOCost.
+
+Uma etapa separada avaliará `IOAccounting=` em teste controlado,
+incluindo a propagação implícita à árvore do user manager e o overhead.
+Nenhuma configuração foi aplicada, nenhum controlador/cgroup foi alterado
+e nenhum comando host está pendente.
+
+Referências:
 - https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html
 - https://docs.kernel.org/admin-guide/cgroup-v2.html
-Nenhuma opção foi ativada nesta etapa.
+- https://docs.kernel.org/block/bfq-iosched.html
