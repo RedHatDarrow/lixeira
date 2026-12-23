@@ -96,3 +96,10 @@ Topologia não resolvida, incluindo Btrfs multidispositivo sem enumeração
 completa ou loop/file-backed sem resolução, resulta em UNKNOWN. O coletor
 não modifica scheduler, IOCost, controladores, cgroups, unidades ou
 políticas. O handoff host será registrado em status próprio após CI.
+
+
+O coletor 018 foi aprovado na CI #51372319615 (456 testes nas duas
+versões Python, compileall e Bash syntax PASS). O handoff `NEXT.sh`
+executa somente o diagnóstico read-only de capacidade de I/O. A execução
+host ainda está pendente; o resultado será um novo relatório
+`022_capacidade_controle_io_<timestamp>.txt`, sanitizado e agregado.

@@ -61,3 +61,12 @@ pelo systemd fica como próxima etapa separada; não escrever diretamente em
   ou saída Btrfs; não troca scheduler, habilita IOCost, escreve cgroups
   ou altera políticas. Gera
   `022_capacidade_controle_io_<timestamp>.txt`.
+
+
+O coletor 018 está aprovado na CI #51372319615 (456 testes em Python
+3.12 e 456 em Python 3.14, compileall e sintaxe Bash PASS). O
+`NEXT.sh` da raiz executa exclusivamente
+`018_diagnosticar_capacidade_io_readonly.py`, como usuário normal e sem
+sudo. O relatório esperado é
+`022_capacidade_controle_io_<timestamp>.txt`; não executar se o
+`PROJETO` da raiz não resolver para `setup/`.

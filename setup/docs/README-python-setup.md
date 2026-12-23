@@ -780,3 +780,20 @@ usado é somente de consulta. `RESULTADO_GLOBAL: PASS` significa coleta
 estrutural completa, não que o enforcement esteja necessariamente ativo.
 A propagação do controlador pelas slices permanece uma verificação
 separada (coletor 017).
+
+
+## CI e handoff do diagnóstico de capacidade de I/O
+
+O coletor `tools/info/018_diagnosticar_capacidade_io_readonly.py` passou
+na CI #51372319615: 456 testes em Python 3.12 e 456 em Python 3.14,
+`compileall` e sintaxe Bash PASS. A primeira CI encontrou dois fixtures
+sysfs incompletos; a correção está documentada no status 058.
+
+O `NEXT.sh` da raiz valida `PROJETO -> setup/` e executa somente o
+coletor 018 com Python 3, como usuário normal. Atualize a branch `main`
+e execute `./NEXT.sh` a partir da raiz do repositório, sem sudo. O
+relatório será gravado como
+`setup/log/info/022_capacidade_controle_io_<timestamp>.txt`.
+Após sincronizar o relatório, não faça novos commits até sua revisão.
+Nenhum scheduler, parâmetro IOCost, accounting, controlador, cgroup,
+unidade, IOWeight, catálogo ou política é alterado.

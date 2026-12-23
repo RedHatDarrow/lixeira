@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.11  
+**Versão:** 2.12  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1362,9 +1362,10 @@ bruta do Btrfs. O comando Btrfs é apenas `filesystem show`; não executa
 balance, scrub, rescue nem qualquer operação de escrita.
 
 O coletor 018 gera
-`log/info/022_capacidade_controle_io_<timestamp>.txt`. A CI e o handoff
-host são registrados em status separados; a execução host ainda depende
-de `NEXT.sh` publicado como último commit do handoff.
+`log/info/022_capacidade_controle_io_<timestamp>.txt`. A implementação e
+os 456 testes em Python 3.12/3.14 passaram na CI #51372319615. O handoff
+host será publicado em commit final separado contendo `NEXT.sh`; a coleta
+ainda está pendente.
 
 Uma particularidade do Btrfs foi tratada explicitamente: o major/minor
 em mountinfo pode não identificar individualmente todos os dispositivos
@@ -1374,6 +1375,25 @@ corresponder às entradas de dispositivos válidas, a topologia permanece
 INCOMPLETE e a capacidade agregada é UNKNOWN. Os testes validam os links
 `/sys/dev/block` de cada dispositivo final e a renderização real do
 relatório sanitizado.
+
+### 8.52 CI e handoff host do diagnóstico de capacidade de I/O
+
+O coletor 018 e seus testes foram validados na CI #51372319615 em
+23/12/2026. Python 3.12 e Python 3.14 passaram, cada um com 456 testes;
+`compileall` e sintaxe Bash também passaram. A primeira CI #51371270642
+falhou em dois fixtures sysfs incompletos; os links de dispositivos
+finais foram corrigidos e os testes passaram na execução seguinte.
+
+O commit de handoff contém o `NEXT.sh` da raiz como último commit antes da
+execução host. Ele valida o symlink `PROJETO -> setup/` e executa somente
+`tools/info/018_diagnosticar_capacidade_io_readonly.py` com Python 3,
+como usuário normal. Não usar sudo. O coletor cria
+`log/info/022_capacidade_controle_io_<timestamp>.txt`.
+
+A coleta host ainda não foi executada. Não publicar commits adicionais
+enquanto o usuário não executar o NEXT.sh e sincronizar o relatório para
+revisão. O coletor não altera scheduler, IOCost, accounting, cgroups,
+unidades, IOWeight, catálogo ou políticas.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -2311,5 +2331,6 @@ oomctl --no-pager dump
 | 2.09 | 23/12/2026 | Conclui a revisão de IOAccounting/BFQ/IOCost, separa contabilidade de enforcement e registra que IOWeight=300 permanece como intenção portátil; define detecção read-only de capacidade por dispositivo e teste separado do alcance/overhead de IOAccounting. |
 | 2.10 | 23/12/2026 | Implementa o coletor read-only 018 para capacidade por dispositivo de backing, incluindo BFQ/IOCost, volumes empilhados e Btrfs multidispositivo, com estados conservadores e relatório sanitizado; execução host e CI/handoff separados. |
 | 2.11 | 23/12/2026 | Corrige os links sysfs dos dispositivos finais nos testes, delega a enumeração Btrfs à lista de membros e valida o relatório real sanitizado; CI e handoff host ainda pendentes. |
+| 2.12 | 23/12/2026 | Registra CI #51372319615 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash syntax) e publica o handoff final do coletor 018 via NEXT.sh; coleta host pendente. |
 
 **Fim da especificação mestre do projeto setup.**
