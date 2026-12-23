@@ -76,10 +76,58 @@ class Phase08CatalogueTests(unittest.TestCase):
     def test_repository_catalogue_loads_and_contains_expected_kando_units(self) -> None:
         catalogue = MODULE.load_catalog(PROJECT / "data" / "app-policy.toml")
         self.assertEqual(catalogue["version"], 1)
-        self.assertEqual(len(catalogue["applications"]), 10)
+        self.assertEqual(len(catalogue["applications"]), 11)
         kando = next(item for item in catalogue["applications"] if item["id"] == "kando")
         self.assertIn("app-Hyprland-kando@.service", kando["service_units"])
         self.assertIn("app-menu.kando.Kando-.scope", kando["scope_units"])
+
+    def test_audited_scope_patterns_resolve_to_the_approved_application_groups(self) -> None:
+        catalogue = MODULE.load_catalog(PROJECT / "data" / "app-policy.toml")
+        applications = {item["id"]: item for item in catalogue["applications"]}
+        expected = {
+            "dolphin": (
+                "app-org.kde.dolphin-.scope",
+                "interactive",
+                "app-org.kde.dolphin-validation.scope",
+            ),
+            "kitty": (
+                "kitty-.scope",
+                "interactive",
+                "kitty-validation-0.scope",
+            ),
+            "vivaldi": (
+                "app-com.vivaldi.Vivaldi-.scope",
+                "graphical",
+                "app-com.vivaldi.Vivaldi-validation.scope",
+            ),
+            "chromium": (
+                "app-org.chromium.Chromium-.scope",
+                "graphical",
+                "app-org.chromium.Chromium-validation.scope",
+            ),
+        }
+        patterns = [
+            ("scope", pattern, app["group"])
+            for app in catalogue["applications"]
+            for pattern in app.get("scope_units", [])
+        ]
+        desired, unit_groups = MODULE.build_desired(catalogue)
+        for app_id, (pattern, group_id, sample_unit) in expected.items():
+            with self.subTest(app=app_id):
+                app = applications[app_id]
+                self.assertEqual(app["group"], group_id)
+                self.assertIn(pattern, app["scope_units"])
+                self.assertEqual(
+                    MODULE.select_matching_pattern(sample_unit, "scope", patterns),
+                    (pattern, group_id),
+                )
+                self.assertEqual(unit_groups[("scope", pattern)], group_id)
+                rel = f"{pattern}.d/{MODULE.DROPIN_BASENAME}"
+                self.assertIn(rel, desired)
+                expected_slice = catalogue["groups"][group_id]["slice"]
+                expected_oom = catalogue["groups"][group_id]["oom_preference"]
+                self.assertIn(f"Slice={expected_slice}", desired[rel])
+                self.assertIn(f"ManagedOOMPreference={expected_oom}", desired[rel])
 
     def test_valid_unit_patterns_accept_exact_template_and_prefix(self) -> None:
         self.assertTrue(MODULE.valid_unit_pattern("app-example.service", "service"))

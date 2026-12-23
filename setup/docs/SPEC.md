@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.83  
+**Versão:** 1.84  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -448,20 +448,21 @@ A árvore app.slice continua sujeita ao monitor OOMD mesmo com app-interactive.s
 
 ### 8.2 Mapeamento vigente do catálogo
 
-O arquivo data/app-policy.toml é a única fonte da verdade para os mapeamentos de aplicação. Atualmente tem version=1, default_group=graphical e dez aplicações:
+O arquivo data/app-policy.toml é a única fonte da verdade para os mapeamentos de aplicação. Atualmente tem version=1, default_group=graphical e onze aplicações:
 
 | Aplicativo | Grupo | Unidade(s) registradas |
 |---|---|---|
-| Dolphin | interactive | app-Hyprland-dolphin@.service |
-| Firefox | graphical | usa a regra genérica para app-*.service; scopes não mapeados |
+| Chromium | graphical | app-org.chromium.Chromium-.scope |
+| Dolphin | interactive | app-Hyprland-dolphin@.service; app-org.kde.dolphin-.scope |
+| Firefox | graphical | usa a regra genérica para app-*.service; scope não observado |
 | Ghostty | interactive | app-Hyprland-ghostty@.service |
 | Kando | interactive | app-Hyprland-kando@.service e app-menu.kando.Kando-.scope |
-| Kitty | interactive | app-Hyprland-kitty@.service |
+| Kitty | interactive | app-Hyprland-kitty@.service; kitty-.scope |
 | Noctalia | session_graphical | app-Hyprland-noctalia@.service |
 | Qimgv | graphical | app-qimgv@.service |
 | Quickshell | session_graphical | app-Hyprland-qs@.service |
 | Rofi | interactive | app-Hyprland-rofi@.service |
-| Vivaldi | graphical | usa regra genérica para app-*.service; scope não mapeado |
+| Vivaldi | graphical | app-com.vivaldi.Vivaldi-.scope; serviço coberto pela regra genérica |
 
 As unidades com identificadores dinâmicos usam padrões/templates systemd observados, não nomes inventados. O catálogo valida IDs, grupos, nomes, padrões de service/scope, duplicidade e conflitos de precedência.
 
@@ -484,20 +485,26 @@ A lacuna de identidade foi superada pela integração de `IdentityMutationTransa
 
 Drop-ins systemd classificam unidades systemd, não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Não se pode assumir que uma política da janela principal cubra workers, processos auxiliares e scopes transitórios.
 
-O estado auditado em 018 confirmou os serviços principais:
-- Dolphin, Ghostty, Kando, Kitty e Rofi na app-interactive.slice;
-- Noctalia e Quickshell em session-graphical.slice;
-- Firefox, Vivaldi, Qimgv e aplicações comuns em app-graphical.slice.
+A fotografia mais recente, relatório `log/info/013_auditar_scopes_transitorios_20261223T015332_081454Z.txt`, foi concluída com `RESULTADO_GLOBAL: PASS`, sem falhas de consulta. Ela observou:
+- Dolphin: um scope ativo em `app.slice` com `none`, mais dois serviços ativos em `app-interactive.slice` com `avoid`, ambos alinhados;
+- Kitty: dois scopes ativos em `app-interactive.slice`, ambos com `none`; serviço principal alinhado em `app-interactive.slice/avoid`;
+- Vivaldi: um scope ativo em `app.slice/none`; serviço coberto pelo grupo padrão graphical e alinhado;
+- Chromium: um scope ativo da variante `ORG_CHROMIUM_CAPITALIZED` em `app.slice/none`; nenhum serviço Chromium observado;
+- Kando: scope e serviço alinhados em `app-interactive.slice/avoid`;
+- Ghostty e Firefox: nenhum match allowlisted carregado nesta fotografia;
+- três scopes não classificados descartados individualmente.
 
-Há, contudo, lacunas que permanecem relevantes:
-- Dolphin: app-Hyprland-dolphin@.service está catalogado como interactive, mas os relatórios 001/002 também observaram app-org.kde.dolphin-<PID>.scope em app.slice com ManagedOOMPreference=none. Esse scope não está no catálogo atual e precisa ser analisado na revisão de scopes/KIO.
-- Ghostty: app-Hyprland-ghostty@.service está catalogado como interactive; Ghostty iniciado por Rofi também foi observado em app-ghostty-surface-transient-<PID>.scope, sem política explícita de scope.
-- Kitty: unidade principal é interactive/avoid; scopes filhos kitty-<PID>-<n>.scope já foram observados sem avoid. A preferência não é herdada recursivamente.
-- Vivaldi: o serviço app-Hyprland-vivaldi-stable@...service é coberto pelo padrão graphical; app-com.vivaldi.Vivaldi-<PID>.scope foi observado em app.slice e ainda não está explicitamente catalogado.
-- Firefox: scopes/unidades fora do padrão app-*.service precisam de inspeção se forem encontrados.
-- Rofi: as duas combinações de atalho SUPER+S e SUPER+SHIFT+S foram confirmadas usando runapp e criando app-Hyprland-rofi@...service.
+O catálogo registra agora padrões explícitos para os quatro casos comprovados:
+- Dolphin: `app-org.kde.dolphin-.scope` → `interactive`, em coerência com os serviços Dolphin já catalogados;
+- Kitty: `kitty-.scope` → `interactive`, aplicando `avoid` aos scopes filhos;
+- Vivaldi: `app-com.vivaldi.Vivaldi-.scope` → `graphical`;
+- Chromium: `app-org.chromium.Chromium-.scope` → `graphical`, restrito à variante efetivamente observada.
 
-Não afirmar cobertura completa de um aplicativo apenas porque uma unidade principal está na slice pretendida. A fase 09/revisão futura de scopes deve fechar esses casos sem modificar aplicações que não tenham evidência.
+As regras foram adicionadas à fonte de verdade TOML e cobertas por teste que usa o matcher de produção e verifica os drop-ins esperados. Ainda não foram sincronizadas com o host: o próximo passo é executar um `sync --dry-run` sanitizado, revisar o plano e só depois preparar a instalação identity-v3. O estado runtime observado permanece o da fotografia até essa operação.
+
+Ghostty e Firefox continuam sem regra de scope porque não foram encontrados nesta coleta; zero é apenas ausência no instante observado. KIO também permanece pendente: a auditoria enumera somente unidades systemd allowlisted e não lista processos/workers KIO. Não afirmar cobertura de transferência Dolphin apenas pela política da janela principal.
+
+Não afirmar cobertura completa de um aplicativo apenas porque uma unidade principal está na slice pretendida. Novas regras só devem ser adicionadas quando a família e o padrão forem comprovados por observação allowlisted.
 
 ### 8.5 Launchers
 
@@ -821,6 +828,24 @@ O coletor grava um novo relatório sanitizado `setup/log/info/013_auditar_scopes
 
 Não iniciar aplicativos, transferências ou cargas artificiais para produzir evidência. A coleta é apenas uma fotografia do que estiver carregado naturalmente no momento. Não alterar `data/app-policy.toml` com base no relatório antigo ou por inferência; revisar a nova fotografia antes de decidir qualquer regra. Após este commit, não publicar commits adicionais enquanto o handoff estiver pendente. Ao receber o relatório, revisá-lo e remover o `NEXT.sh` no commit de fechamento correspondente.
 
+### 8.34 Auditoria atual e cadastro dos scopes comprovados
+
+O relatório host `log/info/013_auditar_scopes_transitorios_20261223T015332_081454Z.txt` foi coletado em `2026-12-23T01:53:32Z` (22/12/2026 22:53:32 em America/Sao_Paulo). A coleta de scopes e serviços terminou com `PASS`, sem consultas individuais falhas, e registrou seis scopes allowlisted e cinco serviços. Três scopes fora da allowlist foram descartados sem preservar seus nomes.
+
+**Decisões para o catálogo:**
+| Família observada | Evidência de unidade | Grupo escolhido | Padrão registrado |
+|---|---|---|---|
+| Dolphin | 1 scope em `app.slice/none`; serviços em `app-interactive.slice/avoid` | interactive | `app-org.kde.dolphin-.scope` |
+| Kitty | 2 scopes em `app-interactive.slice/none`; serviço alinhado em interactive/avoid | interactive | `kitty-.scope` |
+| Vivaldi | 1 scope em `app.slice/none`; serviço alinhado ao padrão graphical | graphical | `app-com.vivaldi.Vivaldi-.scope` |
+| Chromium | 1 scope `ORG_CHROMIUM_CAPITALIZED` em `app.slice/none` | graphical | `app-org.chromium.Chromium-.scope` |
+
+O catálogo passou a conter onze aplicações e continua com três grupos. Chromium foi cadastrado no grupo padrão graphical; as outras três regras foram acrescentadas às entradas existentes. Testes validam os quatro padrões sintéticos com `select_matching_pattern()` e verificam que os quatro drop-ins esperados contêm o Slice e `ManagedOOMPreference` do grupo correto.
+
+**Limites:** a fotografia não encontrou Ghostty nem Firefox; não se adicionaram regras para esses aplicativos. O coletor não enumera processos KIO; o worker de transferência continua não identificado. O scope Dolphin é mapeado ao mesmo grupo interactive dos serviços Dolphin, mas isso não prova que o worker KIO de transferência esteja abrangido.
+
+**Estado de aplicação:** a alteração está somente na fonte de verdade versionada. O relatório foi coletado antes da edição do TOML; nenhum drop-in foi criado/alterado pelo coletor, e nenhum `sync --install` foi executado. Próxima etapa: CI; depois, um coletor read-only deve executar `sync --status` e `sync --dry-run`, registrar apenas o plano agregado e comparar o resultado com as quatro operações CREATE esperadas e a atualização do manifesto. A instalação identity-v3 será objeto de handoff próprio após revisão do dry-run.
+ 
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1037,7 +1062,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI PASS (209 testes em Python 3.12 e 3.14); coleta host somente leitura pendente |
-| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 10 apps/3 grupos preservado; transição host para identity-v3 COMMITTED no relatório 017 | CLI especializado; sync --install incluído no registry; nenhuma reinstalação ou alteração do TOML na transição |
+| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; quatro padrões de scope adicionados após auditoria; manifesto identity-v3 COMMITTED | CLI especializado; CI dos mapeamentos pendente; validação host dry-run e posterior instalação ainda pendentes |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
 | fase 09 | não existe script dedicado confirmado | revisão/migração de scopes | pendente |
@@ -1569,13 +1594,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 25. [x] Executar uma única tentativa opt-in `sync --migrate-legacy` via handoff TTY; o relatório 017 registra código 0, manifesto `IDENTITY_V3`, journal `COMMITTED`, `sync --status`/`sync --dry-run` e snapshot `PASS`.
 26. [x] Revisar o relatório 017 e seus limites: `identity_dry_run_plan`/`private_identity_capture` ficaram `NOT_RUN`, e detalhes internos da transação não foram medidos pelo pós-coletor. A transição está concluída pelo resultado global `MIGRATION_COMMITTED_AND_READONLY_VERIFIED`; não repetir a migração.
 
-27. [ ] Antes de cadastrar Chromium, identificar qual das variantes allowlisted corresponde ao scope observado; confirmar Dolphin/KIO e Ghostty por evidência atual quando seus fluxos forem exercitados. Não gerar carga artificial.
-28. [x] Remover o bloqueio de estado legado: a transição identity-v3 foi concluída e verificada pelo relatório 017. As regras de scopes continuam pendentes de evidência individual; manter o TOML atual até essa revisão.
+27. [x] Recoletar scopes após a revisão do coletor: relatório 013 de 2026-12-23 identificou Chromium como ORG_CHROMIUM_CAPITALIZED, observou Dolphin/Kitty/Vivaldi e confirmou Kando alinhado; Ghostty/Firefox não estavam carregados e KIO continua não confirmado.
+28. [x] Remover o bloqueio de estado legado: a transição identity-v3 foi concluída e verificada pelo relatório 017.
 29. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
 30. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
 31. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
 32. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
 33. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
+34. [x] Registrar no TOML os quatro padrões de scope efetivamente observados e testar cada associação com o matcher de produção; a sincronização no host permanece pendente.
+35. [ ] Validar no host `sync --status`/`sync --dry-run` com o catálogo atualizado; revisar o plano identity-v3 antes de instalar.
 
 ### 16.2 Saneamento dos runners
 
@@ -1591,8 +1618,8 @@ O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver
 - A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
 - Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
 - Não alterar valores da configuração ao migrar implementação.
-- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML preservados; a sincronização identity-v3 cobre CREATE/KEEP/UPDATE/REMOVE, recovery e rollback por identidade. A validação host read-only anterior passou: diretório privado em 0700, `sync --status`, `sync --dry-run` e snapshot PASS. A auditoria de scopes (relatório 013, CI #105–#108) encontrou scopes Kitty/Vivaldi/Chromium sem regra explícita, Kando alinhado e quatro scopes desconhecidos descartados; Dolphin/Ghostty/Firefox não estavam carregados e KIO não foi confirmado. Posteriormente, o handoff do `NEXT.sh` concluiu a transição legacy→identity-v3: relatório 017 com exit code 0, manifesto `IDENTITY_V3`, journal `COMMITTED` e status/dry-run/snapshot PASS. Os limites `NOT_RUN`/`NOT_MEASURED` do pós-coletor constam na seção 8.31. Catálogo e drop-ins não foram modificados; não houve reinstalação. A auditoria de scopes continua pendente e não autoriza inferências sobre unidades não observadas.
-- Aplicar os mapeamentos de scopes apenas após a transição legacy→identity-v3 ser aprovada e validada; identificar antes a variante Chromium observada e manter Dolphin/KIO/Ghostty como pendências de evidência.
+- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML; a sincronização identity-v3 cobre CREATE/KEEP/UPDATE/REMOVE, recovery e rollback por identidade. A transição legacy→identity-v3 está COMMITTED e verificada pelo relatório 017, com os limites NOT_RUN/NOT_MEASURED documentados na seção 8.31. A coleta atualizada e as quatro regras de scope registradas no TOML estão descritas na seção 8.34; os drop-ins correspondentes ainda aguardam dry-run e instalação host.
+- A transição identity-v3 já foi concluída. Quatro mapeamentos de scope estão agora no catálogo após evidência atual e teste do matcher; validar o plano no host antes de sincronizar. KIO e Ghostty continuam pendentes e não devem receber regras inferidas.
 - Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
 - Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
 
@@ -1733,5 +1760,6 @@ oomctl --no-pager dump
 | 1.81 | 22/12/2026 | Registra a aprovação da CI #125 para a consolidação Identity V3: 374 testes PASS em Python 3.12 e 374 em Python 3.14, compileall e verificações de sintaxe Bash/entrypoint PASS. NEXT.sh permanece ausente; nenhum comando de host ou alteração de política foi necessário. |
 | 1.82 | 22/12/2026 | Distingue por códigos enumerados as variantes de scope Chromium/Firefox e os templates de serviço Firefox no coletor 012, adiciona testes de redaction/distribuição e explicita que a auditoria não identifica processos KIO. Catálogo e host permanecem sem alterações; nova coleta depende de CI e handoff. |
 | 1.83 | 22/12/2026 | Registra a CI #127 aprovada (378 testes em Python 3.12 e 3.14), os limites do handoff read-only e a execução do novo coletor 012 pelo NEXT.sh como último commit antes da coleta host. Nenhuma política foi alterada. |
+| 1.84 | 22/12/2026 | Registra a fotografia host 013 com variante Chromium confirmada, Dolphin/Kitty/Vivaldi observados e Kando alinhado; cadastra quatro padrões específicos de scope no TOML, inclui Chromium no grupo graphical e adiciona testes do matcher e dos drop-ins esperados. KIO/Ghostty/Firefox permanecem sem inferências; validação dry-run host pendente. |
 
 **Fim da especificação mestre do projeto setup.**

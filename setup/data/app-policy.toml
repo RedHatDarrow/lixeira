@@ -23,14 +23,26 @@ oom_preference = "none"
 description = "Shell e componentes gráficos essenciais da sessão; permanecem fora da árvore app.slice monitorada pelo OOMD."
 
 [[applications]]
+id = "chromium"
+name = "Chromium"
+group = "graphical"
+service_units = []
+scope_units = [
+    "app-org.chromium.Chromium-.scope",
+]
+notes = "O scope observado correspondeu à variante ORG_CHROMIUM_CAPITALIZED, em app.slice com ManagedOOMPreference=none; recebe o grupo padrão graphical. Nenhum serviço Chromium foi observado nesta fotografia."
+
+[[applications]]
 id = "dolphin"
 name = "Dolphin"
 group = "interactive"
 service_units = [
     "app-Hyprland-dolphin@.service",
 ]
-scope_units = []
-notes = "Template observado em duas instâncias reais do Hyprland iniciadas por runapp; os identificadores das instâncias são dinâmicos. Scopes derivados serão revisados na fase 09."
+scope_units = [
+    "app-org.kde.dolphin-.scope",
+]
+notes = "O scope app-org.kde.dolphin-<PID>.scope foi observado na coleta de 2026-12-23 em app.slice com ManagedOOMPreference=none; recebe o mesmo grupo interactive dos serviços Dolphin. O worker de transferência KIO continua não identificado."
 
 [[applications]]
 id = "firefox"
@@ -69,8 +81,10 @@ group = "interactive"
 service_units = [
     "app-Hyprland-kitty@.service",
 ]
-scope_units = []
-notes = "Template da unidade principal observado no Hyprland; processos filhos diretos herdam seu cgroup. Scopes filhos Kitty observados serão revisados separadamente na fase 09."
+scope_units = [
+    "kitty-.scope",
+]
+notes = "Os scopes filhos kitty-<PID>-<n>.scope foram observados em app-interactive.slice com ManagedOOMPreference=none; recebem a política interactive/avoid já usada pelo serviço principal."
 
 [[applications]]
 id = "noctalia"
@@ -117,5 +131,7 @@ id = "vivaldi"
 name = "Vivaldi"
 group = "graphical"
 service_units = []
-scope_units = []
-notes = "Serviço app-Hyprland-vivaldi-stable@<id>.service observado e coberto pela regra genérica app-*.service. O scope app-com.vivaldi.Vivaldi-<PID>.scope será tratado na fase 09."
+scope_units = [
+    "app-com.vivaldi.Vivaldi-.scope",
+]
+notes = "O scope app-com.vivaldi.Vivaldi-<PID>.scope foi observado em app.slice com ManagedOOMPreference=none; recebe o grupo padrão graphical, alinhado ao serviço Vivaldi coberto pela regra genérica."
