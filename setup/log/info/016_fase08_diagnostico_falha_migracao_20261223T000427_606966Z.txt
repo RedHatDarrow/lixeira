@@ -1,0 +1,44 @@
+DIAGNÓSTICO SANITIZADO — FALHA NA MIGRAÇÃO LEGACY→IDENTITY-V3
+Coletado em UTC: 2026-12-23T00:04:27+00:00
+Escopo: inspeção de leitura, pré-validação transacional e sync --status/--dry-run.
+
+CLASSIFICAÇÕES DO ESTADO ATUAL
+catalogue: PASS
+identity_dry_run_plan: PASS
+identity_journal_metadata: ABSENT
+identity_journal_state: NOT_RUN
+legacy_journal_metadata: PASS
+legacy_state_exactness: PASS
+manifest_schema: EXACT_LEGACY_SCHEMA
+private_identity_capture: PASS
+private_manifest_metadata: PASS
+private_state: PASS
+state_ancestry: PASS
+state_directory_mode: EXACT_0700
+state_directory_owner: EXPECTED
+managed_dropin_count_expected: 9
+phase08_status: PASS
+phase08_dry_run: PASS
+readonly_snapshot: PASS
+current_migration_preflight: PASS
+historical_failure_cause: NOT_RECONSTRUCTABLE_FROM_REPORT_014
+
+GARANTIAS
+catalogue_or_managed_dropins_changed: NO
+private_state_or_journal_changed: NO
+identity_transaction_apply_attempted: NO
+migration_confirmation_requested: NO
+install_or_rollback_attempted: NO
+systemd_reload_or_unit_control_attempted: NO
+polkit_or_sudo_invoked: NO
+raw_command_output_or_exception_messages_written: NO
+host_paths_user_ids_pids_or_environment_written: NO
+private_file_contents_or_hashes_written: NO
+
+RESULTADO_GLOBAL: PASS_CURRENT_STATE_READY_FOR_REVIEW
+
+INTERPRETAÇÃO
+- Este relatório classifica o estado observado após a falha; não reconstrói a entrada TTY nem a frase digitada anteriormente.
+- PASS_CURRENT_STATE_READY_FOR_REVIEW não repete nem autoriza a migração; apenas indica que o preflight atual não encontrou bloqueios.
+- REVIEW_REQUIRED exige revisar os códigos locais antes de qualquer nova operação mutável.
+- Nenhuma transação é aplicada e nenhum rollback/recovery é iniciado por este coletor.
