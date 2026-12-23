@@ -113,13 +113,19 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(stats["mountinfo_unresolved_local_total"], 0)
 
     def test_nodev_filesystem_catalog_parser_is_strict_and_does_not_classify_fuseblk(self) -> None:
-        parsed = MODULE.parse_nodev_filesystems(
-            "nodev sysfs\\n ext4\\nnodev efivarfs\\nnodev fuse\\n fuseblk\\n"
+        catalog = (
+            "nodev sysfs\n"
+            " ext4\n"
+            "nodev efivarfs\n"
+            "nodev fuse\n"
+            " fuseblk\n"
         )
+        self.assertEqual(len(catalog.splitlines()), 5)
+        parsed = MODULE.parse_nodev_filesystems(catalog)
         self.assertEqual(parsed, frozenset({"sysfs", "efivarfs", "fuse"}))
         self.assertNotIn("fuseblk", parsed)
-        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev efivarfs\\nnodev efivarfs\\n"))
-        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev /private\\n"))
+        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev efivarfs\nnodev efivarfs\n"))
+        self.assertIsNone(MODULE.parse_nodev_filesystems("nodev /private\n"))
         self.assertIsNone(MODULE.parse_nodev_filesystems(""))
 
     def test_nodev_filesystem_catalog_read_failure_is_preserved(self) -> None:
