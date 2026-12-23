@@ -200,6 +200,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         self.assertIn("loaded_unit_restart_advisory_count: 5", report)
         self.assertIn("phase08_daemon_reload: SUCCESS_CONFIRMED", report)
+        self.assertIn("user_manager_connection: PASS", report)
         for forbidden in ("/home/", "unit-one", "private", "generation=", "app-org.chromium"):
             self.assertNotIn(forbidden, report)
 
@@ -214,6 +215,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             "desired_dropin_count": 13,
             "pending_application_count": 0,
             "runtime_state": "READY",
+            "manager_connection_state": "PASS",
             "terminal": "READY",
             "pre_status_state": "PASS",
             "pre_identity_state": "COMMITTED",

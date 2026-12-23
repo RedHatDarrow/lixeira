@@ -498,6 +498,7 @@ def collect() -> tuple[str, str]:
         desired_dropin_count=len(desired),
         pending_application_count=pending_count,
         runtime_state=runtime_state,
+        manager_connection_state=manager_connection_state,
         terminal=terminal,
         pre_status_state=pre_status_state,
         pre_identity_state=pre_identity_state,
