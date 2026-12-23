@@ -592,3 +592,11 @@ The repository-root `NEXT.sh` invokes only this read-only collector. Run
 terminal; do not use sudo. The report is written under `setup/log/info/`.
 A `REVIEW_REQUIRED` result still produces a report for analysis; it does not
 mean the collector changed policy or configuration.
+
+## Resultado da auditoria runtime (2026-12-23)
+
+As coletas `020_auditar_runtime_politica_apps_20261223T063705_298976Z.txt` e `020_auditar_runtime_politica_apps_20261223T073128_636142Z.txt` terminaram com `RESULTADO_GLOBAL: PASS`. A hierarquia MemoryLow, as slices, a topologia OOMD e as unidades reconhecidas pelo catálogo estavam alinhadas. Nenhuma política, configuração persistente, unidade ou cgroup foi alterado.
+
+A revisão não justificou mudanças em `app-policy.toml` nem no código de posicionamento. Permaneceram duas scopes não classificadas, cuja identidade foi descartada, e uma limitação de telemetria por unidade: o agregado `cgroup_read_failed` não identifica qual arquivo cgroup falhou. Consulte o status 043 antes de interpretar métricas individuais de I/O.
+
+O handoff foi encerrado e o `NEXT.sh` consumido foi removido, pois não há outra ação host pendente nesta etapa. Uma futura avaliação de desempenho deverá usar uma janela maior e carga representativa; não se deve inferir desempenho sustentado a partir das amostras curtas.
