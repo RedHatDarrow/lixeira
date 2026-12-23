@@ -179,3 +179,16 @@ cinco linhas e verificar sua contagem. A CI #194
 (`51421600987`) passou com 470 testes em Python 3.12 e 470 em Python 3.14,
 `compileall` e Bash PASS. O handoff seguinte consultará somente o coletor
 018 por meio de novo `NEXT.sh` isolado.
+
+A quinta coleta do coletor 018 gerou
+`022_capacidade_controle_io_20261223T195905_484795Z.txt`. O catálogo
+nodev foi validado, uma montagem foi classificada sem backing de bloco,
+a topologia passou a COMPLETE e o mapeamento identificou um dispositivo.
+BFQ e IOCost estavam disponíveis/inativos; o agregado foi
+AVAILABLE_INACTIVE. O resultado global PASS significa coleta estrutural
+completa, não enforcement. A auditoria anterior também mostrou que o
+controlador io não estava habilitado para os filhos de
+session.slice, app-graphical.slice e app-interactive.slice. Nenhum
+mecanismo ou configuração foi ativado/alterado. O handoff foi consumido
+e o NEXT.sh removido.
+

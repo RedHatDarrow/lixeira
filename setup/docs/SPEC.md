@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.24  
+**Versão:** 2.25  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1625,6 +1625,59 @@ como usuário normal e sem sudo, para verificar se a montagem local não
 resolvida na coleta anterior aparece no catálogo nodev. Se o catálogo
 falhar na leitura ou validação, o relatório continuará REVIEW_REQUIRED/
 UNKNOWN. Nenhuma política ou configuração do host será alterada.
+### 8.59 Resultado da quinta coleta de capacidade de I/O e encerramento do handoff
+
+A quinta coleta foi sincronizada no commit
+`7dc0d07a5e4520ff88f52bc45fbc153bdeb08b5a`, com o relatório
+`log/info/022_capacidade_controle_io_20261223T195905_484795Z.txt`.
+A CI #197 (`51425183425`) passou em Python 3.12 e 3.14, com 470 testes
+em cada runtime, `compileall` e verificações de sintaxe Bash/`NEXT.sh`.
+
+O catálogo `/proc/filesystems` foi lido e validado (26 entradas). Uma
+montagem foi classificada como `nodev`, removendo a única montagem local
+não resolvida: `mountinfo_nodev_skipped_total=1`,
+`mountinfo_unresolved_local_total=0`. Os demais contadores de falha de
+resolução de mountinfo ficaram em zero e `backing_topology` passou a
+`COMPLETE`.
+
+O inventário Btrfs continuou estruturalmente completo. O caminho informado
+pelo utilitário userspace permaneceu ausente, mas a recuperação por sysfs
+validou um link de dispositivo, um registro devinfo e zero dispositivos
+marcados como missing. O contador de erro do inventário registra essa
+ausência do caminho userspace; a recuperação por sysfs passou todos os
+gates. O mapeamento final identificou um dispositivo de backing, sem
+falhas de mapeamento.
+
+A capacidade agregada foi `AVAILABLE_INACTIVE`: BFQ ativo em zero
+dispositivos e disponível/inativo em um; IOCost habilitado em zero e
+disponível/inativo em um. O controlador `io` estava disponível na raiz
+e a leitura de `io.cost.qos` passou. Nenhum mecanismo estava ativo para
+o dispositivo. Essa classificação descreve os recursos reconhecidos
+pelo kernel e seu estado observado; não prova, isoladamente, suporte
+efetivo do caminho físico nem enforcement de `IOWeight`.
+
+O `RESULTADO_GLOBAL: PASS` indica que a coleta ficou estruturalmente
+completa, não que o controle proporcional esteja em operação. A auditoria
+anterior do controlador (relatório 021) continua relevante: `io` não
+estava habilitado para os filhos de `session.slice`,
+`app-graphical.slice` e `app-interactive.slice`, que continham 13
+unidades ativas catalogadas. A presença do controlador na raiz não
+corrige essa propagação ausente.
+
+A decisão do status 056 permanece: o equipamento/caminho de referência
+não tem controle efetivo de carga de I/O em uso. Não ativar BFQ, não
+configurar `io.cost.qos`, não habilitar `IOAccounting` ou controladores,
+não alterar slices, unidades, cgroups, `IOWeight`, catálogo ou políticas.
+O valor portátil `IOWeight=300` permanece como intenção para outros
+equipamentos compatíveis. Nenhuma configuração host foi alterada nesta
+coleta.
+
+O quinto handoff foi consumido. Como não há nova ação host necessária
+nesta etapa, `NEXT.sh` deve ficar ausente. Uma futura máquina/caminho
+de armazenamento deve passar por uma nova coleta read-only antes de
+qualquer conclusão específica; nenhum resultado desta máquina deve ser
+generalizado para outros hardwares.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2574,5 +2627,6 @@ oomctl --no-pager dump
 | 2.22 | 23/12/2026 | Registra CI #189 aprovada para a classificação allowlisted de fuseblk (467 testes em Python 3.12/3.14, compileall e Bash) e prepara o quarto handoff read-only do coletor 018, com NEXT.sh em commit final isolado. |
 | 2.23 | 23/12/2026 | Analisa a quarta coleta 022, que continua UNKNOWN com uma montagem local classificada como OTHER e fuseblk=0. Acrescenta leitura read-only de /proc/filesystems para classificar dinamicamente filesystems nodev sem registrar nomes; falha de leitura/formato mantém a topologia UNKNOWN. CI e quinta coleta pendentes. |
 | 2.24 | 23/12/2026 | Registra CI #193 com falha exclusiva da fixture do parser nodev (separadores de linha escapados incorretamente), corrige o teste e registra CI #194 aprovada com 470 testes por versão Python, compileall e Bash; prepara novo handoff read-only via NEXT.sh isolado. |
+| 2.25 | 23/12/2026 | Registra a quinta coleta 022: catálogo nodev válido, topologia COMPLETE, um dispositivo de backing e capacidade AVAILABLE_INACTIVE; esclarece que PASS é estrutural, não enforcement, correlaciona a propagação cgroup pendente e encerra o handoff removendo NEXT.sh. CI do registro pendente. |
 
 **Fim da especificação mestre do projeto setup.**
