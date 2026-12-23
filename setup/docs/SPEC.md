@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.98  
+**Versão:** 1.99  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1918,5 +1918,6 @@ oomctl --no-pager dump
 | 1.96 | 23/12/2026 | Registra CI #51255630239 aprovada para a aposentadoria Bash: 405 testes em Python 3.12 e 405 em Python 3.14, compileall e sintaxe de todos os scripts Bash retidos. Nenhuma alteração de host. |
 | 1.97 | 23/12/2026 | Prepara a coleta somente leitura do runtime da política de aplicativos após a fase 09: slices, OOMD, alinhamento do catálogo e métricas cgroup agregadas. Não altera TOML, drop-ins ou políticas; handoff host depende da CI e será publicado em commit final separado. |
 | 1.98 | 23/12/2026 | Corrige a comparação das propriedades das slices e a classificação de serviços cobertos por regras explícitas; preserva agregados de scopes e serviços; amplia a coleta à hierarquia MemoryLow de 4 GiB do system manager e às slices de sessão de 1 GiB. CI e handoff host pendentes. |
+| 1.99 | 23/12/2026 | Corrige o validador dos nomes de unidades system manager e adiciona regressão para as consultas somente leitura; atualiza o fixture do relatório com os três ancestrais de 4 GiB. CI e handoff host pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

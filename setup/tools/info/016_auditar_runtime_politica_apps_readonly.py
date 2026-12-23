@@ -565,7 +565,7 @@ def system_ancestor_contract(code: str, uid: int) -> tuple[str, str]:
 
 
 def system_show_argv(unit: str) -> list[str]:
-    if not re.fullmatch(r"[A-Za-z0-9_.@-]+\\.(?:slice|service)", unit):
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(?:slice|service)", unit):
         raise ValueError("invalid system unit")
     return [
         "systemctl", "--no-pager", "show",

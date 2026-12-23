@@ -145,6 +145,31 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertEqual(target["service_GRAPHICAL"]["count"], 3)
         self.assertEqual(target["service_GRAPHICAL"]["active"], 3)
 
+    def test_system_ancestor_queries_use_read_only_system_manager_properties(self) -> None:
+        env = {"PATH": MODULE.MINIMAL_PATH}
+        def fake_run(argv: list[str], *, env: dict[str, str], timeout: int = MODULE.COMMAND_TIMEOUT):
+            self.assertEqual(argv[:3], ["systemctl", "--no-pager", "show"])
+            self.assertNotIn("--user", argv)
+            unit = argv[-1]
+            code = next(
+                code for code in MODULE.SYSTEM_ANCESTOR_CODES
+                if MODULE.system_ancestor_contract(code, 1000)[0] == unit
+            )
+            _expected_unit, expected_group = MODULE.system_ancestor_contract(code, 1000)
+            return "PASS", (
+                f"Id={unit}\\n"
+                f"ControlGroup={expected_group}\\n"
+                f"MemoryLow={MODULE.SYSTEM_BUDGET_BYTES}\\n"
+            )
+
+        with patch.object(MODULE, "run_command", side_effect=fake_run):
+            observed = MODULE.query_system_ancestors(1000, env=env)
+        self.assertEqual(set(observed), set(MODULE.SYSTEM_ANCESTOR_CODES))
+        self.assertTrue(all(item["query_state"] == "PASS" for item in observed.values()))
+        self.assertTrue(all(item["policy_state"] == "ALIGNED" for item in observed.values()))
+        self.assertTrue(all(item["memory_low_property"] == MODULE.SYSTEM_BUDGET_BYTES
+                            for item in observed.values()))
+
     def test_system_ancestor_contract_is_fixed_and_runtime_only(self) -> None:
         self.assertEqual(
             MODULE.system_ancestor_contract("USER_SLICE", 1000),
@@ -205,10 +230,25 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
                    "io_stat": None, "memory_pressure": None, "read_states": {}}
             for code in MODULE.SLICE_EXPECTATIONS
         }
+        system_ancestors = {
+            code: {
+                "query_state": "PASS", "policy_state": "ALIGNED",
+                "memory_low_property": MODULE.SYSTEM_BUDGET_BYTES,
+                "control_group": "/user.slice/uid-private",
+            }
+            for code in MODULE.SYSTEM_ANCESTOR_CODES
+        }
+        system_snapshots = {
+            code: {"memory_current_bytes": 10, "memory_low_bytes": MODULE.SYSTEM_BUDGET_BYTES,
+                   "read_states": {}}
+            for code in MODULE.SYSTEM_ANCESTOR_CODES
+        }
+        snapshots.update(system_snapshots)
         report = MODULE.render_report(
             collected_at="2026-12-23T00:00:00+00:00",
             environment="READY", catalogue_state="PASS", cgroup_state="READY",
-            root_state="READY", slices=slices, before=snapshots, after=snapshots,
+            root_state="READY", slices=slices, system_ancestors=system_ancestors,
+            before=snapshots, after=snapshots,
             sample_window_ms=3000,
             oomd={"state": "PASS", "topology": "EXPECTED", "memory_count": 1, "swap_count": 0},
             unit_scan_states={"scope": "PASS", "service": "PASS"},
