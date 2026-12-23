@@ -38,3 +38,4 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 
 Os relatórios ficam separados: `tools/migration/` grava em `log/migration/`; coletores sanitizados em `tools/info/` gravam em `log/info/`. Não editar relatórios antigos nem incluir credenciais/dados pessoais.
+- [stats/031_status_preparacao_instalacao_scopes_2026-12-22.md](stats/031_status_preparacao_instalacao_scopes_2026-12-22.md): registra o preflight host PASS e a preparação do instalador transacional com pós-verificação sanitizada; CI e handoff de instalação ainda pendentes.

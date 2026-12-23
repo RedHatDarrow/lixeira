@@ -513,3 +513,9 @@ O coletor `tools/info/014_preflight_catalogo_scopes_readonly.py` valida os quatr
 
 
 A CI #132 do preflight 014 passou com 391 testes em Python 3.12 e 391 em Python 3.14, além de compileall e verificações Bash/entrypoint. O contrato do plano é quatro CREATE, nove KEEP, um UPDATE do manifesto e nenhum REMOVE. O handoff seguinte executará somente esse coletor como usuário normal; a instalação não faz parte da coleta e exigirá um handoff próprio após a revisão do relatório.
+
+## Instalação controlada dos scopes da fase 09
+
+O coletor tools/info/015_instalar_catalogo_scopes.py é um handoff separado da coleta read-only 014. Antes de instalar, repete o catálogo, sync --status, sync --dry-run, o contrato 4 CREATE / 9 KEEP / 1 UPDATE / 0 REMOVE, a forma esperada do catálogo e o snapshot inalterado. Exige usuário normal, terminal interativo e XDG_RUNTIME_DIR seguro. Só então chama sync --install uma vez, com stdin fechado. A fase 08 executa a transação identity-v3, solicita daemon-reload do user manager e valida unidades carregadas.
+
+O coletor faz pós-verificação por sync --status, journal, contagem dos 13 drop-ins EXACT e snapshot; grava apenas estados agregados em log/info/019_fase09_instalacao_catalogo_scopes_<timestamp>.txt. Não executa rollback/recover/migrate-legacy. A saída da CLI da instalação é exibida no terminal, mas nunca gravada no relatório. Unidades que já estavam carregadas podem exigir reinício dos aplicativos para receber as novas propriedades.
