@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.02  
+**Versão:** 2.03  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -972,11 +972,25 @@ Polkit, sudo ou controles de unidade.
 
 O relatório `020_auditar_runtime_politica_apps_<timestamp>.txt` omite
 nomes/unidades dinâmicas, PIDs, caminhos cgroup, IDs de dispositivos, conteúdo
-bruto, argumentos e valores do ambiente. PASS significa apenas que as
-propriedades amostradas correspondem ao catálogo e às slices esperadas; não
-prova desempenho sustentado nem ausência de workers sem unidade allowlisted.
-Divergências devem ser interpretadas antes de qualquer mudança. O resultado
-não autoriza automaticamente alterações no catálogo.
+bruto, argumentos e valores do ambiente. A telemetria por unidade agrega,
+separadamente e por grupo, os estados de leitura de `memory.current`,
+`cpu.stat` e `io.stat` nos buckets fixos PASS, MISSING, UNAVAILABLE,
+INVALID, UNSAFE e OTHER; `cgroup_read_failed` permanece como total dos
+resultados não PASS. Nenhum identificador dinâmico é necessário para essa
+classificação.
+
+A amostragem das slices e dos três ancestrais do system manager também expõe
+CPU PSI (`cpu.pressure`), `memory.events.low` e deltas de contadores
+allowlisted de reclaim/refault de `memory.stat` (`pgscan`, `pgsteal`,
+variantes kswapd/direct e `workingset_refault_anon/file`). PSI/memória são
+fotografias; eventos, CPU/I/O e contadores de `memory.stat` são cumulativos
+e seus deltas só são calculados quando os dois pontos são válidos. Campos
+ausentes ou não suportados aparecem como UNAVAILABLE, nunca como zero.
+
+PASS significa apenas que as propriedades amostradas correspondem ao catálogo
+e às slices esperadas; não prova desempenho sustentado nem ausência de workers
+sem unidade allowlisted. Divergências devem ser interpretadas antes de
+qualquer mudança. O resultado não autoriza automaticamente alterações no catálogo.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1716,8 +1730,9 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 4. [ ] Identificar, por coleta sanitizada dedicada, a finalidade dos dois scopes que permaneceram no contador `scope_unclassified_total`; preservar anonimização e não criar padrões genéricos.
 5. [ ] Investigar o worker KIO durante uma transferência real do Dolphin e determinar se ele vive numa unidade própria ou herda o cgroup do launcher; verificar a aplicação efetiva de slice/IOWeight no trabalho.
 6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
-7. [ ] Melhorar a telemetria por unidade do coletor runtime: informar separadamente o estado sanitizado de leitura de `memory.current`, `cpu.stat` e `io.stat`, sem preservar nomes de unidades ou identificadores dinâmicos. Avaliar também CPU PSI e métricas de reclaim/refault que possam ser lidas com segurança.
-8. [ ] Após melhorar a observabilidade, realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
+7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
+8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação. A coleta real dessa versão revisada ainda depende de CI aprovada e handoff host.
+9. [ ] Após validar a implementação e coletar as novas métricas, realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
 9. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
@@ -1897,6 +1912,7 @@ oomctl --no-pager dump
 | 2.00 | 23/12/2026 | Corrige a fixture da consulta systemctl show para devolver propriedades em linhas separadas; os testes do coletor passam a exercitar a forma real da saída. CI e handoff host pendentes. |
 | 2.01 | 23/12/2026 | Registra CI #51258818234 aprovada (423 testes em Python 3.12 e 3.14, compileall e sintaxe Bash) e publica o handoff final somente leitura via NEXT.sh para medir a hierarquia system/user cgroup e as políticas de OOMD/CPU/I/O. Nenhuma política é alterada. |
 
-| 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações da telemetria por unidade. |
+| 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações de telemetria por unidade. |
+| 2.03 | 23/12/2026 | Melhora a telemetria por unidade com resultados de leitura separados para memory.current/cpu.stat/io.stat; acrescenta CPU PSI, memory.events.low e deltas de reclaim/refault de memory.stat nas slices/ancestrais. Atualiza testes, privacidade, documentação e plano de continuidade; nenhuma política ou configuração host é alterada. |
 
 **Fim da especificação mestre do projeto setup.**

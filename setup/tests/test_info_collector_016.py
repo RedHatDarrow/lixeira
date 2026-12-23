@@ -76,7 +76,7 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
 
     def test_event_cpu_and_io_parsers_discard_unrecognized_fields(self) -> None:
         events = MODULE.parse_event_counters("low 1\nhigh 2\nmax 3\noom 4\noom_kill 5\n")
-        self.assertEqual(events, {"high": 2, "max": 3, "oom": 4, "oom_kill": 5})
+        self.assertEqual(events, {"low": 1, "high": 2, "max": 3, "oom": 4, "oom_kill": 5})
         cpu = MODULE.parse_cpu_stat("usage_usec 100\nuser_usec 40\nsystem_usec 60\nnr_throttled 2\nsome_future_key 99\n")
         self.assertEqual(cpu["usage_usec"], 100)
         self.assertNotIn("some_future_key", cpu)
@@ -85,6 +85,91 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertEqual(io["wbytes"], 275)
         self.assertNotIn("8:0", str(io))
         self.assertIsNone(MODULE.parse_io_stat("private device record"))
+
+    def test_memory_stat_parser_keeps_only_allowlisted_reclaim_and_refault_counters(self) -> None:
+        raw = (
+            "anon 4096\npgscan 12\npgsteal 9\n"
+            "pgscan_kswapd 8\npgscan_direct 4\n"
+            "pgsteal_kswapd 6\npgsteal_direct 3\n"
+            "workingset_refault_anon 5\nworkingset_refault_file 7\n"
+            "future_kernel_counter 99\n"
+        )
+        parsed = MODULE.parse_memory_stat(raw)
+        self.assertEqual(parsed["pgscan"], 12)
+        self.assertEqual(parsed["pgsteal"], 9)
+        self.assertEqual(parsed["workingset_refault_anon"], 5)
+        self.assertEqual(parsed["workingset_refault_file"], 7)
+        self.assertNotIn("future_kernel_counter", parsed)
+        self.assertNotIn("anon", parsed)
+        self.assertIsNone(MODULE.parse_memory_stat("pgscan invalid\n"))
+        self.assertIsNone(MODULE.parse_memory_stat("pgscan 1\npgscan 2\n"))
+        self.assertIsNone(MODULE.parse_memory_stat("future_kernel_counter 1\n"))
+
+    def test_per_unit_read_state_buckets_are_fixed_and_distinguish_failures(self) -> None:
+        expected = {
+            "PASS": "pass", "MISSING": "missing", "UNAVAILABLE": "unavailable",
+            "INVALID": "invalid", "INVALID_ENCODING": "invalid",
+            "UNSAFE_PATH": "unsafe", "UNEXPECTED_TYPE": "unsafe",
+            "OUTPUT_LIMIT": "other", "CHANGED_DURING_READ": "other",
+        }
+        for raw, bucket in expected.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(MODULE.read_state_bucket(raw), bucket)
+
+    def test_read_unit_metric_classifies_invalid_payload_as_invalid(self) -> None:
+        with patch.object(MODULE, "read_cgroup_file", return_value=("PASS", "not-a-number")):
+            state, value = MODULE.read_unit_metric(
+                "/user.slice/example", "memory.current", MODULE.parse_uint,
+                expected_root="/user.slice",
+            )
+        self.assertEqual((state, value), ("INVALID", None))
+
+    def test_scan_reports_memory_cpu_and_io_read_states_separately(self) -> None:
+        env = {"PATH": MODULE.MINIMAL_PATH}
+        unit = "app-example-123.scope"
+        control_group = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-interactive.slice/app-example-123.scope"
+
+        def fake_run(argv, *, env, timeout=MODULE.COMMAND_TIMEOUT):
+            if "list-units" in argv:
+                return "PASS", f"{unit} loaded active running Example"
+            return "PASS", "\n".join((
+                f"Id={unit}", "LoadState=loaded", "ActiveState=active",
+                "Slice=app-interactive.slice", "ManagedOOMPreference=avoid",
+                f"ControlGroup={control_group}",
+            ))
+
+        def fake_read(_control_group, filename, *, expected_root=None):
+            values = {
+                "memory.current": ("PASS", "4096"),
+                "cpu.stat": ("MISSING", ""),
+                "io.stat": ("PASS", "8:0 rbytes=100 wbytes=50 rios=1 wios=1 dbytes=0 dios=0"),
+            }
+            return values[filename]
+
+        catalogue = {"groups": {"interactive": {"slice": "app-interactive.slice", "oom_preference": "avoid"}}}
+        with (
+            patch.object(MODULE, "run_command", side_effect=fake_run),
+            patch.object(MODULE, "read_cgroup_file", side_effect=fake_read),
+            patch.object(MODULE, "catalogue_group", return_value=("EXPLICIT", "interactive")),
+        ):
+            state, counts, unclassified = MODULE.scan_runtime_units(
+                "scope", env=env, module=object(), catalogue=catalogue,
+                patterns=[], root_cgroup="/user.slice/user-1000.slice/user@1000.service",
+            )
+        item = counts["scope_INTERACTIVE"]
+        self.assertEqual((state, unclassified), ("PASS", 0))
+        self.assertEqual(item["memory_current_read_pass"], 1)
+        self.assertEqual(item["cpu_stat_read_missing"], 1)
+        self.assertEqual(item["io_stat_read_pass"], 1)
+        self.assertEqual(item["cgroup_read_failed"], 1)
+        self.assertEqual(item["memory_current_bytes_total"], 4096)
+        self.assertEqual(item["io_read_bytes_cumulative_total"], 100)
+        self.assertEqual(item["io_write_bytes_cumulative_total"], 50)
+        rendered = "\n".join(MODULE.render_group_counts(counts))
+        self.assertIn("scope_interactive_memory_current_read_pass: 1", rendered)
+        self.assertIn("scope_interactive_cpu_stat_read_missing: 1", rendered)
+        self.assertNotIn(unit, str(counts))
+        self.assertNotIn(unit, rendered)
 
     def test_pressure_and_weight_parsers_accept_only_numeric_values(self) -> None:
         psi = MODULE.parse_psi(
@@ -225,9 +310,19 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             for code in MODULE.SLICE_EXPECTATIONS
         }
         snapshots = {
-            code: {"memory_current_bytes": 10, "memory_low_bytes": 20,
-                   "memory_events": None, "memory_events_local": None, "cpu_stat": None,
-                   "io_stat": None, "memory_pressure": None, "read_states": {}}
+            code: {
+                "memory_current_bytes": 10, "memory_low_bytes": 20,
+                "memory_events": {"low": 1, "high": 0, "max": 0, "oom": 0, "oom_kill": 0},
+                "memory_events_local": {"low": 1, "high": 0, "max": 0, "oom": 0, "oom_kill": 0},
+                "memory_stat": {"pgscan": 8, "pgsteal": 6, "workingset_refault_anon": 2},
+                "cpu_stat": {"usage_usec": 100}, "io_stat": {"rbytes": 5, "wbytes": 3},
+                "memory_pressure": {"some": {"avg10": 0.1, "avg60": 0.2, "avg300": 0.3, "total": 100}},
+                "cpu_pressure": {"some": {"avg10": 0.4, "avg60": 0.5, "avg300": 0.6, "total": 200}},
+                "read_states": {
+                    "memory_events": "PASS", "memory_events_local": "PASS",
+                    "memory_stat": "PASS", "cpu_pressure": "PASS",
+                },
+            }
             for code in MODULE.SLICE_EXPECTATIONS
         }
         system_ancestors = {
@@ -239,8 +334,15 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             for code in MODULE.SYSTEM_ANCESTOR_CODES
         }
         system_snapshots = {
-            code: {"memory_current_bytes": 10, "memory_low_bytes": MODULE.SYSTEM_BUDGET_BYTES,
-                   "read_states": {}}
+            code: {
+                "memory_current_bytes": 10, "memory_low_bytes": MODULE.SYSTEM_BUDGET_BYTES,
+                "memory_stat": {"pgscan": 8, "pgsteal": 6, "workingset_refault_anon": 2},
+                "memory_events": {"low": 1, "high": 0, "max": 0, "oom": 0, "oom_kill": 0},
+                "memory_events_local": {"low": 1, "high": 0, "max": 0, "oom": 0, "oom_kill": 0},
+                "cpu_pressure": {"some": {"avg10": 0.4, "avg60": 0.5, "avg300": 0.6, "total": 200}},
+                "memory_pressure": {"some": {"avg10": 0.1, "avg60": 0.2, "avg300": 0.3, "total": 100}},
+                "read_states": {},
+            }
             for code in MODULE.SYSTEM_ANCESTOR_CODES
         }
         snapshots.update(system_snapshots)
@@ -261,6 +363,10 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertNotIn("1000", report)
         self.assertNotIn("private", report)
         self.assertIn("raw_cgroup_file_contents_written: NO", report)
+        self.assertIn("slice_app_cpu_pressure_some_avg10: 0.4", report)
+        self.assertIn("slice_app_memory_events_low_delta: 0", report)
+        self.assertIn("slice_app_memory_stat_pgscan_delta_pages: 0", report)
+        self.assertNotIn("future_kernel_counter", report)
 
     def test_report_writer_creates_private_unique_file_and_rejects_symlinks(self) -> None:
         with TemporaryDirectory() as temporary:

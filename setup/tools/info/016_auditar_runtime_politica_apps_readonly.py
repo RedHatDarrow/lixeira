@@ -37,7 +37,7 @@ SLICE_PROPERTIES = (
 )
 CGROUP_FILES = frozenset({
     "memory.current", "memory.low", "memory.swap.current", "memory.events",
-    "memory.events.local", "memory.pressure", "cpu.weight", "cpu.stat",
+    "memory.events.local", "memory.stat", "memory.pressure", "cpu.weight", "cpu.stat",
     "cpu.pressure", "io.weight", "io.stat",
 })
 DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -86,10 +86,22 @@ GROUP_CODES = {"graphical": "GRAPHICAL", "interactive": "INTERACTIVE", "session_
 GROUP_BUCKETS = ("GRAPHICAL", "INTERACTIVE", "SESSION_GRAPHICAL", "OTHER")
 SYSTEM_BUDGET_BYTES = 4 * 1024**3
 SYSTEM_ANCESTOR_CODES = ("USER_SLICE", "USER_UID_SLICE", "USER_MANAGER_SERVICE")
-EVENT_KEYS = ("high", "max", "oom", "oom_kill")
+EVENT_KEYS = ("low", "high", "max", "oom", "oom_kill")
 CPU_KEYS = ("usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec")
 IO_KEYS = ("rbytes", "wbytes", "rios", "wios", "dbytes", "dios")
 PSI_AVERAGES = ("avg10", "avg60", "avg300")
+MEMORY_STAT_COUNTER_KEYS = (
+    "pgscan", "pgsteal", "pgscan_kswapd", "pgscan_direct",
+    "pgsteal_kswapd", "pgsteal_direct",
+    "workingset_refault_anon", "workingset_refault_file",
+)
+UNIT_READ_METRICS = ("memory_current", "cpu_stat", "io_stat")
+READ_STATE_BUCKETS = ("pass", "missing", "unavailable", "invalid", "unsafe", "other")
+UNIT_READ_FIELDS = tuple(
+    f"{metric}_read_{bucket}"
+    for metric in UNIT_READ_METRICS
+    for bucket in READ_STATE_BUCKETS
+)
 
 
 def minimal_environment(home: Path) -> dict[str, str]:
@@ -286,6 +298,24 @@ def parse_event_counters(output: str) -> dict[str, int] | None:
     return values if set(EVENT_KEYS).issubset(values) else None
 
 
+def parse_memory_stat(output: str) -> dict[str, int] | None:
+    """Keep only allowlisted reclaim/refault counters from memory.stat."""
+    values: dict[str, int] = {}
+    allowed = set(MEMORY_STAT_COUNTER_KEYS)
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) != 2:
+            return None
+        key, raw = fields
+        if key not in allowed:
+            continue
+        number = parse_uint(raw)
+        if number is None or key in values:
+            return None
+        values[key] = number
+    return values if values else None
+
+
 def parse_cpu_stat(output: str) -> dict[str, int] | None:
     values: dict[str, int] = {}
     allowed = set(CPU_KEYS)
@@ -367,6 +397,7 @@ def cgroup_snapshot(control_group: str, *, expected_root: str | None) -> dict[st
         "io.weight": ("io_default_weight", parse_default_io_weight),
         "memory.events": ("memory_events", parse_event_counters),
         "memory.events.local": ("memory_events_local", parse_event_counters),
+        "memory.stat": ("memory_stat", parse_memory_stat),
         "memory.pressure": ("memory_pressure", parse_psi),
         "cpu.stat": ("cpu_stat", parse_cpu_stat),
         "cpu.pressure": ("cpu_pressure", parse_psi),
@@ -429,6 +460,43 @@ def unit_policy_alignment(
     return "ALIGNED" if (actual_slice, actual_oom) == (expected_slice, expected_oom) else "DIVERGENT"
 
 
+def read_state_bucket(state: str) -> str:
+    """Collapse low-level read outcomes into a fixed, privacy-safe vocabulary."""
+    if state == "PASS":
+        return "pass"
+    if state == "MISSING":
+        return "missing"
+    if state == "UNAVAILABLE":
+        return "unavailable"
+    if state in {"INVALID", "INVALID_ENCODING"}:
+        return "invalid"
+    if state in {"UNSAFE_PATH", "UNEXPECTED_TYPE"}:
+        return "unsafe"
+    return "other"
+
+
+def read_unit_metric(
+    control_group: str,
+    filename: str,
+    parser: Any,
+    *,
+    expected_root: str,
+) -> tuple[str, Any | None]:
+    """Read one allowlisted per-unit metric and classify parser failures too."""
+    state, raw = read_cgroup_file(control_group, filename, expected_root=expected_root)
+    if state != "PASS":
+        return state, None
+    value = parser(raw)
+    return ("PASS", value) if value is not None else ("INVALID", None)
+
+
+def record_unit_metric_read(item: dict[str, int], metric: str, state: str) -> None:
+    bucket = read_state_bucket(state)
+    item[f"{metric}_read_{bucket}"] += 1
+    if bucket != "pass":
+        item["cgroup_read_failed"] += 1
+
+
 def empty_unit_counts() -> dict[str, dict[str, int]]:
     keys = (
         "count", "active", "inactive", "failed", "query_failed",
@@ -436,6 +504,7 @@ def empty_unit_counts() -> dict[str, dict[str, int]]:
         "memory_current_bytes_total", "memory_current_units",
         "cpu_usage_usec_cumulative_total", "io_read_bytes_cumulative_total",
         "io_write_bytes_cumulative_total", "cgroup_read_failed",
+        *UNIT_READ_FIELDS,
     )
     return {
         f"{unit_type}_{group}": {key: 0 for key in keys}
@@ -512,37 +581,26 @@ def scan_runtime_units(
         item["policy_unverified"] += int(alignment == "UNVERIFIED")
         if active:
             cg = props.get("ControlGroup", "")
-            memory_state, memory_raw = read_cgroup_file(cg, "memory.current", expected_root=root_cgroup)
-            cpu_state, cpu_raw = read_cgroup_file(cg, "cpu.stat", expected_root=root_cgroup)
-            io_state, io_raw = read_cgroup_file(cg, "io.stat", expected_root=root_cgroup)
-            failed_reads = 0
+            memory_state, memory = read_unit_metric(
+                cg, "memory.current", parse_uint, expected_root=root_cgroup
+            )
+            cpu_state, cpu = read_unit_metric(
+                cg, "cpu.stat", parse_cpu_stat, expected_root=root_cgroup
+            )
+            io_state, io = read_unit_metric(
+                cg, "io.stat", parse_io_stat, expected_root=root_cgroup
+            )
+            record_unit_metric_read(item, "memory_current", memory_state)
+            record_unit_metric_read(item, "cpu_stat", cpu_state)
+            record_unit_metric_read(item, "io_stat", io_state)
             if memory_state == "PASS":
-                memory = parse_uint(memory_raw)
-                if memory is None:
-                    failed_reads += 1
-                else:
-                    item["memory_current_bytes_total"] += memory
-                    item["memory_current_units"] += 1
-            else:
-                failed_reads += 1
+                item["memory_current_bytes_total"] += memory
+                item["memory_current_units"] += 1
             if cpu_state == "PASS":
-                cpu = parse_cpu_stat(cpu_raw)
-                if cpu is None:
-                    failed_reads += 1
-                else:
-                    item["cpu_usage_usec_cumulative_total"] += cpu["usage_usec"]
-            else:
-                failed_reads += 1
+                item["cpu_usage_usec_cumulative_total"] += cpu["usage_usec"]
             if io_state == "PASS":
-                io = parse_io_stat(io_raw)
-                if io is None:
-                    failed_reads += 1
-                else:
-                    item["io_read_bytes_cumulative_total"] += io["rbytes"]
-                    item["io_write_bytes_cumulative_total"] += io["wbytes"]
-            else:
-                failed_reads += 1
-            item["cgroup_read_failed"] += failed_reads
+                item["io_read_bytes_cumulative_total"] += io["rbytes"]
+                item["io_write_bytes_cumulative_total"] += io["wbytes"]
     return "PASS", counts, unclassified_scopes
 
 
@@ -739,6 +797,10 @@ def render_group_counts(unit_counts: dict[str, dict[str, int]]) -> list[str]:
                 "io_write_bytes_cumulative_total", "cgroup_read_failed",
             ):
                 lines.append(f"{unit_type}_{group.lower()}_{field}: {item[field]}")
+            for metric in UNIT_READ_METRICS:
+                for bucket in READ_STATE_BUCKETS:
+                    field = f"{metric}_read_{bucket}"
+                    lines.append(f"{unit_type}_{group.lower()}_{field}: {item[field]}")
     return lines
 
 
@@ -749,6 +811,60 @@ def counter_at(snapshot: dict[str, Any], parent: str, key: str) -> int | None:
 
 def signed_gauge_delta(start: Any, end: Any) -> int | None:
     return end - start if isinstance(start, int) and isinstance(end, int) else None
+
+
+def render_event_deltas(
+    lines: list[str], prefix: str, before: dict[str, Any], after: dict[str, Any]
+) -> None:
+    for events_name in ("memory_events", "memory_events_local"):
+        for event in EVENT_KEYS:
+            delta = counter_delta(before.get(events_name), after.get(events_name), event)
+            lines.append(
+                f"{prefix}_{events_name}_{event}_delta: "
+                f"{delta if delta is not None else 'UNAVAILABLE'}"
+            )
+
+
+def render_psi_metrics(
+    lines: list[str],
+    prefix: str,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    metric: str,
+) -> None:
+    before_psi = before.get(metric)
+    after_psi = after.get(metric)
+    for pressure_kind in ("some", "full"):
+        before_kind = before_psi.get(pressure_kind) if isinstance(before_psi, dict) else None
+        after_kind = after_psi.get(pressure_kind) if isinstance(after_psi, dict) else None
+        for average in PSI_AVERAGES:
+            value = after_kind.get(average) if isinstance(after_kind, dict) else None
+            lines.append(
+                f"{prefix}_{metric}_{pressure_kind}_{average}: "
+                f"{value if value is not None else 'UNAVAILABLE'}"
+            )
+        total_delta = counter_delta(before_kind, after_kind, "total")
+        lines.append(
+            f"{prefix}_{metric}_{pressure_kind}_total_delta_usec: "
+            f"{total_delta if total_delta is not None else 'UNAVAILABLE'}"
+        )
+
+
+def render_memory_stat_metrics(
+    lines: list[str], prefix: str, before: dict[str, Any], after: dict[str, Any]
+) -> None:
+    for key in MEMORY_STAT_COUNTER_KEYS:
+        start_value = counter_at(before, "memory_stat", key)
+        end_value = counter_at(after, "memory_stat", key)
+        delta = counter_delta(before.get("memory_stat"), after.get("memory_stat"), key)
+        lines.extend([
+            f"{prefix}_memory_stat_{key}_start_pages: "
+            f"{start_value if start_value is not None else 'UNAVAILABLE'}",
+            f"{prefix}_memory_stat_{key}_end_pages: "
+            f"{end_value if end_value is not None else 'UNAVAILABLE'}",
+            f"{prefix}_memory_stat_{key}_delta_pages: "
+            f"{delta if delta is not None else 'UNAVAILABLE'}",
+        ])
 
 
 def render_report(
@@ -803,10 +919,7 @@ def render_report(
             f"slice_{code.lower()}_cpu_weight_cgroup: {end.get('cpu_weight', 'UNAVAILABLE')}",
             f"slice_{code.lower()}_io_default_weight_cgroup: {end.get('io_default_weight', 'UNAVAILABLE')}",
         ])
-        for events_name in ("memory_events", "memory_events_local"):
-            for event in EVENT_KEYS:
-                delta = counter_delta(start.get(events_name), end.get(events_name), event)
-                lines.append(f"slice_{code.lower()}_{events_name}_{event}_delta: {delta if delta is not None else 'UNAVAILABLE'}")
+        render_event_deltas(lines, f"slice_{code.lower()}", start, end)
         cpu_delta = counter_delta(start.get("cpu_stat"), end.get("cpu_stat"), "usage_usec")
         throttle_delta = counter_delta(start.get("cpu_stat"), end.get("cpu_stat"), "nr_throttled")
         io_read_delta = counter_delta(start.get("io_stat"), end.get("io_stat"), "rbytes")
@@ -817,11 +930,15 @@ def render_report(
             f"slice_{code.lower()}_io_read_delta_bytes: {io_read_delta if io_read_delta is not None else 'UNAVAILABLE'}",
             f"slice_{code.lower()}_io_write_delta_bytes: {io_write_delta if io_write_delta is not None else 'UNAVAILABLE'}",
         ])
-        pressure = end.get("memory_pressure")
-        some = pressure.get("some", {}) if isinstance(pressure, dict) else {}
-        lines.append(f"slice_{code.lower()}_memory_pressure_some_avg10: {some.get('avg10', 'UNAVAILABLE')}")
-        lines.append(f"slice_{code.lower()}_memory_pressure_some_avg60: {some.get('avg60', 'UNAVAILABLE')}")
+        render_psi_metrics(lines, f"slice_{code.lower()}", start, end, "memory_pressure")
+        render_psi_metrics(lines, f"slice_{code.lower()}", start, end, "cpu_pressure")
+        render_memory_stat_metrics(lines, f"slice_{code.lower()}", start, end)
         states = end.get("read_states", {})
+        for metric in ("memory_events", "memory_events_local", "memory_stat", "cpu_pressure"):
+            lines.append(
+                f"slice_{code.lower()}_{metric}_read_state: "
+                f"{states.get(metric, 'UNAVAILABLE')}"
+            )
         lines.append(f"slice_{code.lower()}_metric_read_failures: {sum(value not in {'PASS', 'MISSING'} for value in states.values())}")
     lines.extend([
         "",
@@ -846,6 +963,18 @@ def render_report(
             f"system_{code.lower()}_memory_current_end_bytes: {snapshot.get('memory_current_bytes', 'UNAVAILABLE')}",
             f"system_{code.lower()}_memory_current_delta_bytes: {signed_gauge_delta(before.get(code, {}).get('memory_current_bytes'), snapshot.get('memory_current_bytes')) if signed_gauge_delta(before.get(code, {}).get('memory_current_bytes'), snapshot.get('memory_current_bytes')) is not None else 'UNAVAILABLE'}",
         ])
+        start_snapshot = before.get(code, {})
+        prefix = f"system_{code.lower()}"
+        render_event_deltas(lines, prefix, start_snapshot, snapshot)
+        render_psi_metrics(lines, prefix, start_snapshot, snapshot, "memory_pressure")
+        render_psi_metrics(lines, prefix, start_snapshot, snapshot, "cpu_pressure")
+        render_memory_stat_metrics(lines, prefix, start_snapshot, snapshot)
+        states = snapshot.get("read_states", {})
+        for metric in ("memory_events", "memory_events_local", "memory_stat", "cpu_pressure", "memory_pressure"):
+            lines.append(
+                f"{prefix}_{metric}_read_state: "
+                f"{states.get(metric, 'UNAVAILABLE')}"
+            )
     lines.extend([
         "",
         "OOMD — TOPOLOGIA EFETIVA",
@@ -900,8 +1029,9 @@ def render_report(
         "RESULTADO_GLOBAL: " + ("PASS" if overall else "REVIEW_REQUIRED"),
         "",
         "INTERPRETAÇÃO",
-        "- memory.current, swap e PSI são fotografias; CPU/I/O e memory.events são contadores amostrados na janela indicada.",
-        "- CPU e I/O por unidade são totais cumulativos do cgroup, não taxas.",
+        "- memory.current, swap e médias PSI são fotografias; CPU/I/O, memory.events e memory.stat são contadores cumulativos amostrados na janela indicada.",
+        "- O relatório separa PASS/MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER para memory.current, cpu.stat e io.stat em cada grupo de unidades, sem nomes dinâmicos.",
+        "- CPU e I/O por unidade são totais cumulativos do cgroup, não taxas; pgscan/pgsteal e workingset_refault são contadores de páginas, não bytes.",
         "- Os totais por grupo agregam somente unidades que correspondem ao catálogo; identificadores são descartados.",
         "- Unidades não reconhecidas são omitidas individualmente; somente a contagem agregada de scopes não classificados é preservada.",
         "- Divergências entre valores efetivos e catálogo são evidências para revisão, não autorização para editar o TOML.",

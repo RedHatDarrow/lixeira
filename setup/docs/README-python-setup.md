@@ -564,8 +564,14 @@ The CI validation did not execute installation phases or alter the host.
 sanitized post-install snapshot of the live application policy. It compares
 the effective user slices and OOMD topology with the approved values, then
 checks loaded catalogued services/scopes against the production phase-08
-matcher. It also aggregates cgroup memory, swap, memory events/PSI, CPU,
-throttling and I/O counters. The sample window is short and read-only.
+matcher. It also samples cgroup memory, swap, memory events and memory PSI. CPU PSI
+is rendered for the sampled slices and system-manager ancestors. The collector
+exposes `memory.events.low` and allowlisted reclaim/refault counters from
+`memory.stat`, retaining their cumulative/delta semantics. For active
+catalogued units, the report separately aggregates the read outcomes for
+`memory.current`, `cpu.stat` and `io.stat` by fixed group and result
+buckets; unit names and dynamic identifiers remain discarded. The sample
+window is short and read-only.
 
 The report is `log/info/020_auditar_runtime_politica_apps_<timestamp>.txt`.
 Only fixed group categories and aggregate numeric values are retained; unit
@@ -612,13 +618,17 @@ catalogue or change the approved memory/OOMD/CPU/I/O policy without new
 evidence.
 
 The current normative inventory and continuation plan are in
-`docs/SPEC.md` version 2.02; the review is recorded in
-`docs/stats/044_status_atualizacao_spec_2026-12-23.md`. Remaining work is
-limited to identifying two anonymized unclassified scopes, investigating
-Dolphin/KIO transfer-worker placement, observing Ghostty/Firefox launch
-units, improving per-file cgroup telemetry, collecting a longer representative
-runtime sample, and specifying the launcher integration stage. These items
-do not authorize generic catalogue rules or changes to installed policy.
+`docs/SPEC.md` version 2.03; the review is recorded in
+`docs/stats/045_status_melhoria_telemetria_runtime_2026-12-23.md`. The runtime
+collector now reports separate fixed-bucket read states for per-unit
+`memory.current`, `cpu.stat` and `io.stat`, and exposes CPU PSI,
+`memory.events.low` and allowlisted reclaim/refault counters from
+`memory.stat` for sampled slices and system ancestors. Remaining work is
+limited to a new host collection, longer representative sampling, identifying
+two anonymized unclassified scopes, investigating Dolphin/KIO transfer-worker
+placement, observing Ghostty/Firefox launch units, and specifying launcher
+integration. These items do not authorize generic catalogue rules or changes
+to installed policy.
 
 No host command is pending for this documentation update. The repository-root
 `NEXT.sh` must remain absent.
