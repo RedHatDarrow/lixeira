@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.13  
+**Versão:** 2.14  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1425,6 +1425,27 @@ A ausência de evidência completa permanece `UNKNOWN`; não inferir
 `UNSUPPORTED` nem `SUPPORTED`. `IOAccounting`, scheduler, IOCost,
 cgroups, unidades, IOWeight, catálogo e política não serão alterados.
 
+### 8.54 CI da correção e segunda coleta do diagnóstico 018
+
+A correção do coletor 018 foi validada pela CI #51378464753 em
+23/12/2026:
+- Python 3.12: 456 testes aprovados;
+- Python 3.14: 456 testes aprovados;
+- `compileall`: PASS;
+- sintaxe Bash: PASS.
+
+A versão 2.13 conta explicitamente montagens overlay/FUSE lógicas,
+preserva desconhecidos locais como topologia incompleta, expõe somente
+contagens sanitizadas de falhas em mountinfo/Btrfs/sysfs e gera relatório
+com quebras de linha reais. Configuração IOCost ausente/desconhecida
+produz UNKNOWN.
+
+O novo `NEXT.sh` é publicado como último commit e executa exclusivamente
+o coletor 018 read-only, como usuário normal e sem sudo. A segunda coleta
+é necessária para verificar se a topologia pode ser fechada; se não,
+os novos buckets identificam a classe da falha sem expor dispositivos,
+paths ou mounts. Nenhuma configuração do host é alterada.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2363,5 +2384,6 @@ oomctl --no-pager dump
 | 2.11 | 23/12/2026 | Corrige os links sysfs dos dispositivos finais nos testes, delega a enumeração Btrfs à lista de membros e valida o relatório real sanitizado; CI e handoff host ainda pendentes. |
 | 2.12 | 23/12/2026 | Registra CI #51372319615 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash syntax) e publica o handoff final do coletor 018 via NEXT.sh; coleta host pendente. |
 | 2.13 | 23/12/2026 | Analisa a primeira coleta 022 (topologia INCOMPLETE/UNKNOWN), corrige o parser para contar montagens lógicas overlay/FUSE sem tratá-las como blocos locais, adiciona diagnóstico agregado de falhas e corrige o relatório para linhas reais; coleta repetida pendente. |
+| 2.14 | 23/12/2026 | Registra CI #51378464753 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash) e publica segundo handoff do coletor 018 para verificar a topologia com buckets de falha sanitizados; coleta pendente. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -820,3 +820,22 @@ desconhecida retorna UNKNOWN, não AVAILABLE_INACTIVE.
 A nova execução é necessária para validar a correção. Não alterar
 scheduler, IOCost, IOAccounting, controladores, cgroups, IOWeight,
 unidades, catálogo ou política.
+
+
+## Segunda coleta do diagnóstico 018
+
+A correção do coletor passou na CI #51378464753: 456 testes em Python
+3.12 e 456 em Python 3.14, `compileall` e sintaxe Bash PASS. Ela conta
+montagens lógicas overlay/FUSE separadamente, preserva mounts locais
+desconhecidos como UNKNOWN, registra buckets sanitizados de falhas e
+corrige a renderização para linhas reais.
+
+O novo `NEXT.sh` na raiz executa somente
+`tools/info/018_diagnosticar_capacidade_io_readonly.py`, sem sudo e
+como usuário normal. Atualize a branch `main` e execute `./NEXT.sh`.
+O relatório seguinte terá o prefixo
+`022_capacidade_controle_io_<timestamp>.txt`, agora com contagens
+agregadas que permitem localizar a classe de falha sem expor dados do
+dispositivo. Não altere scheduler, IOCost, accounting, cgroups, unidades,
+IOWeight, catálogo ou política. Após sincronizar o relatório, aguarde a
+revisão antes de novos commits.

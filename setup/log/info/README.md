@@ -113,3 +113,10 @@ A revisão identificou classificação excessivamente estrita de mounts
 lógicos overlay/FUSE e um bug de newline no relatório; a próxima versão
 adiciona contagens sanitizadas para explicar a incompletude e corrige a
 formatação. Nenhuma configuração de hardware foi alterada.
+
+
+A versão corrigida do coletor 018 passou na CI #51378464753 (456 testes
+por versão Python, compileall e sintaxe Bash PASS). Está publicado um
+segundo handoff somente leitura. O novo relatório 022 terá contadores
+sanitizados para montagens lógicas e falhas de mapeamento, além dos
+estados de capacidade. A coleta host ainda está pendente.

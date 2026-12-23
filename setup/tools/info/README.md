@@ -79,3 +79,11 @@ era unido com separador literal. A versão corrigida conta montagens
 lógicas separadamente, mantém mounts locais desconhecidos como
 incompletos e adiciona buckets sanitizados de falhas. O resultado precisa
 ser coletado novamente antes de concluir o suporte de I/O.
+
+
+A versão corrigida do coletor 018 foi aprovada na CI #51378464753
+(456 testes em Python 3.12 e 456 em Python 3.14, compileall e sintaxe
+Bash PASS). O novo `NEXT.sh` executa apenas o coletor 018; o segundo
+relatório `022_capacidade_controle_io_<timestamp>.txt` incluirá contagens
+sanitizadas de mounts lógicos, mounts não resolvidos, inventário Btrfs e
+falhas sysfs/partição/slaves/loop. Execute como usuário normal, sem sudo.
