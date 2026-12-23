@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.01  
+**Versão:** 2.02  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -479,57 +479,51 @@ As unidades com identificadores dinâmicos usam padrões/templates systemd obser
 
 ### 8.3 Como o gerador aplica regras
 
-O componente src/08_app_policy.py cria drop-ins no gerenciador systemd do usuário:
+O componente `src/08_app_policy.py` cria drop-ins no gerenciador systemd do usuário:
 
-- regra padrão app-.service.d/10-cachyos-app-defaults.conf para serviços app-*.service não classificados em outro grupo;
-- overrides específicos 90-cachyos-app-policy.conf para serviços de grupos não padrão e exceções;
-- regras de .scope somente quando um padrão explícito consta em scope_units. Não presumir que app-.scope.d seja uma regra genérica válida: o projeto não depende dessa hipótese.
+- regra padrão `app-.service.d/10-cachyos-app-defaults.conf` para serviços `app-*.service` não classificados em outro grupo;
+- overrides específicos `90-cachyos-app-policy.conf` para serviços de grupos não padrão e exceções;
+- regras de `.scope` somente quando um padrão explícito consta em `scope_units`. Não presumir que `app-.scope.d` seja uma regra genérica válida: o projeto não depende dessa hipótese;
 - o nome dos drop-ins e as regras de precedência foram testados em systemd 262.
 
-Cada grupo pode conter aplicações com vários templates, serviços e scopes. Um mesmo aplicativo pode iniciar por mecanismos diferentes e criar unidades distintas. O catálogo deve registrar todas as unidades relevantes comprovadas.
+Cada grupo pode conter aplicações com vários templates, serviços e scopes. Um mesmo aplicativo pode iniciar por mecanismos diferentes e criar unidades distintas. O catálogo deve registrar todas as unidades relevantes comprovadas, sem generalizar padrões com base apenas em nomes parecidos.
 
-O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback da transação se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
+O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback transacional se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
 
-A lacuna de identidade foi superada pela integração de `IdentityMutationTransaction` v3, que cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A transição do estado legado no host foi posteriormente concluída pelo handoff via `NEXT.sh`: o relatório sanitizado `log/info/017_fase08_migracao_identity_20261223T010732_858059Z.txt` registra exit code 0, manifesto `IDENTITY_V3`, journal `COMMITTED`, `sync --status`/`sync --dry-run` e snapshot `PASS` (detalhes e limites na seção 8.31). O catálogo e os drop-ins não foram alterados pela migração. A revisão de scopes continua pendente e deve usar evidência atual antes de alterar o catálogo.
+A transação `IdentityMutationTransaction` v3 cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A transição do estado legado foi concluída e verificada: o relatório 017 registra manifesto `IDENTITY_V3`, journal `COMMITTED` e status/dry-run PASS. Posteriormente, o catálogo atualizado foi sincronizado no host pela fase 09. O relatório 019 registra a chamada única `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT. A auditoria runtime subsequente, relatórios 020, terminou com PASS em duas coletas. A documentação operacional atual está consolidada no status 043.
 
 ### 8.4 Limites e pendências de scopes
 
-Drop-ins systemd classificam unidades systemd, não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Não se pode assumir que uma política da janela principal cubra workers, processos auxiliares e scopes transitórios.
+Drop-ins systemd classificam unidades systemd; não interceptam `fork()` nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Portanto, a política da janela principal não prova, por si só, que workers ou processos auxiliares estejam na mesma slice.
 
-A fotografia mais recente, relatório `log/info/013_auditar_scopes_transitorios_20261223T015332_081454Z.txt`, foi concluída com `RESULTADO_GLOBAL: PASS`, sem falhas de consulta. Ela observou:
-- Dolphin: um scope ativo em `app.slice` com `none`, mais dois serviços ativos em `app-interactive.slice` com `avoid`, ambos alinhados;
-- Kitty: dois scopes ativos em `app-interactive.slice`, ambos com `none`; serviço principal alinhado em `app-interactive.slice/avoid`;
-- Vivaldi: um scope ativo em `app.slice/none`; serviço coberto pelo grupo padrão graphical e alinhado;
-- Chromium: um scope ativo da variante `ORG_CHROMIUM_CAPITALIZED` em `app.slice/none`; nenhum serviço Chromium observado;
-- Kando: scope e serviço alinhados em `app-interactive.slice/avoid`;
-- Ghostty e Firefox: nenhum match allowlisted carregado nesta fotografia;
-- três scopes não classificados descartados individualmente.
-
-O catálogo registra agora padrões explícitos para os quatro casos comprovados:
-- Dolphin: `app-org.kde.dolphin-.scope` → `interactive`, em coerência com os serviços Dolphin já catalogados;
-- Kitty: `kitty-.scope` → `interactive`, aplicando `avoid` aos scopes filhos;
+Os quatro padrões de scope comprovados pela coleta de 23/12 foram adicionados ao TOML, testados pelo matcher de produção e sincronizados:
+- Dolphin: `app-org.kde.dolphin-.scope` → `interactive`;
+- Kitty: `kitty-.scope` → `interactive`;
 - Vivaldi: `app-com.vivaldi.Vivaldi-.scope` → `graphical`;
-- Chromium: `app-org.chromium.Chromium-.scope` → `graphical`, restrito à variante efetivamente observada.
+- Chromium, variante observada `ORG_CHROMIUM_CAPITALIZED`: `app-org.chromium.Chromium-.scope` → `graphical`.
 
-As regras foram adicionadas à fonte de verdade TOML e cobertas por teste que usa o matcher de produção e verifica os drop-ins esperados. Ainda não foram sincronizadas com o host: o próximo passo é executar um `sync --dry-run` sanitizado, revisar o plano e só depois preparar a instalação identity-v3. O estado runtime observado permanece o da fotografia até essa operação.
+A instalação foi confirmada pelo relatório 019: 13 drop-ins EXACT, nenhum ausente ou alterado, journal COMMITTED e daemon-reload bem-sucedido. A auditoria runtime posterior (relatórios `020_auditar_runtime_politica_apps_20261223T063705_298976Z.txt` e `020_auditar_runtime_politica_apps_20261223T073128_636142Z.txt`) registrou PASS nas duas execuções. Na coleta mais recente, cinco scopes reconhecidos foram agrupados e alinhados (dois gráficos e três interativos); dois scopes adicionais ficaram no contador agregado de não classificados. A coleta elimina seus nomes/IDs, por isso não permite atribuir finalidade nem associar o contador a um aplicativo específico. Não criar padrões genéricos para zerar essa contagem.
 
-Ghostty e Firefox continuam sem regra de scope porque não foram encontrados nesta coleta; zero é apenas ausência no instante observado. KIO também permanece pendente: a auditoria enumera somente unidades systemd allowlisted e não lista processos/workers KIO. Não afirmar cobertura de transferência Dolphin apenas pela política da janela principal.
+A auditoria anterior de scopes, relatório 013, não encontrou unidades específicas allowlisted de Ghostty ou Firefox naquela fotografia. Isso não prova que esses aplicativos nunca criem scopes: apenas significa que os padrões ainda não foram comprovados por observação. O coletor runtime 016 agrega as unidades por grupo e não preserva identidade por aplicativo. Portanto, a contagem atual de grupos não comprova cobertura individual de Ghostty ou Firefox. Observar esses aplicativos em execução por seus mecanismos reais antes de adicionar regras.
+
+KIO permanece uma lacuna funcional distinta: os coletores de unidades systemd não enumeram os processos/workers de transferência. A política do Dolphin cobre apenas as unidades registradas; ainda não está comprovado que o worker que executa cópia/movimentação receba a mesma slice e os pesos pretendidos. Não afirmar cobertura integral das transferências até observar o worker numa operação real.
+
+Na coleta runtime mais recente, o agregador registrou `cgroup_read_failed=16`, uma falha contabilizada por unidade ativa, enquanto `memory_current_units` cobriu as unidades ativas. O coletor atual não informa qual arquivo falhou em cada unidade: `memory.current`, `cpu.stat` ou `io.stat`. Os valores de I/O iguais a zero nesse agregado não comprovam ausência de atividade; a atribuição por unidade permanece inconclusiva. Essa limitação não invalida o PASS das propriedades de política e da topologia, mas precisa ser corrigida antes de usar esses agregados para concluir sobre desempenho individual.
 
 Não afirmar cobertura completa de um aplicativo apenas porque uma unidade principal está na slice pretendida. Novas regras só devem ser adicionadas quando a família e o padrão forem comprovados por observação allowlisted.
 
 ### 8.5 Launchers
 
-Os launchers devem continuar usando seus mecanismos nativos. O systemd classifica serviços/scopes já criados por esses mecanismos.
+Os launchers devem continuar usando seus mecanismos nativos. O systemd classifica serviços/scopes já criados por esses mecanismos; a fonte central da classificação permanece `data/app-policy.toml` + drop-ins gerados.
 
-- Rofi: os atalhos SUPER+S e SUPER+SHIFT+S foram adaptados para passar o executor runapp; preservar comportamento de alternância abrir/fechar.
-- Kando: serviço auxiliar e scope Electron precisam permanecer no grupo interactive. O drop-in legado de session-graphical deve ser removido somente pelo caminho transacional conhecido do catálogo, depois de gerar a nova política.
-- Dolphin/KIO: confirmar a unidade real do worker de transferência para que IOWeight e slice sejam efetivos no trabalho, não apenas na janela.
-- Ghostty: serviço criado pelo Hyprland e scope transitório criado pelo Rofi são caminhos distintos.
-- Kitty: processos filhos podem criar scopes independentes ou permanecer no cgroup principal; verificar ambos.
-- Noctalia e Quickshell ficam na árvore de sessão por serem componentes do shell, não no grupo de aplicativos comuns.
+- Rofi: os atalhos SUPER+S e SUPER+SHIFT+S passam pelo executor `runapp`; preservar o comportamento de alternância abrir/fechar.
+- Kando: serviço auxiliar e scope Electron estão registrados em `interactive`; a instalação fase 09 incluiu os drop-ins gerados pelo catálogo. Não recriar manualmente o override antigo.
+- Dolphin/KIO: observar a unidade ou cgroup real do worker de transferência durante cópia/movimentação, para confirmar que a política interativa também alcança o trabalho.
+- Ghostty: serviço criado pelo Hyprland e scope transitório criado pelo Rofi são caminhos distintos; verificar ambos em execução real.
+- Kitty: pode criar scopes independentes ou manter filhos no cgroup principal; a regra `kitty-.scope` foi instalada, mas a atribuição runtime de cada processo deve continuar baseada em observação.
+- Noctalia e Quickshell ficam na árvore de sessão por serem componentes essenciais do shell, não no grupo de aplicativos comuns.
 
-Não reintroduzir classificadores duplicados no programs_manager.lua ou em outro gerenciador de aplicativos. A classificação central deve permanecer no TOML + drop-ins systemd.
-
+Não reintroduzir classificadores duplicados em `programs_manager.lua` ou em outro gerenciador de aplicativos. Não alterar o comportamento dos launchers sem evidência de uma divergência concreta de unidade/cgroup.
 ### 8.6 Auditoria inicial do contrato transacional da fase 08
 
 A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. A primeira matriz CI encontrou dois erros de fixture: os padrões de prefixo dos testes estavam sem o sufixo obrigatório `.service`. A correção foi limitada aos dados de teste; nenhuma lógica de produção foi alterada. O ciclo completo de escrita, journal, recovery e rollback continua sem cobertura. A matriz CI `50970112841` aprovou 228 testes em Python 3.12 e 228 em Python 3.14, com `compileall` e sintaxe Bash PASS. As duas falhas da primeira execução foram exclusivamente fixtures sem sufixo `.service` e estão registradas em stats/056.
@@ -1205,15 +1199,15 @@ A existência de um script não significa que o runner Python o execute. Também
 | 02 — MemoryLow da sessão | src/02_session_memory_low.py (+ helper) | política existente: 4 GiB nos ancestrais e 1 GiB nas slices da sessão | Python implementado e validado no host por status/dry-run e 66 testes totais; Bash antigo é stub |
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.py + src/04_zram_memory_tuning_helper.py (+ Bash stub) | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages; efeito no próximo boot | Python com helper root transacional, CLI status/dry-run/install/rollback, no-replace e journal por identidade; CI e validação somente leitura no CachyOS aprovadas (106 testes, status/dry-run PASS) |
-| 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
+| 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; journal Bash formato 2 reconhecido em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de identidade inode; CI e validação host somente leitura aprovadas |
 | 06 — OOMD Bash | src/06_oomd_tuning.sh (stub fail-closed) | entrada antiga bloqueada; retorna erro sem alterar o host | implementação Bash removida do working tree; histórico preservado no Git |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
-| 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI PASS (209 testes em Python 3.12 e 3.14); coleta host somente leitura pendente |
-| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; quatro padrões de scope adicionados após auditoria; manifesto identity-v3 COMMITTED | CLI especializado; CI dos mapeamentos pendente; validação host dry-run e posterior instalação ainda pendentes |
+| 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI e coleta host somente leitura aprovadas (209 testes, status/dry-run e snapshot PASS); rollback legado sem inode permanece bloqueado |
+| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; quatro padrões de scope; manifesto identity-v3 COMMITTED | CLI especializado; transação identity-v3 aprovada em CI; sync do catálogo instalado no host (13 drop-ins EXACT); auditoria runtime posterior PASS |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
-| fase 09 | não existe script dedicado confirmado | revisão/migração de scopes | pendente |
-| fase 10 | não existe script dedicado confirmado | integração/validação dos launchers | pendente |
+| 09 — sincronização de scopes | src/08_app_policy.py sync + tools/info/015_instalar_catalogo_scopes.py | quatro padrões comprovados sincronizados; 13 drop-ins EXACT; journal COMMITTED; daemon-reload confirmado | etapa operacional concluída; não há instalador de fase independente nem necessidade de reinstalar a política |
+| 10 — integração/validação dos launchers | não há script dedicado confirmado | integração deve preservar os mecanismos nativos e usar o catálogo central | etapa de projeto ainda não concluída; requer evidência concreta de unidades/cgroups, especialmente KIO e caminhos distintos de Ghostty/Kitty |
 
 ### 11.1 Fase 01 — session.slice
 
@@ -1712,73 +1706,50 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ## 16. Plano de continuidade
 
-### 16.1 Imediato
+### 16.1 Pendências atuais
 
-1. [x] Revisar a implementação Python da fase 02 e a cobertura de recuperação ampliada.
-2. [x] Executar os 23 testes focados, os 66 testes da suíte completa, `compileall`, `--status` e `--dry-run`; o relatório 008 registra `RESULT=PASS`.
-3. [x] Remover o `NEXT.sh` usado para a validação 008 após a revisão do relatório.
-4. [x] Executar `NEXT.sh` com `tools/info/003_validar_fase01_session_slice.py`; coleta e proveniência user.control registradas nos relatórios 001/003.
-5. [x] Migrar a fase 04 para Python com helper root transacional; CI e host: 106 testes, fontes compiladas, status/dry-run PASS; nenhuma instalação/rollback/reboot.
-6. [x] Migrar a fase 05 sysctl/Udev para Python, helper root fixo/autenticado e journal por inode; CI e validação host somente leitura aprovadas. Rollback do journal legado sem inode continua bloqueado.
-7. [x] Concluir migração Python da fase 07 e aprovar CI/host. Relatório 007: 54 fontes compiladas, 209 testes PASS no host, os três drop-ins EXACT, manifesto legado VALID_COMMITTED, status/dry-run e snapshot PASS, OOMD/cgroups PASS. Nenhuma instalação/rollback foi executada. `NEXT.sh` removido.
-8. [x] Auditar a fase 08 e preservar o CLI especializado/catálogo TOML; registrar as lacunas de journal, identidade, filesystem e testes em stats/054.
-9. [x] Criar a primeira suíte isolada de catálogo/padrões/precedência/geração/Kando; CI aprovada com 228 testes em Python 3.12/3.14.
-10. [x] Tornar status/dry-run/validação do catálogo livres de criação de diretório privado e lock file; flock compartilhado/exclusivo no diretório de catálogo; CI aprovada com 232 testes em Python 3.12/3.14.
-11. [x] Definir a arquitetura `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, stage/backup por objeto, renameat2, journal e recuperação; decisão em stats/061.
-12. [x] Implementar as primitivas fd-relative de identidade, stage, hard link no-replace, exchange e rename no-replace; adicionar 14 testes isolados em stats/062 e aprovar 246 testes em Python 3.12/3.14 na CI (stats/065).
-13. [x] Implementar o primeiro núcleo file-level `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE, journal versionado, rollback/recovery e activation_pending, sem alterar os contratos compartilhados; CI do commit 829e08e aprovada em Python 3.12/3.14 (workflow 50987718803; stats/066).
-14. [x] Implementar e aprovar na CI o ciclo de vida identity-safe dos diretórios-pai; workflow 50989733333, Python 3.12/3.14, compileall e sintaxe Bash PASS (stats/067).
-15. [x] Implementar handoff/rotação de gerações do journal v3 e retenção/limpeza identity-safe dos backups somente após novo COMMITTED; 53 testes na suíte, CI desta revisão pendente (stats/068).
-16. [x] Aprovar CI Python 3.12/3.14 do handoff v3, incluindo crash antes/depois de COMMITTED, cleanup interrompido e backup externo substituído; workflow 50990943808 PASS (stats/069).
-17. [x] Integrar a fase 08 ao transactor identity-v3, preservar CLI/TOML e compatibilidade legada estrita; CI pendente (stats/070).
-18. [x] Aprovar CI Python 3.12/3.14 da integração fase08, incluindo install/update/rollback temporários, legado no-op/recusa, Kando exato, reancoragem KEEP após rollback e no-op de journal KEEP (workflows #101 e #103; suíte completa aprovada).
-19. [x] Preparar e executar o coletor host sanitizado somente read-only: manutenção restrita do diretório para 0700, `sync --status` e `sync --dry-run` PASS, 65 fontes compiladas, 330 testes PASS no Python 3.14.10 e snapshots inalterados (relatórios 012/010; CI #103). Nenhuma instalação/rollback.
-20. [x] Executar e revisar a auditoria host de scopes/serviços transitórios (relatório log/info/013...; CI #105–#108 PASS). Foram observados 3 scopes Kitty sem `avoid`, 1 scope Vivaldi e 1 Chromium em app.slice sem regra explícita, Kando alinhado e 4 scopes não classificados descartados. Dolphin/Ghostty/Firefox não tinham unidades allowlisted carregadas nesta fotografia; KIO não foi confirmado. Nenhuma política foi alterada.
-21. [x] Implementar e aprovar na CI #110 a transição opt-in sync --migrate-legacy: KEEP dos drop-ins, UPDATE do manifesto, REMOVE transacional do journal antigo, confirmação TTY literal, verificação do backup e rollback especial para restaurar o legado. Testes em diretórios temporários; nenhuma execução host.
-22. [x] Executar o handoff 017 no host e revisar o relatório 014: a migração retornou código 1; status/dry-run ficaram NOT_RUN. O relatório confirma catálogo/drop-ins intactos e nenhuma ação systemd/install/rollback; a causa da CLI não foi preservada.
-23. [x] Executar o diagnóstico 013 somente leitura corrigido. O relatório 016 confirmou estado legado exato, nove drop-ins, identidades, plano transacional, status/dry-run e snapshot PASS; nenhum arquivo foi alterado.
-24. [x] Revisar o código de produção e o relatório 016. A verificação de identidade dos drop-ins e arquivos privados exige UID/GID atuais; o preflight atual está apto à revisão, mas não reconstrói a causa do relatório 014 nem executa migração.
-25. [x] Executar uma única tentativa opt-in `sync --migrate-legacy` via handoff TTY; o relatório 017 registra código 0, manifesto `IDENTITY_V3`, journal `COMMITTED`, `sync --status`/`sync --dry-run` e snapshot `PASS`.
-26. [x] Revisar o relatório 017 e seus limites: `identity_dry_run_plan`/`private_identity_capture` ficaram `NOT_RUN`, e detalhes internos da transação não foram medidos pelo pós-coletor. A transição está concluída pelo resultado global `MIGRATION_COMMITTED_AND_READONLY_VERIFIED`; não repetir a migração.
+A instalação fase 09 e a auditoria runtime pós-instalação estão concluídas. As pendências seguintes são de cobertura/observabilidade e não justificam reinstalar ou alterar a política atual.
 
-27. [x] Recoletar scopes após a revisão do coletor: relatório 013 de 2026-12-23 identificou Chromium como ORG_CHROMIUM_CAPITALIZED, observou Dolphin/Kitty/Vivaldi e confirmou Kando alinhado; Ghostty/Firefox não estavam carregados e KIO continua não confirmado.
-28. [x] Remover o bloqueio de estado legado: a transição identity-v3 foi concluída e verificada pelo relatório 017.
-29. [ ] Retomar as fases funcionais 09/10 após reexaminar o código e especificar claramente o que ainda falta.
-30. [ ] Manter a fase 03 Btrfs em dangerous/ e fora do runner.
-31. [ ] Manter no registry somente fases de instalação aprovadas e revisadas; runner permanece manual e com confirmação individual.
-32. [ ] Não introduzir rollback global sem journal coordenado de todas as etapas.
-33. Atualizar docs/SPEC.md e acrescentar novo registro numerado a cada passo material.
-34. [x] Registrar no TOML os quatro padrões de scope efetivamente observados e testar cada associação com o matcher de produção; a sincronização no host permanece pendente.
-35. [ ] Validar no host `sync --status`/`sync --dry-run` com o catálogo atualizado; revisar o plano identity-v3 antes de instalar.
+1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
+2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
+3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
+4. [ ] Identificar, por coleta sanitizada dedicada, a finalidade dos dois scopes que permaneceram no contador `scope_unclassified_total`; preservar anonimização e não criar padrões genéricos.
+5. [ ] Investigar o worker KIO durante uma transferência real do Dolphin e determinar se ele vive numa unidade própria ou herda o cgroup do launcher; verificar a aplicação efetiva de slice/IOWeight no trabalho.
+6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
+7. [ ] Melhorar a telemetria por unidade do coletor runtime: informar separadamente o estado sanitizado de leitura de `memory.current`, `cpu.stat` e `io.stat`, sem preservar nomes de unidades ou identificadores dinâmicos. Avaliar também CPU PSI e métricas de reclaim/refault que possam ser lidas com segurança.
+8. [ ] Após melhorar a observabilidade, realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
+9. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
-### 16.2 Saneamento dos runners
+### 16.2 Saneamento dos runners e limites externos
 
-O src/setup.sh, src/01_session_slice.sh e src/02_session_memory_low.sh versionados são stubs inofensivos. O src/setup.py executa as fases registradas em sequência quando chamado manualmente; sem argumentos ou com --install, exige TTY e pede confirmação individual por fase. O call-site externo no Hyprland não é gerenciado por este repositório; o usuário decidiu removê-lo manualmente. O coletor não examinou o diretório ~/.config/hypr por ser symlink, então não se afirma que a chamada já foi removida.
+O `src/setup.sh`, `src/01_session_slice.sh`, `src/02_session_memory_low.sh`, `src/04_zram_memory_tuning.sh`, `src/05_memory_sysctl.sh`, `src/06_oomd_tuning.sh` e `src/07_app_memory_slices.sh` versionados são stubs de compatibilidade, não instaladores. O `src/setup.py` executa somente fases Python explicitamente registradas e exige chamada manual em terminal interativo, com confirmação individual.
 
-O NEXT.sh pode ser mantido temporariamente na raiz do repositório quando houver comandos locais de validação definidos para a etapa em andamento; deve ser removido antes do commit que encerra essa validação, se não houver novas ações locais pendentes. A configuração externa de autostart continua fora do escopo do repositório. Não remover scripts/entrypoints nem reescrever configurações externas sem verificar referências reais.
+A chamada externa de autostart do Hyprland não é administrada por este repositório. A decisão de removê-la foi atribuída à configuração local do usuário, mas os coletores não examinaram o caminho symlink `~/.config/hypr`; portanto, o estado atual dessa chamada não está comprovado por evidência deste repositório. Não editar a configuração externa sem uma verificação específica e autorização.
 
-### 16.3 Migrações seguintes
+O `NEXT.sh` deve existir somente em handoffs que realmente exijam uma ação no host e ser o último commit antes de solicitar essa ação. Sem coleta/comando host pendente, deve ficar ausente.
 
-- A fase 01 (session responsiveness) foi migrada para Python e recebeu validação de testes, compilação, `--status` e `--dry-run` no host, conforme relatório 001. A proveniência user.control foi examinada pelo coletor 005: o relatório 003 não encontrou DropInPaths dessa classe em `session.slice` no instante da consulta. A camada não foi removida/recriada e não se presume ausência histórica ou futura.
-- A fase 04 foi migrada para Python com helper root transacional e CLI `--dry-run`, `--status`, `--install` e `--rollback`. CI e host passaram: 106 testes, 41 fontes compiladas em memória, `--status PASS` e `--dry-run PASS` em duas coletas. A política permaneceu intacta; não houve install, rollback, reload ou alteração do zram ativo. O NEXT.sh foi removido antes do commit de fechamento.
-- A fase 05 sysctl/Udev foi migrada para Python; o helper fixo root-owned é autenticado por payload imutável/SHA-256, a promoção usa no-replace e o journal root-owned registra inode, owner, modo, tamanho e hash. CI (153 testes) e validação somente leitura no CachyOS passaram. O journal Bash legado é reconhecido sem conversão; rollback desse formato continua bloqueado por falta de inode. Nenhuma instalação/rollback foi executada no host.
-- A fase 07 (app subtree) foi migrada para Python com identidade de arquivos e compatibilidade legada estrita. A matriz CI e a coleta host mais recente passaram: 209 testes em Python 3.12/3.14 na CI; no CachyOS, 54 fontes, 209 testes, status/dry-run e snapshot somente leitura PASS. Não reinstalar a política já aplicada; o rollback do manifesto legado FORMAT=2 continua bloqueado por ausência de inode.
-- Migrar as fases Bash restantes uma de cada vez, mantendo paridade funcional e estado aplicado.
-- Não alterar valores da configuração ao migrar implementação.
-- A fase 08 permanece ferramenta especializada Python com CLI e catálogo TOML; a sincronização identity-v3 cobre CREATE/KEEP/UPDATE/REMOVE, recovery e rollback por identidade. A transição legacy→identity-v3 está COMMITTED e verificada pelo relatório 017, com os limites NOT_RUN/NOT_MEASURED documentados na seção 8.31. A coleta atualizada e as quatro regras de scope registradas no TOML estão descritas na seção 8.34; os drop-ins correspondentes ainda aguardam dry-run e instalação host.
-- A transição identity-v3 já foi concluída. Quatro mapeamentos de scope estão agora no catálogo após evidência atual e teste do matcher; validar o plano no host antes de sincronizar. KIO e Ghostty continuam pendentes e não devem receber regras inferidas.
-- Rever a integração dos launchers apenas onde exista evidência de unidade/cgroup; não refazer árvore Lua já considerada funcional.
-- Nenhuma fase nova deve ser incluída como automática até ter comportamento, política de privilégio, testes e estado de rollback validados.
+### 16.3 Migração e etapas funcionais
 
-### 16.4 Desempenho
+As fases de instalação 01, 02, 04, 05, 06 e 07 possuem implementação Python no runner. A fase 08 permanece uma ferramenta Python especializada que administra o catálogo TOML e os drop-ins por transação identity-v3. As antigas implementações Bash de instalação foram aposentadas; os caminhos shell permanecem como stubs fail-closed/de compatibilidade. Não há outra fase de instalação Bash comum a migrar.
 
-Depois de fechar a classificação de unidades:
-- observar PSI de memória/CPU;
-- observar memory.events low/refault/reclaim e swap;
-- confirmar quais processos efetivos pertencem a cada slice;
-- medir comportamento de transferências Dolphin/KIO e IOWeight;
-- verificar se as proteções aumentam a responsividade sem proteger workloads pesados por engano;
-- não tratar números isolados de memory.current como heap de processo: file/page cache e anon são categorias distintas.
+A fase 09, entendida como sincronização do catálogo de scopes comprovados, está concluída no host. O preflight 018 aprovou o plano 4 CREATE / 9 KEEP / 1 UPDATE / 0 REMOVE; o relatório 019 confirmou a instalação e 13 drop-ins EXACT. A auditoria runtime posterior terminou com PASS. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste; alterações futuras só devem ocorrer após nova evidência e revisão do plano.
+
+A investigação restante de scopes e KIO é trabalho de observabilidade/cobertura, não autorização para ampliar o catálogo. Ghostty e Firefox permanecem sem regras de scope específicas enquanto não houver padrões comprovados. Os dois scopes não classificados da auditoria runtime precisam ser identificados antes de qualquer decisão, se forem relevantes à política.
+
+A fase 10 permanece como etapa de integração/validação dos launchers. Não criar um novo instalador nem colocar novas fases no runner antes de definir comportamento, privilégio, testes, estado de rollback e necessidade real. Não reintroduzir classificadores duplicados em Lua ou no gerenciamento de programas.
+
+A fase 03 Btrfs continua deliberadamente em `src/dangerous/`, manual e fora do runner. As ferramentas Bash independentes de diagnóstico também permanecem fora do registry.
+
+### 16.4 Avaliação de desempenho
+
+A auditoria runtime atual valida propriedades e topologia; não é benchmark. A próxima avaliação, depois da melhoria da telemetria, deve:
+
+- observar PSI de memória e CPU em intervalo mais longo;
+- observar `memory.events`, reclaim/refault e swap, distinguindo contadores cumulativos de fotografias;
+- confirmar a localização efetiva dos processos relevantes por unidade/cgroup;
+- medir transferências Dolphin/KIO e atividade de I/O antes de concluir que IOWeight está sendo aplicado ao worker;
+- avaliar responsividade durante uso simultâneo de aplicativos comuns e interativos;
+- comparar o comportamento observado com a experiência do usuário, sem inferir que valores isolados de `memory.current` equivalem ao heap de um processo: file/page cache e anon são categorias distintas.
 
 ## 17. Como uma nova instância de IA deve continuar
 
@@ -1925,5 +1896,7 @@ oomctl --no-pager dump
 | 1.99 | 23/12/2026 | Corrige o validador dos nomes de unidades system manager e adiciona regressão para as consultas somente leitura; atualiza o fixture do relatório com os três ancestrais de 4 GiB. CI e handoff host pendentes. |
 | 2.00 | 23/12/2026 | Corrige a fixture da consulta systemctl show para devolver propriedades em linhas separadas; os testes do coletor passam a exercitar a forma real da saída. CI e handoff host pendentes. |
 | 2.01 | 23/12/2026 | Registra CI #51258818234 aprovada (423 testes em Python 3.12 e 3.14, compileall e sintaxe Bash) e publica o handoff final somente leitura via NEXT.sh para medir a hierarquia system/user cgroup e as políticas de OOMD/CPU/I/O. Nenhuma política é alterada. |
+
+| 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações da telemetria por unidade. |
 
 **Fim da especificação mestre do projeto setup.**

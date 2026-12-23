@@ -600,3 +600,25 @@ As coletas `020_auditar_runtime_politica_apps_20261223T063705_298976Z.txt` e `02
 A revisão não justificou mudanças em `app-policy.toml` nem no código de posicionamento. Permaneceram duas scopes não classificadas, cuja identidade foi descartada, e uma limitação de telemetria por unidade: o agregado `cgroup_read_failed` não identifica qual arquivo cgroup falhou. Consulte o status 043 antes de interpretar métricas individuais de I/O.
 
 O handoff foi encerrado e o `NEXT.sh` consumido foi removido, pois não há outra ação host pendente nesta etapa. Uma futura avaliação de desempenho deverá usar uma janela maior e carga representativa; não se deve inferir desempenho sustentado a partir das amostras curtas.
+
+## Current project state after phase 09 (2026-12-23)
+
+The application catalogue sync is installed and verified on the host. Report
+`log/info/019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt`
+records one successful `sync --install`, a committed identity-v3 journal,
+a confirmed user-manager daemon reload, and 13 exact managed drop-ins.
+The subsequent runtime reports 020 both returned PASS. Do not reinstall the
+catalogue or change the approved memory/OOMD/CPU/I/O policy without new
+evidence.
+
+The current normative inventory and continuation plan are in
+`docs/SPEC.md` version 2.02; the review is recorded in
+`docs/stats/044_status_atualizacao_spec_2026-12-23.md`. Remaining work is
+limited to identifying two anonymized unclassified scopes, investigating
+Dolphin/KIO transfer-worker placement, observing Ghostty/Firefox launch
+units, improving per-file cgroup telemetry, collecting a longer representative
+runtime sample, and specifying the launcher integration stage. These items
+do not authorize generic catalogue rules or changes to installed policy.
+
+No host command is pending for this documentation update. The repository-root
+`NEXT.sh` must remain absent.
