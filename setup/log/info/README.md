@@ -53,3 +53,12 @@ A correção do coletor 015 passou na CI #142 (403 testes por versão). O teste 
 O coletor 016 gera `020_auditar_runtime_politica_apps_<timestamp>.txt`. Além das propriedades de OOMD e das slices de aplicativos, verifica MemoryLow=4 GiB em `user.slice`, `user-UID.slice` e `user@UID.service`, e 1 GiB em `session.slice` e `session-graphical.slice`. Agrega memória, swap, CPU, I/O, PSI, `memory.events.low` e contadores de reclaim/refault de `memory.stat` nas slices e nos ancestrais amostrados. CPU/I/O, eventos e contadores de `memory.stat` são cumulativos e têm deltas; memory.current, swap e médias PSI são fotografias. Para unidades allowlisted, os estados de leitura de `memory.current`, `cpu.stat` e `io.stat` são agregados separadamente por grupo em buckets fixos PASS, MISSING, UNAVAILABLE, INVALID, UNSAFE e OTHER. O relatório não contém nomes de unidade, identificadores dinâmicos, PIDs, caminhos, IDs de dispositivos, conteúdo bruto ou ambiente. Não executa install, rollback, recovery, status/dry-run, daemon-reload ou controle de unidades.
 
 A coleta ampliada de 2026-12-23 gerou `020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`. O resultado global foi PASS para propriedades e topologia. Nas 14 unidades ativas, `memory.current` e `cpu.stat` passaram em 14/14, enquanto `io.stat` retornou MISSING em 14/14; `cgroup_read_failed=14` corresponde a essa ausência e não comprova ausência de I/O. CPU PSI e memory.stat foram lidos nas slices/ancestrais; `memory.events.low` e os contadores de reclaim/refault não aumentaram na janela de 3,01 s. Um scope permaneceu não classificado. Nenhuma política ou configuração foi alterada. O `NEXT.sh` usado foi consumido e removido no commit de registro do status 048.
+
+
+O coletor 012 gerou
+`013_auditar_scopes_transitorios_20261223T140614_249192Z.txt`. A fotografia
+registrou quatro scopes reconhecidos (Kitty 2, Vivaldi 1, Kando 1), três
+serviços reconhecidos e alinhados (Kitty, Vivaldi, Kando) e dois scopes
+não classificados. As identidades destes últimos foram descartadas; o
+relatório não permite atribuí-los a aplicativos. A coleta passou e não
+alterou configuração, unidades, propriedades ou cgroups.

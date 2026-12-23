@@ -629,7 +629,7 @@ during the 3.01-second sample. Among 14 active catalogued units,
 `memory.current` and `cpu.stat` were readable in 14/14, while
 `io.stat` was MISSING in 14/14. Therefore `cgroup_read_failed=14` is
 fully explained by the per-unit I/O file being absent; it does not mean
-zero I/O. The current snapshot also reports one unclassified scope.
+zero I/O. The runtime collector 016 reported one unclassified scope in its own snapshot. The later, dedicated collector 012 reported two unclassified scopes at 11:06:14; the collectors and sample times differ, so these counts are not a direct trend.
 No catalogue, drop-in, unit, cgroup or persistent/runtime policy was changed.
 
 The project plan now separates the pending investigations: characterize the
@@ -644,13 +644,18 @@ changing IOWeight, adding generic catalogue rules or changing installed
 policy.
 
 The handoff for the expanded runtime collection has been consumed and
-removed. The next, separate investigation uses the existing collector
-`tools/info/012_auditar_scopes_transitorios_readonly.py` through the root
-`NEXT.sh`. It queries only allowlisted user-systemd units and records
-aggregated family/variant codes; dynamic names, PIDs, descriptions, paths and
-process details are discarded. Its report uses the prefix
-`013_auditar_scopes_transitorios_<timestamp>.txt`. The collection does not
-start applications or artificial workloads, enumerate KIO processes, or
-modify the catalogue, units, properties, cgroups or policies. Diagnosis of
-missing per-unit `io.stat` through `cgroup.controllers` and
-`cgroup.subtree_control` remains a separate task.
+removed. The scope handoff using
+`tools/info/012_auditar_scopes_transitorios_readonly.py` was consumed and
+reviewed. Its report
+`013_auditar_scopes_transitorios_20261223T140614_249192Z.txt` found four
+recognized scopes (Kitty 2, Vivaldi 1, Kando 1), three aligned services
+(Kitty, Vivaldi, Kando), and two unclassified scopes. It intentionally
+discarded the identities of the latter, so it cannot determine their
+purpose. Do not add generic catalogue rules from this count.
+
+The next investigation is a separate read-only diagnostic of the `io`
+controller. It will compare `cgroup.controllers` and
+`cgroup.subtree_control` along the user cgroup hierarchy and at the
+immediate parents of active catalogued units. It must not enable a
+controller, change IOWeight, or modify policies, units, slices or cgroups.
+

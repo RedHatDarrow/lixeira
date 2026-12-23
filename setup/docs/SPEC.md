@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.04  
+**Versão:** 2.05  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1041,6 +1041,33 @@ unidade ou configuração persistente/runtime foi alterada. O NEXT.sh usado
 para esta coleta foi consumido e será removido do repositório antes do commit
 deste registro.
 
+### 8.46 Resultado da auditoria sanitizada de scopes após o runtime
+
+O relatório `log/info/013_auditar_scopes_transitorios_20261223T140614_249192Z.txt`
+foi coletado em 23/12/2026 às 11:06:14 (America/Sao_Paulo). As pré-condições
+do user manager e do catálogo passaram; as consultas de scopes e serviços
+terminaram com PASS e o resultado global foi PASS.
+
+A fotografia encontrou quatro scopes reconhecidos: dois Kitty, um Vivaldi
+e um Kando. Todos os quatro estavam alinhados ao catálogo. Encontrou também
+dois scopes não classificados, cujos nomes e identificadores foram
+deliberadamente descartados. O coletor não permite atribuir finalidade ou
+aplicativo a esses dois casos. A fotografia runtime anterior, coletada por
+outro coletor, contou um scope não classificado; os números vêm de métodos
+e instantes diferentes e não devem ser tratados como uma série comparável.
+
+Foram reconhecidos três serviços: um Kitty, um Vivaldi e um Kando; todos
+alinhados. Dolphin, Ghostty, Chromium e Firefox não tiveram unidades
+correspondentes carregadas nesta fotografia. Isso não prova ausência de
+processos, workers ou unidades fora dos padrões observados.
+
+O relatório confirma que nomes de unidades, IDs dinâmicos, PIDs, descrições,
+argumentos, caminhos, ambiente e saídas brutas não foram escritos. Nenhuma
+configuração persistente, unidade, propriedade, cgroup ou estado runtime
+foi alterado. A auditoria 012 foi consumida; seu `NEXT.sh` foi removido.
+A contagem não autoriza regras genéricas nem alteração de
+`data/app-policy.toml`.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1776,7 +1803,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
-4. [ ] Identificar, por coleta sanitizada dedicada, a finalidade do scope que permaneceu não classificado na fotografia mais recente; preservar anonimização e não criar padrões genéricos.
+4. [ ] Identificar a finalidade dos scopes não classificados somente se uma coleta puder fazê-lo com metadados estáveis e sanitizados. A auditoria 012 de 11:06:14 encontrou dois; ela descarta suas identidades e, portanto, não os atribui a aplicativos. Não criar padrões genéricos.
 5. [ ] Investigar o worker KIO durante uma transferência real do Dolphin e determinar se ele vive numa unidade própria ou herda o cgroup do launcher; verificar a aplicação efetiva de slice/IOWeight no trabalho.
 6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
@@ -1800,7 +1827,7 @@ As fases de instalação 01, 02, 04, 05, 06 e 07 possuem implementação Python 
 
 A fase 09, entendida como sincronização do catálogo de scopes comprovados, está concluída no host. O preflight 018 aprovou o plano 4 CREATE / 9 KEEP / 1 UPDATE / 0 REMOVE; o relatório 019 confirmou a instalação e 13 drop-ins EXACT. A auditoria runtime posterior terminou com PASS. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste; alterações futuras só devem ocorrer após nova evidência e revisão do plano.
 
-A investigação restante de scopes e KIO é trabalho de observabilidade/cobertura, não autorização para ampliar o catálogo. Ghostty e Firefox permanecem sem regras de scope específicas enquanto não houver padrões comprovados. Os dois scopes não classificados da auditoria runtime precisam ser identificados antes de qualquer decisão, se forem relevantes à política.
+A investigação restante de scopes e KIO é trabalho de observabilidade/cobertura, não autorização para ampliar o catálogo. Ghostty e Firefox permanecem sem regras de scope específicas enquanto não houver padrões comprovados. A coleta 012 mais recente deixou dois scopes não classificados sem identidade; a evidência disponível não permite associá-los a aplicativos nem decidir se são relevantes à política.
 
 A fase 10 permanece como etapa de integração/validação dos launchers. Não criar um novo instalador nem colocar novas fases no runner antes de definir comportamento, privilégio, testes, estado de rollback e necessidade real. Não reintroduzir classificadores duplicados em Lua ou no gerenciamento de programas.
 
@@ -1965,6 +1992,6 @@ oomctl --no-pager dump
 
 | 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações de telemetria por unidade. |
 | 2.03 | 23/12/2026 | Melhora a telemetria por unidade com resultados de leitura separados para memory.current/cpu.stat/io.stat; acrescenta CPU PSI, memory.events.low e deltas de reclaim/refault de memory.stat nas slices/ancestrais. Atualiza testes, privacidade, documentação e plano de continuidade; nenhuma política ou configuração host é alterada. |
-| 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |
+| 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |\n| 2.05 | 23/12/2026 | Registra a auditoria 012 posterior: quatro scopes e três serviços reconhecidos/alinhados, dois scopes não classificados e limites de identificação; encerra o handoff e mantém o diagnóstico read-only do controlador IO como próximo trabalho. |
 
 **Fim da especificação mestre do projeto setup.**
