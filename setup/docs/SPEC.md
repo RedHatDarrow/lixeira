@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.05  
+**Versão:** 2.06  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1068,6 +1068,41 @@ foi alterado. A auditoria 012 foi consumida; seu `NEXT.sh` foi removido.
 A contagem não autoriza regras genéricas nem alteração de
 `data/app-policy.toml`.
 
+### 8.47 Implementação do diagnóstico read-only do controlador IO
+
+O coletor `tools/info/017_diagnosticar_io_controller_readonly.py` foi
+preparado para investigar a ausência de `io.stat` observada nas 14 unidades
+catalogadas da coleta runtime 016. O relatório de saída usa o prefixo
+`021_diagnosticar_io_controller_<timestamp>.txt`.
+
+A coleta lê somente `cgroup.controllers` e `cgroup.subtree_control`, por
+descritores de diretório/arquivo read-only e sem seguir symlinks. Os destinos
+são fixos: raiz cgroup v2, `user.slice`, slice do UID, `user@UID.service`
+e as slices `session.slice`, `session-graphical.slice`, `app.slice`,
+`app-graphical.slice` e `app-interactive.slice`. Caminhos e UID são
+derivados localmente e nunca escritos no relatório.
+
+O coletor consulta somente `systemctl --user list-units` e propriedades
+allowlisted de scopes/serviços que correspondem ao catálogo pelo matcher
+real da fase 08 (incluindo os serviços `app-` de grupo padrão). Valida se
+o `ControlGroup` de cada unidade ativa corresponde a um filho direto da
+slice informada por `Slice`. O relatório preserva apenas contagens por
+tipo e por categoria fixa de slice, bem como falhas de consulta/verificação;
+nomes, identificadores dinâmicos, PIDs, descrições, argumentos, caminhos,
+dispositivos, conteúdo bruto e ambiente são descartados.
+
+A distinção observada é importante: `cgroup.controllers` lista os
+controladores disponíveis para habilitação naquele cgroup;
+`cgroup.subtree_control` lista os controladores habilitados para controlar
+a distribuição aos filhos imediatos. A presença de `io` em níveis
+ancestrais e nos pais das unidades permite localizar onde a propagação
+deixa de ocorrer. `PASS` significa que a fotografia foi lida e validada
+integralmente; não significa que o controlador IO esteja habilitado.
+A etapa é somente leitura: não escreve em `cgroup.subtree_control`, não
+habilita/desabilita controladores, não altera IOWeight, unidades, slices,
+drop-ins, catálogo ou qualquer política. O handoff de host só será publicado
+após CI aprovada, em commit final separado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1809,7 +1844,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
-10. [ ] Investigar read-only a disponibilidade do controlador IO nos pais das unidades: comparar `cgroup.controllers` e `cgroup.subtree_control`; não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
+10. [ ] Executar no host o coletor read-only 017, após CI e handoff final, e analisar a propagação de `io` em `cgroup.controllers`/`cgroup.subtree_control` desde a raiz até os pais imediatos das unidades ativas. Não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
 11. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
 12. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
@@ -1992,6 +2027,8 @@ oomctl --no-pager dump
 
 | 2.02 | 23/12/2026 | Atualiza o estado corrente após a fase 09: sincronização do catálogo e auditoria runtime concluídas; corrige inventário e plano de continuidade, separa a investigação residual de scopes/KIO da integração futura de launchers e documenta as limitações de telemetria por unidade. |
 | 2.03 | 23/12/2026 | Melhora a telemetria por unidade com resultados de leitura separados para memory.current/cpu.stat/io.stat; acrescenta CPU PSI, memory.events.low e deltas de reclaim/refault de memory.stat nas slices/ancestrais. Atualiza testes, privacidade, documentação e plano de continuidade; nenhuma política ou configuração host é alterada. |
-| 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |\n| 2.05 | 23/12/2026 | Registra a auditoria 012 posterior: quatro scopes e três serviços reconhecidos/alinhados, dois scopes não classificados e limites de identificação; encerra o handoff e mantém o diagnóstico read-only do controlador IO como próximo trabalho. |
+| 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |
+| 2.05 | 23/12/2026 | Registra a auditoria 012 posterior: quatro scopes e três serviços reconhecidos/alinhados, dois scopes não classificados e limites de identificação; encerra o handoff e mantém o diagnóstico read-only do controlador IO como próximo trabalho. |
+| 2.06 | 23/12/2026 | Especifica o coletor 017 de diagnóstico read-only da propagação do controlador IO, com caminhos fixos, leitura nofollow, validação dos pais de unidades catalogadas e relatório agregado; execução host ainda pendente de CI/handoff. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -616,7 +616,7 @@ a confirmed user-manager daemon reload, and 13 exact managed drop-ins.
 Do not reinstall the catalogue or change the approved memory/OOMD/CPU/I/O
 policy without new evidence.
 
-The normative inventory is `docs/SPEC.md` version 2.04. Status 048 analyses
+The normative inventory is `docs/SPEC.md` version 2.06. Status 048 analyses
 the latest host report:
 `log/info/020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`.
 The collection returned global PASS for policy/topology: all six slices and
@@ -659,3 +659,22 @@ controller. It will compare `cgroup.controllers` and
 immediate parents of active catalogued units. It must not enable a
 controller, change IOWeight, or modify policies, units, slices or cgroups.
 
+
+## Diagnóstico read-only do controlador IO
+
+O coletor `tools/info/017_diagnosticar_io_controller_readonly.py` lê
+`cgroup.controllers` e `cgroup.subtree_control` na raiz cgroup v2, nos
+ancestrais do user manager e nas slices de sessão/aplicativos. Também usa
+somente `systemctl --user list-units/show` para localizar, pelo matcher real
+da fase 08, as unidades catalogadas ativas e contar seus pais diretos por
+categoria fixa. A saída é agregada; nenhum nome, ID dinâmico, PID, caminho,
+dispositivo, conteúdo bruto ou valor de ambiente é preservado.
+
+O relatório utiliza o prefixo
+`021_diagnosticar_io_controller_<timestamp>.txt`. A leitura diferencia
+controladores disponíveis (`cgroup.controllers`) dos habilitados para os
+filhos imediatos (`cgroup.subtree_control`). Não escreve em cgroups, não
+habilita/desabilita controladores, não altera IOWeight ou políticas e não
+inicia aplicativos/carga artificial. O código e os testes foram preparados;
+a CI e o handoff host serão registrados separadamente. Não executar como
+root nem com sudo.

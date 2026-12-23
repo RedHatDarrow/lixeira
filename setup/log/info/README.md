@@ -62,3 +62,12 @@ serviços reconhecidos e alinhados (Kitty, Vivaldi, Kando) e dois scopes
 não classificados. As identidades destes últimos foram descartadas; o
 relatório não permite atribuí-los a aplicativos. A coleta passou e não
 alterou configuração, unidades, propriedades ou cgroups.
+
+
+O coletor 017 gera `021_diagnosticar_io_controller_<timestamp>.txt`. O
+relatório compara, por categorias fixas, a disponibilidade de controladores
+(`cgroup.controllers`) e os habilitados para os filhos imediatos
+(`cgroup.subtree_control`) na hierarquia de cgroups do usuário. Inclui
+contagens agregadas dos pais das unidades ativas catalogadas. Não registra
+nomes de unidades, IDs/PIDs, caminhos, dispositivos, conteúdo bruto ou
+ambiente e não altera qualquer controlador, peso, unidade, cgroup ou política.
