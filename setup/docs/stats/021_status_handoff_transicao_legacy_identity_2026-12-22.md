@@ -3,9 +3,10 @@
 **Data:** 22/12/2026  
 **Branch:** main  
 **Commit de preparação:** 66f854880e167f4d2aa5443d6eca5659d2303a9e  
+**Commit de remoção do NEXT anterior:** 8c719c048b64f201bc45e7e4567d1a77f1b7765f  
 **CI de preparação:** workflow #121 (run 51207558771), PASS em Python 3.12 e 3.14, 374 testes em cada versão.  
-**Relatório analisado:** setup/log/info/016_fase08_diagnostico_falha_migracao_20261223T000427_606966Z.txt  
-**Estado:** preflight PASS; código de migração e pós-verificação validados; NEXT.sh temporariamente ausente até o commit final do handoff; coleta host pendente.
+**CI sem NEXT.sh:** workflow #122 (run 51207915139), PASS em Python 3.12 e 3.14, 374 testes em cada versão.  
+**Estado:** preflight PASS; código de migração e pós-verificação validados; NEXT.sh final publicado neste commit; CI do entrypoint e coleta host pendentes.
 
 ## 1. Resultado do relatório 016
 
@@ -28,7 +29,7 @@ A operação permanece limitada a KEEP dos nove drop-ins, UPDATE de manifest.jso
 
 ## 3. Melhorias diagnósticas do handoff
 
-A implementação agora classifica falhas da transação em códigos estáticos, sem imprimir mensagens ou paths no relatório. O código de causa aparece apenas no terminal local. O coletor 013:
+A implementação classifica falhas da transação em códigos estáticos, sem imprimir mensagens ou paths no relatório. O código de causa aparece apenas no terminal local. O coletor 013:
 - recebe o código de saída do comando interativo;
 - verifica schema/estado do manifesto e journal, incluindo estados identity-v3 em enumeração uppercase;
 - executa apenas sync --status e sync --dry-run;
@@ -40,18 +41,22 @@ O relatório distingue migração COMMITTED e verificada, legado ainda presente 
 
 ## 4. Validação de código
 
-A CI #121 (run 51207558771) passou nos dois jobs:
+A CI #121 e a CI #122 passaram nos dois jobs:
 - Python 3.12: compilação PASS; 374 testes PASS;
 - Python 3.14: compilação PASS; 374 testes PASS.
 
-A verificação de sintaxe do NEXT.sh também passou no commit de preparação; neste commit intermediário, o entrypoint é removido e será adicionado novamente apenas no último commit, depois da atualização final do handoff.
+A CI #121 também validou a sintaxe do NEXT.sh herdado; a CI #122 validou o estado intermediário sem NEXT.sh. A validação do novo wrapper será registrada pelo workflow acionado pelo commit final deste handoff.
 
 ## 5. Execução solicitada e limites
 
-Depois da CI do commit final, executar ./NEXT.sh na raiz do repositório, como usuário normal e em terminal real. O wrapper chama uma única vez python3 src/08_app_policy.py sync --migrate-legacy, sem pipes, e deixa a CLI apresentar o aviso e solicitar a frase exata:
+Executar ./NEXT.sh na raiz do repositório, como usuário normal e em terminal real. O wrapper chama uma única vez:
+
+python3 src/08_app_policy.py sync --migrate-legacy
+
+Ele não fornece a confirmação. A CLI apresentará o aviso e solicitará a frase exata:
 
 REANCORAR FASE08 LEGADO
 
-Não digitar a frase por automação. Se não desejar aceitar o risco histórico, responder de modo diferente; o CLI recusará sem migrar e o coletor ainda verificará o estado. Após qualquer resultado, o wrapper executa a pós-verificação read-only e grava o relatório 017.
+Não digitar a frase por automação. Se não desejar aceitar o risco histórico, responder de modo diferente; a CLI recusará sem migrar e o coletor ainda verificará o estado. Após qualquer resultado, o wrapper passa somente o código de saída ao coletor, que executa a pós-verificação read-only e grava o relatório 017.
 
 Proibido nesta etapa: sync --install, sync --rollback, recover, systemd control/reload, Polkit, sudo ou editar data/app-policy.toml. Se o relatório indicar PREPARED, ROLLBACK_FAILED ou qualquer inconsistência, interromper e revisar; não iniciar recuperação automática. Nenhum commit será feito enquanto o resultado host estiver pendente.
