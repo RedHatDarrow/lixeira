@@ -1,0 +1,137 @@
+DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO
+Coletado em UTC: 2026-12-23T19:06:23+00:00
+Escopo: dispositivos de backing de filesystems montados; leitura somente.
+
+PRE-CONDICOES E DESCOBERTA
+mountinfo_read: PASS
+mountinfo_entries_total: 38
+mountinfo_block_entries_total: 1
+mountinfo_pseudo_remote_skipped_total: 22
+mountinfo_logical_skipped_total: 7
+mountinfo_btrfs_synthetic_total: 7
+mountinfo_unresolved_local_total: 1
+mountinfo_malformed_total: 0
+mountinfo_unresolved_invalid_device_number_total: 0
+mountinfo_unresolved_sysfs_root_missing_total: 0
+mountinfo_unresolved_sysfs_root_permission_denied_total: 0
+mountinfo_unresolved_sysfs_root_invalid_total: 0
+mountinfo_unresolved_sysfs_root_unavailable_total: 0
+mountinfo_unresolved_device_entry_missing_total: 1
+mountinfo_unresolved_device_entry_permission_denied_total: 0
+mountinfo_unresolved_device_entry_invalid_total: 0
+mountinfo_unresolved_device_entry_unavailable_total: 0
+mountinfo_unresolved_device_path_outside_sysfs_total: 0
+mountinfo_unresolved_device_metadata_missing_total: 0
+mountinfo_unresolved_device_metadata_permission_denied_total: 0
+mountinfo_unresolved_device_metadata_invalid_total: 0
+mountinfo_unresolved_device_metadata_unavailable_total: 0
+mountinfo_unresolved_device_metadata_mismatch_total: 0
+mountinfo_unresolved_device_limit_exceeded_total: 0
+mountinfo_unresolved_other_total: 0
+mountinfo_unresolved_fs_btrfs_total: 0
+mountinfo_unresolved_fs_erofs_total: 0
+mountinfo_unresolved_fs_exfat_total: 0
+mountinfo_unresolved_fs_ext4_total: 0
+mountinfo_unresolved_fs_f2fs_total: 0
+mountinfo_unresolved_fs_iso9660_total: 0
+mountinfo_unresolved_fs_ntfs3_total: 0
+mountinfo_unresolved_fs_squashfs_total: 0
+mountinfo_unresolved_fs_vfat_total: 0
+mountinfo_unresolved_fs_xfs_total: 0
+mountinfo_unresolved_fs_other_total: 1
+btrfs_device_scan: PASS
+btrfs_inventory_complete: YES
+btrfs_filesystems_total: 1
+btrfs_devices_declared_total: 1
+btrfs_device_paths_reported_total: 1
+btrfs_device_paths_valid_total: 0
+btrfs_inventory_errors_total: 1
+btrfs_inventory_no_filesystem_records_total: 0
+btrfs_inventory_invalid_device_count_total: 0
+btrfs_inventory_device_count_mismatch_total: 0
+btrfs_inventory_path_invalid_total: 0
+btrfs_inventory_path_missing_total: 1
+btrfs_inventory_path_permission_denied_total: 0
+btrfs_inventory_path_not_directory_total: 0
+btrfs_inventory_path_stat_error_total: 0
+btrfs_inventory_path_not_block_device_total: 0
+btrfs_inventory_device_identity_invalid_total: 0
+btrfs_sysfs_invalid_fsid_total: 0
+btrfs_sysfs_root_missing_total: 0
+btrfs_sysfs_root_permission_denied_total: 0
+btrfs_sysfs_root_unavailable_total: 0
+btrfs_sysfs_filesystem_directory_missing_total: 0
+btrfs_sysfs_filesystem_directory_invalid_total: 0
+btrfs_sysfs_devices_directory_missing_total: 0
+btrfs_sysfs_devices_directory_unavailable_total: 0
+btrfs_sysfs_devinfo_directory_missing_total: 0
+btrfs_sysfs_devinfo_directory_unavailable_total: 0
+btrfs_sysfs_device_link_invalid_total: 0
+btrfs_sysfs_device_link_outside_sysfs_total: 0
+btrfs_sysfs_device_link_metadata_invalid_total: 0
+btrfs_sysfs_device_info_invalid_total: 0
+btrfs_sysfs_device_marked_missing_total: 0
+btrfs_sysfs_device_count_mismatch_total: 0
+btrfs_sysfs_device_identity_mismatch_total: 0
+btrfs_sysfs_filesystems_checked_total: 1
+btrfs_sysfs_device_links_total: 1
+btrfs_sysfs_device_links_valid_total: 1
+btrfs_sysfs_devinfo_entries_total: 1
+btrfs_sysfs_device_missing_total: 0
+btrfs_sysfs_recovered_filesystems_total: 1
+kernel_config_read: PASS
+cgroup_root_controller_read: PASS
+io_controller_available_at_root: YES
+iocost_qos_read: PASS
+backing_topology: INCOMPLETE
+
+MAPEAMENTO DE DISPOSITIVOS — SOMENTE CONTAGENS
+mapping_cycle_or_depth_limit_total: 0
+mapping_sysfs_device_unresolved_total: 0
+mapping_slave_directory_unreadable_total: 0
+mapping_slave_target_unresolved_total: 0
+mapping_partition_metadata_invalid_total: 0
+mapping_partition_metadata_unavailable_total: 0
+mapping_partition_parent_unresolved_total: 0
+mapping_loop_backing_unknown_total: 0
+mapping_loop_metadata_unavailable_total: 0
+mapping_device_limit_exceeded_total: 0
+
+CAPACIDADE AGREGADA
+backing_device_count: 1
+proportional_io_capacity: UNKNOWN
+bfq_supported_device_count: 0
+bfq_available_inactive_device_count: 1
+iocost_enabled_device_count: 0
+iocost_available_inactive_device_count: 1
+scheduler_unknown_device_count: 0
+
+PRIVACIDADE E LIMITES
+device_names_written: NO
+device_numbers_or_major_minor_written: NO
+mount_paths_or_mount_sources_written: NO
+filesystem_labels_or_uuids_written: NO
+kernel_config_content_written: NO
+raw_sysfs_or_cgroup_content_written: NO
+raw_command_output_written: NO
+environment_values_written: NO
+scheduler_changed: NO
+iocost_enabled_or_configured: NO
+cgroup_or_unit_modified: NO
+policy_or_io_weight_changed: NO
+workload_started: NO
+
+RESULTADO_GLOBAL: REVIEW_REQUIRED
+
+INTERPRETACAO
+- SUPPORTED exige BFQ ativo com suporte hierarquico ou IOCost habilitado no dispositivo.
+- AVAILABLE_INACTIVE indica mecanismo compativel conhecido, mas nao ativo para aquele dispositivo ou controlador io indisponivel na raiz.
+- UNSUPPORTED exige evidencias positivas de que os mecanismos avaliados nao estao disponiveis.
+- UNKNOWN e usado quando configuracao, leitura ou mapeamento do backing nao permite conclusao segura.
+- PARTIAL indica dispositivos de backing com estados conhecidos diferentes.
+- Montagens overlay/FUSE logicas sao contadas separadamente; os filesystems locais de backing continuam na enumeracao de mountinfo.
+- Mounts locais nao resolvidos, loops/file-backed e topologia Btrfs incompleta impedem conclusao positiva.
+- Contadores unresolved e Btrfs indicam somente classes de falha fixas; nao identificam caminhos ou dispositivos.
+- O inventario Btrfs pode usar links de dispositivo do sysfs quando a entrada /dev reportada nao pode ser validada; a recuperacao exige contagem e estado devinfo completos.
+- O diagnostico nao comprova que o peso esteja propagado ate cada unidade; isso depende tambem da hierarquia cgroup observada separadamente.
+- RESULTADO_GLOBAL PASS indica coleta estrutural completa, nao disponibilidade de enforcement.
