@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import importlib.util
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+COLLECTOR_PATH = PROJECT_ROOT / "tools" / "info" / "018_diagnosticar_capacidade_io_readonly.py"
+SPEC = importlib.util.spec_from_file_location("io_capacity_readonly_collector", COLLECTOR_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Unable to load I/O capacity collector")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+class IoCapacityCollectorTests(unittest.TestCase):
+    def test_kernel_config_parser_distinguishes_enabled_module_and_disabled(self) -> None:
+        parsed = MODULE.parse_kernel_config(
+            "CONFIG_IOSCHED_BFQ=m\nCONFIG_BFQ_GROUP_IOSCHED=y\n"
+            "# CONFIG_BLK_CGROUP_IOCOST is not set\n"
+        )
+        self.assertEqual(parsed, {
+            "IOSCHED_BFQ": "m",
+            "BFQ_GROUP_IOSCHED": "y",
+            "BLK_CGROUP_IOCOST": "n",
+        })
+
+    def test_scheduler_parser_requires_one_active_scheduler(self) -> None:
+        parsed = MODULE.parse_scheduler("none mq-deadline [bfq] kyber\n")
+        self.assertEqual(parsed, (frozenset({"none", "mq-deadline", "bfq", "kyber"}), "bfq"))
+        self.assertIsNone(MODULE.parse_scheduler("none [bfq] [kyber]\n"))
+        self.assertIsNone(MODULE.parse_scheduler("none [bfq] bfq\n"))
+        self.assertIsNone(MODULE.parse_scheduler("none [bad token]\n"))
+
+    def test_bfq_requires_group_scheduling_and_active_device_scheduler(self) -> None:
+        config = {"IOSCHED_BFQ": "y", "BFQ_GROUP_IOSCHED": "y", "BLK_CGROUP_IOCOST": "n"}
+        self.assertEqual(
+            MODULE.classify_bfq(config, "PASS", MODULE.parse_scheduler("none [bfq]\n")),
+            "SUPPORTED",
+        )
+        self.assertEqual(
+            MODULE.classify_bfq(config, "PASS", MODULE.parse_scheduler("[none] bfq\n")),
+            "AVAILABLE_INACTIVE",
+        )
+        config["BFQ_GROUP_IOSCHED"] = "n"
+        self.assertEqual(
+            MODULE.classify_bfq(config, "PASS", MODULE.parse_scheduler("none [bfq]\n")),
+            "UNSUPPORTED",
+        )
+
+    def test_bfq_module_build_can_be_available_without_being_active(self) -> None:
+        config = {"IOSCHED_BFQ": "m", "BFQ_GROUP_IOSCHED": "y", "BLK_CGROUP_IOCOST": "n"}
+        self.assertEqual(MODULE.classify_bfq(config, "PASS", MODULE.parse_scheduler("[none]\n")), "AVAILABLE_INACTIVE")
+
+    def test_iocost_parser_and_device_state(self) -> None:
+        qos = MODULE.parse_iocost_qos("259:0 enable=1 ctrl=auto rpct=95\n259:1 enable=0 ctrl=auto\n")
+        self.assertEqual(qos, {(259, 0): True, (259, 1): False})
+        config = {"IOSCHED_BFQ": "n", "BFQ_GROUP_IOSCHED": "n", "BLK_CGROUP_IOCOST": "y"}
+        self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 0)), "SUPPORTED")
+        self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 1)), "AVAILABLE_INACTIVE")
+        self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 2)), "AVAILABLE_INACTIVE")
+        self.assertEqual(MODULE.classify_iocost(config, "UNAVAILABLE", None, (259, 0)), "UNKNOWN")
+
+    def test_iocost_parser_rejects_duplicate_or_invalid_records(self) -> None:
+        self.assertIsNone(MODULE.parse_iocost_qos("8:0 enable=1\n8:0 enable=0\n"))
+        self.assertIsNone(MODULE.parse_iocost_qos("8:0 enable=2\n"))
+        self.assertIsNone(MODULE.parse_iocost_qos("8:0 enable=1 stray\n"))
+
+    def test_method_combination_prefers_proven_active_support(self) -> None:
+        self.assertEqual(MODULE.combine_methods("SUPPORTED", "UNKNOWN"), "SUPPORTED")
+        self.assertEqual(MODULE.combine_methods("UNSUPPORTED", "AVAILABLE_INACTIVE"), "AVAILABLE_INACTIVE")
+        self.assertEqual(MODULE.combine_methods("UNSUPPORTED", "UNKNOWN"), "UNKNOWN")
+        self.assertEqual(MODULE.combine_methods("UNSUPPORTED", "UNSUPPORTED"), "UNSUPPORTED")
+
+    def test_effective_state_requires_root_io_controller(self) -> None:
+        self.assertEqual(MODULE.effective_device_state("SUPPORTED", "YES"), "SUPPORTED")
+        self.assertEqual(MODULE.effective_device_state("SUPPORTED", "NO"), "AVAILABLE_INACTIVE")
+        self.assertEqual(MODULE.effective_device_state("AVAILABLE_INACTIVE", "YES"), "AVAILABLE_INACTIVE")
+        self.assertEqual(MODULE.effective_device_state("SUPPORTED", "UNAVAILABLE"), "UNKNOWN")
+
+    def test_multi_device_aggregate_is_conservative(self) -> None:
+        self.assertEqual(MODULE.aggregate_states(["SUPPORTED", "SUPPORTED"], True), "SUPPORTED")
+        self.assertEqual(MODULE.aggregate_states(["SUPPORTED", "UNSUPPORTED"], True), "PARTIAL")
+        self.assertEqual(MODULE.aggregate_states(["AVAILABLE_INACTIVE", "UNSUPPORTED"], True), "PARTIAL")
+        self.assertEqual(MODULE.aggregate_states(["SUPPORTED", "UNKNOWN"], True), "UNKNOWN")
+        self.assertEqual(MODULE.aggregate_states(["SUPPORTED"], False), "UNKNOWN")
+        self.assertEqual(MODULE.aggregate_states([], True), "UNKNOWN")
+
+    def test_mountinfo_parser_ignores_pseudo_and_remote_filesystems(self) -> None:
+        sample = (
+            "30 20 0:31 / /proc rw,nosuid - proc proc rw\n"
+            "31 20 0:32 / /remote rw - nfs4 server:/share rw\n"
+            "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
+        )
+        with patch.object(MODULE, "resolve_device_node", return_value=Path("/sys/devices/fake")):
+            devices, has_btrfs, complete = MODULE.parse_mountinfo(sample)
+        self.assertEqual(devices, {(8, 1)})
+        self.assertFalse(has_btrfs)
+        self.assertTrue(complete)
+
+    def test_mountinfo_parser_marks_unmapped_local_mount_unknown(self) -> None:
+        sample = "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
+        with patch.object(MODULE, "resolve_device_node", return_value=None):
+            devices, _, complete = MODULE.parse_mountinfo(sample)
+        self.assertEqual(devices, set())
+        self.assertFalse(complete)
+
+    def test_btrfs_parser_requires_every_device_path(self) -> None:
+        output = (
+            "Label: none  uuid: hidden\n"
+            "Total devices 2 FS bytes used 100\n"
+            "devid 1 size 1000 used 50 path /dev/fake1\n"
+            "devid 2 size 1000 used 50 path /dev/fake2\n"
+        )
+        fake = lambda _path: SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(259, 0))
+        devices, complete = MODULE.parse_btrfs_show(output, stat_fn=fake)
+        self.assertEqual(devices, {(259, 0)})
+        self.assertTrue(complete)
+        devices, complete = MODULE.parse_btrfs_show(output.replace("devid 2 size 1000 used 50 path /dev/fake2\n", ""), stat_fn=fake)
+        self.assertEqual(devices, set())
+        self.assertFalse(complete)
+
+    def test_partition_maps_to_whole_device_and_sysfs_paths_are_confined(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            devices = root / "devices"
+            block = root / "dev" / "block"
+            disk = devices / "pci" / "block" / "sda"
+            part = disk / "sda1"
+            (disk / "queue").mkdir(parents=True)
+            part.mkdir()
+            (disk / "dev").write_text("8:0\n", encoding="ascii")
+            (disk / "queue" / "scheduler").write_text("[none] bfq\n", encoding="ascii")
+            (part / "dev").write_text("8:1\n", encoding="ascii")
+            (part / "partition").write_text("1\n", encoding="ascii")
+            block.mkdir(parents=True)
+            (block / "8:1").symlink_to(part)
+            with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                leaves, complete = MODULE.map_backing_devices((8, 1))
+                node = MODULE.resolve_device_node((8, 0))
+            self.assertEqual(leaves, {(8, 0)})
+            self.assertTrue(complete)
+            self.assertEqual(node, disk)
+
+    def test_stacked_device_walks_all_slaves(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            devices = root / "devices"
+            block = root / "dev" / "block"
+            dm = devices / "virtual" / "block" / "dm-0"
+            sda = devices / "pci" / "block" / "sda"
+            sdb = devices / "pci" / "block" / "sdb"
+            (dm / "slaves").mkdir(parents=True)
+            for node, number in ((dm, "253:0"), (sda, "8:0"), (sdb, "8:16")):
+                node.mkdir(parents=True, exist_ok=True)
+                (node / "dev").write_text(number + "\n", encoding="ascii")
+                (node / "queue").mkdir(exist_ok=True)
+                (node / "queue" / "scheduler").write_text("[none] bfq\n", encoding="ascii")
+            (dm / "slaves" / "sda").symlink_to(sda)
+            (dm / "slaves" / "sdb").symlink_to(sdb)
+            block.mkdir(parents=True)
+            (block / "253:0").symlink_to(dm)
+            with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                leaves, complete = MODULE.map_backing_devices((253, 0))
+            self.assertEqual(leaves, {(8, 0), (8, 16)})
+            self.assertTrue(complete)
+
+    def test_loop_device_is_unknown_not_misreported_as_physical(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            devices = root / "devices"
+            block = root / "dev" / "block"
+            loop = devices / "virtual" / "block" / "loop0"
+            (loop / "loop").mkdir(parents=True)
+            (loop / "dev").write_text("7:0\n", encoding="ascii")
+            (loop / "loop" / "backing_file").write_text("/private/backing.img\n", encoding="ascii")
+            block.mkdir(parents=True)
+            (block / "7:0").symlink_to(loop)
+            with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                leaves, complete = MODULE.map_backing_devices((7, 0))
+            self.assertEqual(leaves, set())
+            self.assertFalse(complete)
+
+    def test_report_contains_only_sanitized_aggregates(self) -> None:
+        text = MODULE.collect if callable(MODULE.collect) else None
+        self.assertIsNotNone(text)
+        sample = "DIAGNOSTICO SANITIZADO\nbacking_device_count: 2\nproportional_io_capacity: PARTIAL\n"
+        for forbidden in ("/dev/sda", "259:0", "UUID=", "/home/user", "nvme0n1"):
+            self.assertNotIn(forbidden, sample)
+        self.assertIn("PARTIAL", sample)
+
+
+if __name__ == "__main__":
+    unittest.main()

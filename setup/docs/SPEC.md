@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.09  
+**Versão:** 2.10  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1319,6 +1319,53 @@ Nenhuma coleta host foi solicitada ou executada. Nenhum arquivo de
 configuração, scheduler, IOCost, controlador, peso, unidade, cgroup,
 catálogo ou política instalada foi alterado.
 
+
+### 8.51 Implementação do diagnóstico read-only de capacidade de I/O
+
+O coletor `tools/info/018_diagnosticar_capacidade_io_readonly.py` foi
+implementado para estimar se os dispositivos de backing dos filesystems
+montados oferecem algum mecanismo de controle proporcional de I/O. Ele
+não altera estado. Seu escopo é a capacidade do backend; não comprova que
+`IOWeight` esteja propagado até uma unidade específica, pois isso depende
+também da hierarquia cgroup já diagnosticada separadamente.
+
+A descoberta combina:
+- `/proc/self/mountinfo` para enumerar os filesystems visíveis e seus
+  identificadores internos de dispositivo;
+- `/sys/dev/block/` e a árvore `/sys/devices` para resolver partições e
+  percorrer relações de dispositivos empilhados por `slaves`;
+- `btrfs filesystem show --raw --mounted`, somente quando há Btrfs
+  montado, para não assumir que um único dispositivo representa todo o
+  filesystem multidispositivo;
+- configuração do kernel, quando legível, para reconhecer
+  `CONFIG_IOSCHED_BFQ`, `CONFIG_BFQ_GROUP_IOSCHED` e
+  `CONFIG_BLK_CGROUP_IOCOST`;
+- scheduler ativo por dispositivo e `io.cost.qos` na raiz cgroup v2.
+
+O diagnóstico usa estados conservadores:
+- `SUPPORTED`: BFQ está ativo com suporte hierárquico ou IOCost está
+  habilitado para o dispositivo, e o controlador `io` está disponível;
+- `AVAILABLE_INACTIVE`: mecanismo conhecido mas não ativo para aquele
+  dispositivo, ou controlador `io` indisponível na raiz;
+- `UNSUPPORTED`: as opções verificadas foram explicitamente desabilitadas
+  ou não existem no dispositivo;
+- `UNKNOWN`: leitura/configuração/topologia insuficiente, incluindo
+  volumes loop/file-backed sem resolução completa;
+- `PARTIAL`: dispositivos de backing com estados conhecidos diferentes.
+
+O agregado será `UNKNOWN` se o mapeamento de qualquer parte relevante
+estiver incompleto ou houver dispositivo com estado desconhecido. Não
+inferir suporte completo de um dispositivo isolado. O relatório só grava
+contagens e estados: não armazena nomes de dispositivos, major/minor,
+fontes/mountpoints, UUIDs, labels, conteúdo de sysfs/configuração ou saída
+bruta do Btrfs. O comando Btrfs é apenas `filesystem show`; não executa
+balance, scrub, rescue nem qualquer operação de escrita.
+
+O coletor 018 gera
+`log/info/022_capacidade_controle_io_<timestamp>.txt`. A CI e o handoff
+host são registrados em status separados; a execução host ainda depende
+de `NEXT.sh` publicado como último commit do handoff.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2062,10 +2109,11 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
 10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
 11. [x] Revisar documentalmente `IOAccounting=`, `IOWeight`, BFQ e IOCost. A revisão confirmou que accounting é distinto de enforcement, que `IOAccounting=` tem propagação implícita ampla e que o peso depende de mecanismo ativo por dispositivo. Não houve alteração host.
-12. [ ] Implementar diagnóstico read-only/sanitizado de capacidade proporcional por dispositivo de backing: BFQ ativo com suporte hierárquico, IOCost habilitado, mecanismo disponível porém inativo, ausência de suporte ou estado desconhecido. Considerar dispositivos empilhados/multidispositivo e agregar `PARTIAL` quando aplicável; não trocar scheduler nem habilitar IOCost.
-13. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
-14. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
-15. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
+13. [ ] Executar e analisar o coletor 018 no host; validar se a enumeração de dispositivos de backing ficou completa e revisar os estados sem alterar scheduler, IOCost, cgroups ou políticas.
+14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
+15. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
+16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2252,5 +2300,6 @@ oomctl --no-pager dump
 | 2.07 | 23/12/2026 | Registra CI #51355310052 aprovada com 439 testes em Python 3.12/3.14, correção do path do teste e publicação do handoff final para a auditoria read-only do controlador IO; coleta host pendente. |
 | 2.08 | 23/12/2026 | Registra o relatório 021: 13 unidades ativas verificadas, controlador IO disponível/habilitado nos ancestrais, mas sem propagação a session-graphical/app-graphical/app-interactive; encerra NEXT.sh e define avaliação separada de IOAccounting via systemd, sem mudança de política. |
 | 2.09 | 23/12/2026 | Conclui a revisão de IOAccounting/BFQ/IOCost, separa contabilidade de enforcement e registra que IOWeight=300 permanece como intenção portátil; define detecção read-only de capacidade por dispositivo e teste separado do alcance/overhead de IOAccounting. |
+| 2.10 | 23/12/2026 | Implementa o coletor read-only 018 para capacidade por dispositivo de backing, incluindo BFQ/IOCost, volumes empilhados e Btrfs multidispositivo, com estados conservadores e relatório sanitizado; execução host e CI/handoff separados. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -86,3 +86,13 @@ não que IO esteja habilitado em todos os níveis. Nenhum estado de cgroup,
 unidade, peso, configuração ou política foi alterado. O handoff NEXT.sh foi
 consumido e removido após revisão. CI do commit de sincronização:
 [#51356118627](https://github.com/RedHatDarrow/lixeira/actions/runs/51356118627).
+
+
+O coletor 018 está preparado para gerar
+`022_capacidade_controle_io_<timestamp>.txt`. Ele avalia capacidade de
+controle proporcional nos dispositivos de backing, não a propagação do
+controlador até cada unidade. A saída contém somente estados e contagens.
+Topologia não resolvida, incluindo Btrfs multidispositivo sem enumeração
+completa ou loop/file-backed sem resolução, resulta em UNKNOWN. O coletor
+não modifica scheduler, IOCost, controladores, cgroups, unidades ou
+políticas. O handoff host será registrado em status próprio após CI.

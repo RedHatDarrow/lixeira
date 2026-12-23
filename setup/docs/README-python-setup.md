@@ -752,3 +752,31 @@ Referências:
 - https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html
 - https://docs.kernel.org/admin-guide/cgroup-v2.html
 - https://docs.kernel.org/block/bfq-iosched.html
+
+
+## Diagnóstico read-only de capacidade proporcional de I/O
+
+`tools/info/018_diagnosticar_capacidade_io_readonly.py` avalia os
+dispositivos de backing dos filesystems montados. Combina mountinfo,
+/sys/dev/block e a árvore sysfs para percorrer partições e dispositivos
+empilhados; quando há Btrfs montado, consulta somente
+`btrfs filesystem show --raw --mounted` para enumerar todos os dispositivos.
+A configuração do kernel é lida somente para três opções allowlisted:
+BFQ, BFQ group scheduling e IOCost.
+
+Por dispositivo, compara o scheduler efetivamente ativo com as opções
+compiladas e o estado `enable` de `io.cost.qos`. O resultado agregado
+distingue `SUPPORTED`, `AVAILABLE_INACTIVE`, `UNSUPPORTED`,
+`UNKNOWN` e `PARTIAL`. Topologia incompleta, loop/file-backed sem
+resolução completa ou qualquer estado de dispositivo desconhecido impede
+uma conclusão positiva global. O coletor não troca scheduler, não
+configura IOCost, não escreve em cgroups e não altera políticas.
+
+O relatório usa o prefixo
+`022_capacidade_controle_io_<timestamp>.txt`. Grava somente contagens e
+estados, sem nomes/major/minor de dispositivos, mountpoints, fontes,
+UUIDs, labels, conteúdo de configuração ou saída bruta. O comando Btrfs
+usado é somente de consulta. `RESULTADO_GLOBAL: PASS` significa coleta
+estrutural completa, não que o enforcement esteja necessariamente ativo.
+A propagação do controlador pelas slices permanece uma verificação
+separada (coletor 017).

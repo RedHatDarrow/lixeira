@@ -48,3 +48,16 @@ tiveram seus pais verificados. Nenhum controlador, IOWeight, unidade,
 cgroup, catálogo ou política foi alterado. A avaliação de `IOAccounting=`
 pelo systemd fica como próxima etapa separada; não escrever diretamente em
 `cgroup.subtree_control`.
+
+
+- `018_diagnosticar_capacidade_io_readonly.py`: examina read-only os
+  dispositivos de backing de filesystems montados. Usa mountinfo, sysfs,
+  configuração allowlisted do kernel, scheduler ativo e `io.cost.qos`;
+  resolve partições e dispositivos empilhados e exige enumeração completa
+  dos dispositivos Btrfs montados. Em topologia incompleta (incluindo
+  loop/file-backed não resolvido) retorna UNKNOWN, sem inferir suporte.
+  Distingue SUPPORTED, AVAILABLE_INACTIVE, UNSUPPORTED, UNKNOWN e PARTIAL.
+  Não grava nomes, IDs major/minor, paths, UUIDs, labels, conteúdo bruto
+  ou saída Btrfs; não troca scheduler, habilita IOCost, escreve cgroups
+  ou altera políticas. Gera
+  `022_capacidade_controle_io_<timestamp>.txt`.
