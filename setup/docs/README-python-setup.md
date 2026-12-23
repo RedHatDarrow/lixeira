@@ -643,6 +643,14 @@ verified on this host. None of these tasks authorizes enabling a controller,
 changing IOWeight, adding generic catalogue rules or changing installed
 policy.
 
-The handoff for the expanded runtime collection has been consumed. The
-repository-root `NEXT.sh` is removed in the commit that records status 048.
-No host command is pending from that collection.
+The handoff for the expanded runtime collection has been consumed and
+removed. The next, separate investigation uses the existing collector
+`tools/info/012_auditar_scopes_transitorios_readonly.py` through the root
+`NEXT.sh`. It queries only allowlisted user-systemd units and records
+aggregated family/variant codes; dynamic names, PIDs, descriptions, paths and
+process details are discarded. Its report uses the prefix
+`013_auditar_scopes_transitorios_<timestamp>.txt`. The collection does not
+start applications or artificial workloads, enumerate KIO processes, or
+modify the catalogue, units, properties, cgroups or policies. Diagnosis of
+missing per-unit `io.stat` through `cgroup.controllers` and
+`cgroup.subtree_control` remains a separate task.
