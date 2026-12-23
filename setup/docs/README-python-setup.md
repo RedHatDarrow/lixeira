@@ -630,5 +630,11 @@ placement, observing Ghostty/Firefox launch units, and specifying launcher
 integration. These items do not authorize generic catalogue rules or changes
 to installed policy.
 
-No host command is pending for this documentation update. The repository-root
-`NEXT.sh` must remain absent.
+The final host handoff is now published in the repository-root `NEXT.sh`.
+After pulling the latest `main`, run `./NEXT.sh` from the repository root as
+the regular user, without sudo. It invokes only the read-only collector
+`setup/tools/info/016_auditar_runtime_politica_apps_readonly.py` and writes a
+sanitized `020_auditar_runtime_politica_apps_<timestamp>.txt` report under
+`setup/log/info/`. Do not run any installer or systemd control command. This
+is the final commit before host execution; no further repository commit should
+be made until the resulting report has been reviewed.
