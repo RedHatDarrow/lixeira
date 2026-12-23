@@ -549,3 +549,11 @@ A CI #139 do instalador 015 passou em Python 3.12 e 3.14 com 402 testes por vers
 A primeira execução de NEXT.sh terminou com TypeError porque collect() não passava manager_connection_state à primeira chamada de install_gate_state(). A exceção acontecia antes do bloco sync --install; a tentativa não instalou drop-ins nem recarregou o user manager. O coletor foi corrigido e um teste de fluxo confirma que um gate bloqueado chama apenas sync --status e sync --dry-run e nunca sync --install. A CI e o novo handoff estão pendentes.
 
 A correção do primeiro handoff passou na CI #142: 403 testes em Python 3.12 e 403 em Python 3.14, compileall e verificações Bash/entrypoint. O teste de fluxo confirma que a falha da consulta do user manager bloqueia a instalação e que somente sync --status/sync --dry-run são chamados. O handoff corrigido foi publicado no commit `29d0166`, com CI #144 aprovada (403 testes por versão), e executado com sucesso. O relatório `log/info/019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt` confirma `RESULTADO_GLOBAL: PASS`, exit code 0, daemon-reload concluído, journal COMMITTED e 13 drop-ins EXACT. O `NEXT.sh` consumido foi removido; nenhuma ação de host adicional está pendente nesta etapa.
+
+## CI validation — shell retirement (2026-12-23)
+
+Commit `c6de3cf56bb1d6d45f4850ecfaeecd9bb7817738` passed GitHub Actions run
+[#51255630239](https://github.com/RedHatDarrow/lixeira/actions/runs/51255630239).
+The Python 3.12 and Python 3.14 jobs each passed all 405 tests. Python
+`compileall` and `bash -n` over every retained `.sh` file also passed.
+The CI validation did not execute installation phases or alter the host.

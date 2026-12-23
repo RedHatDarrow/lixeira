@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.95  
+**Versão:** 1.96  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1890,5 +1890,6 @@ oomctl --no-pager dump
 | 1.93 | 23/12/2026 | Registra a CI #142 aprovada da correção do gate: 403 testes em Python 3.12 e 3.14; a regressão confirma que um gate BLOCKED não chama sync --install. Novo NEXT.sh será publicado separadamente como último commit. |
 | 1.94 | 23/12/2026 | Registra a instalação host concluída da fase 09: sync --install único com exit 0, daemon-reload confirmado, journal COMMITTED, 13 drop-ins EXACT, snapshots PASS e zero avisos de reinício; remove o NEXT.sh consumido. |
 | 1.95 | 23/12/2026 | Aposenta as implementações Bash das fases de instalação: fase 06 vira stub fail-closed; runner aceita somente Python; preserva stubs nos caminhos antigos e mantém operação Btrfs/ferramentas Bash independentes fora do registry. Atualiza testes, CI e inventário documental. |
+| 1.96 | 23/12/2026 | Registra CI #51255630239 aprovada para a aposentadoria Bash: 405 testes em Python 3.12 e 405 em Python 3.14, compileall e sintaxe de todos os scripts Bash retidos. Nenhuma alteração de host. |
 
 **Fim da especificação mestre do projeto setup.**
