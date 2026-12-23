@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.19  
+**Versão:** 2.20  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -169,7 +169,8 @@ setup/
 │       ├── 063_status_correcao_inicializador_contadores_io_2026-12-23.md
 │       ├── 064_status_ci_e_handoff_coleta_capacidade_io_2026-12-23.md
 │       ├── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
-│       └── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
+│       ├── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
+│       └── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -2234,7 +2235,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
 11. [x] Revisar documentalmente `IOAccounting=`, `IOWeight`, BFQ e IOCost. A revisão confirmou que accounting é distinto de enforcement, que `IOAccounting=` tem propagação implícita ampla e que o peso depende de mecanismo ativo por dispositivo. Não houve alteração host.
 12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
-13. [ ] Correlacionar novamente a topologia do coletor 018 com o sysfs específico de Btrfs. A coleta de 18:28 UTC classificou a montagem local como DEVICE_ENTRY_MISSING e o único caminho Btrfs como PATH_MISSING. A versão 2.18 cruza `btrfs filesystem show` com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`; a enumeração por sysfs só recupera a topologia quando links, identidades, quantidade e indicadores `missing`/`in_fs_metadata` estão completos. A montagem local não resolvida também recebe classe de filesystem allowlisted. CI e novo handoff seguem em etapa separada.
+13. [ ] Executar a terceira coleta read-only do coletor 018 após a CI #185 aprovada (466 testes em Python 3.12 e 3.14, compileall e sintaxe Bash). O relatório anterior classificou a montagem local como DEVICE_ENTRY_MISSING e o caminho Btrfs como PATH_MISSING. A versão 2.18 agora cruza `btrfs filesystem show` com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`; só recupera o backing se links, identidades, contagem e flags `missing`/`in_fs_metadata` forem coerentes. Também classifica o tipo de filesystem não resolvido por allowlist. O novo relatório deve esclarecer se o kernel ainda conhece o dispositivo Btrfs ou se a topologia permanece UNKNOWN.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
 15. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
 16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
@@ -2433,6 +2434,7 @@ oomctl --no-pager dump
 | 2.16 | 23/12/2026 | Corrige a recursão no inicializador de contadores de mountinfo detectada pela CI #179 e adiciona teste direto para os inicializadores de buckets; nenhuma alteração de política ou host.
 | 2.17 | 23/12/2026 | Registra CI #180 aprovada com 461 testes em Python 3.12 e 3.14, compileall e sintaxe Bash; encerra a validação de código e prepara novo handoff read-only do coletor 018. NEXT.sh será adicionado somente no commit final antes da coleta.
 | 2.18 | 23/12/2026 | Acrescenta correlação do inventário Btrfs com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`, com recuperação somente quando a topologia kernel é completa e coerente; classifica o filesystem das montagens locais não resolvidas por allowlist. Atualiza testes, sem alterar políticas ou estado host.
-| 2.19 | 23/12/2026 | Corrige a fixture preexistente de Btrfs para representar dois dispositivos com identidades major/minor distintas. A CI #184 revelou a duplicação irreal; a validação conservadora de identidade permanece inalterada. |
+| 2.19 | 23/12/2026 | Corrige a fixture preexistente de Btrfs para representar dois dispositivos com identidades major/minor distintas. A CI #184 revelou a duplicação irreal; a validação conservadora de identidade permanece inalterada.
+| 2.20 | 23/12/2026 | Registra CI #185 aprovada com 466 testes em Python 3.12 e 3.14, compileall e Bash; confirma a correlação read-only Btrfs/sysfs e prepara a terceira coleta host. O novo NEXT.sh será adicionado somente no commit final do handoff. |
 
 **Fim da especificação mestre do projeto setup.**
