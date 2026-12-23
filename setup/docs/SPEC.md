@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.12  
+**Versão:** 2.13  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1395,6 +1395,36 @@ enquanto o usuário não executar o NEXT.sh e sincronizar o relatório para
 revisão. O coletor não altera scheduler, IOCost, accounting, cgroups,
 unidades, IOWeight, catálogo ou políticas.
 
+### 8.53 Resultado da primeira coleta 022 e diagnóstico da incompletude
+
+O relatório `log/info/022_capacidade_controle_io_20261223T160442_332023Z.txt`
+foi sincronizado em 23/12/2026 às 13:04:42 locais. As leituras de
+mountinfo, inventário Btrfs, configuração do kernel, controlador IO e
+`io.cost.qos` passaram; havia um dispositivo de backing mapeado. O
+relatório registrou BFQ e IOCost como disponíveis/inativos nesse
+dispositivo, mas `backing_topology: INCOMPLETE` forçou a capacidade
+agregada a `UNKNOWN` e o resultado global a REVIEW_REQUIRED. Portanto,
+o relatório não constitui uma conclusão sobre suporte global do hardware.
+
+A revisão de código identificou que `parse_mountinfo` tratava qualquer
+filesystem não presente nas allowlists pseudo/remote como bloco local.
+Isso torna montagens lógicas sem dispositivo de bloco direto (notadamente
+`overlay` e `fuse.*`) um falso bloqueio mesmo quando seu armazenamento
+real está em outro filesystem local já enumerado. A correção mantém
+desconhecidos locais não mapeados como incompletos, mas reconhece e conta
+separadamente overlay/FUSE lógicos; pseudo/remote também recebem contagem.
+
+O relatório inicial também foi gravado em uma única linha porque a
+renderização usava separador literal `\\n`, não newline. A versão
+seguinte corrige para newline real e inclui buckets sanitizados para
+mountinfo, inventário Btrfs e falhas de mapeamento sysfs/partições/slaves/
+loops. Nenhum nome, caminho, major/minor, UUID, conteúdo bruto ou tipo
+dinâmico será registrado.
+
+A ausência de evidência completa permanece `UNKNOWN`; não inferir
+`UNSUPPORTED` nem `SUPPORTED`. `IOAccounting`, scheduler, IOCost,
+cgroups, unidades, IOWeight, catálogo e política não serão alterados.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2139,7 +2169,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
 11. [x] Revisar documentalmente `IOAccounting=`, `IOWeight`, BFQ e IOCost. A revisão confirmou que accounting é distinto de enforcement, que `IOAccounting=` tem propagação implícita ampla e que o peso depende de mecanismo ativo por dispositivo. Não houve alteração host.
 12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
-13. [ ] Executar e analisar o coletor 018 no host; validar se a enumeração de dispositivos de backing ficou completa e revisar os estados sem alterar scheduler, IOCost, cgroups ou políticas.
+13. [ ] Executar novamente o coletor 018 após a correção de topologia/relatório da SPEC 2.13. Conferir os buckets sanitizados de mountinfo, Btrfs e mapeamento; se algum contador de falha permanecer, investigar sem presumir suporte/ausência de suporte. Nenhuma alteração host.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
 15. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
 16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
@@ -2332,5 +2362,6 @@ oomctl --no-pager dump
 | 2.10 | 23/12/2026 | Implementa o coletor read-only 018 para capacidade por dispositivo de backing, incluindo BFQ/IOCost, volumes empilhados e Btrfs multidispositivo, com estados conservadores e relatório sanitizado; execução host e CI/handoff separados. |
 | 2.11 | 23/12/2026 | Corrige os links sysfs dos dispositivos finais nos testes, delega a enumeração Btrfs à lista de membros e valida o relatório real sanitizado; CI e handoff host ainda pendentes. |
 | 2.12 | 23/12/2026 | Registra CI #51372319615 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash syntax) e publica o handoff final do coletor 018 via NEXT.sh; coleta host pendente. |
+| 2.13 | 23/12/2026 | Analisa a primeira coleta 022 (topologia INCOMPLETE/UNKNOWN), corrige o parser para contar montagens lógicas overlay/FUSE sem tratá-las como blocos locais, adiciona diagnóstico agregado de falhas e corrige o relatório para linhas reais; coleta repetida pendente. |
 
 **Fim da especificação mestre do projeto setup.**

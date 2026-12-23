@@ -797,3 +797,26 @@ relatório será gravado como
 Após sincronizar o relatório, não faça novos commits até sua revisão.
 Nenhum scheduler, parâmetro IOCost, accounting, controlador, cgroup,
 unidade, IOWeight, catálogo ou política é alterado.
+
+
+## Análise do primeiro relatório do diagnóstico 018
+
+O relatório 022 de 23/12/2026 13:04:42 local retornou
+`backing_topology: INCOMPLETE`, capacidade `UNKNOWN` e
+`RESULTADO_GLOBAL: REVIEW_REQUIRED`. Um dispositivo de backing foi
+mapeado; BFQ e IOCost apareceram disponíveis/inativos, mas o agregado
+não permite concluir o suporte global do hardware.
+
+A revisão identificou dois problemas de diagnóstico: montagens lógicas
+overlay/FUSE sem dispositivo de bloco direto podiam marcar a topologia
+como incompleta mesmo quando o filesystem subjacente estava enumerado;
+e o relatório era unido com separador literal `\\n`, ficando em uma só
+linha. A correção passa a contar montagens lógicas separadamente, mantém
+mounts locais desconhecidos como incompletos e registra apenas buckets
+sanitizados por tipo de falha (mountinfo, Btrfs e sysfs/partição/slaves/
+loop). A renderização usa newline real. IOCost com configuração do kernel
+desconhecida retorna UNKNOWN, não AVAILABLE_INACTIVE.
+
+A nova execução é necessária para validar a correção. Não alterar
+scheduler, IOCost, IOAccounting, controladores, cgroups, IOWeight,
+unidades, catálogo ou política.

@@ -70,3 +70,12 @@ O coletor 018 está aprovado na CI #51372319615 (456 testes em Python
 sudo. O relatório esperado é
 `022_capacidade_controle_io_<timestamp>.txt`; não executar se o
 `PROJETO` da raiz não resolver para `setup/`.
+
+
+A primeira coleta 022 retornou topologia INCOMPLETE e capacidade UNKNOWN.
+A revisão identificou que overlay/FUSE sem dispositivo de bloco direto
+podiam ser tratados como mounts locais não mapeados e que o relatório
+era unido com separador literal. A versão corrigida conta montagens
+lógicas separadamente, mantém mounts locais desconhecidos como
+incompletos e adiciona buckets sanitizados de falhas. O resultado precisa
+ser coletado novamente antes de concluir o suporte de I/O.

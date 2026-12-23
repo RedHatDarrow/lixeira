@@ -103,3 +103,13 @@ versões Python, compileall e Bash syntax PASS). O handoff `NEXT.sh`
 executa somente o diagnóstico read-only de capacidade de I/O. A execução
 host ainda está pendente; o resultado será um novo relatório
 `022_capacidade_controle_io_<timestamp>.txt`, sanitizado e agregado.
+
+
+A primeira coleta do coletor 018 foi sincronizada em
+`022_capacidade_controle_io_20261223T160442_332023Z.txt`. Ela teve
+leitura PASS dos pré-requisitos, um dispositivo mapeado, BFQ/IOCost
+disponíveis porém inativos, topologia INCOMPLETE e capacidade UNKNOWN.
+A revisão identificou classificação excessivamente estrita de mounts
+lógicos overlay/FUSE e um bug de newline no relatório; a próxima versão
+adiciona contagens sanitizadas para explicar a incompletude e corrige a
+formatação. Nenhuma configuração de hardware foi alterada.

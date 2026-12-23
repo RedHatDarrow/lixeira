@@ -67,6 +67,8 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 1)), "AVAILABLE_INACTIVE")
         self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 2)), "AVAILABLE_INACTIVE")
         self.assertEqual(MODULE.classify_iocost(config, "UNAVAILABLE", None, (259, 0)), "UNKNOWN")
+        config["BLK_CGROUP_IOCOST"] = None
+        self.assertEqual(MODULE.classify_iocost(config, "PASS", qos, (259, 2)), "UNKNOWN")
 
     def test_iocost_parser_rejects_duplicate_or_invalid_records(self) -> None:
         self.assertIsNone(MODULE.parse_iocost_qos("8:0 enable=1\n8:0 enable=0\n"))
@@ -93,24 +95,30 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(MODULE.aggregate_states(["SUPPORTED"], False), "UNKNOWN")
         self.assertEqual(MODULE.aggregate_states([], True), "UNKNOWN")
 
-    def test_mountinfo_parser_ignores_pseudo_and_remote_filesystems(self) -> None:
+    def test_mountinfo_parser_ignores_pseudo_remote_and_known_logical_filesystems(self) -> None:
         sample = (
             "30 20 0:31 / /proc rw,nosuid - proc proc rw\n"
             "31 20 0:32 / /remote rw - nfs4 server:/share rw\n"
-            "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
+            "32 20 0:55 / /container rw - overlay overlay rw\n"
+            "33 20 0:56 / /portal rw - fuse.portal portal rw\n"
+            "34 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
         )
-        with patch.object(MODULE, "resolve_device_node", return_value=Path("/sys/devices/fake")):
-            devices, has_btrfs, complete = MODULE.parse_mountinfo(sample)
+        with patch.object(MODULE, "resolve_device_node", side_effect=lambda device: Path("/sys/devices/fake") if device == (8, 1) else None):
+            devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(sample)
         self.assertEqual(devices, {(8, 1)})
         self.assertFalse(has_btrfs)
         self.assertTrue(complete)
+        self.assertEqual(stats["mountinfo_pseudo_remote_skipped_total"], 2)
+        self.assertEqual(stats["mountinfo_logical_skipped_total"], 2)
+        self.assertEqual(stats["mountinfo_unresolved_local_total"], 0)
 
-    def test_mountinfo_parser_marks_unmapped_local_mount_unknown(self) -> None:
+    def test_mountinfo_parser_keeps_unmapped_unknown_local_filesystem_incomplete(self) -> None:
         sample = "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
         with patch.object(MODULE, "resolve_device_node", return_value=None):
-            devices, _, complete = MODULE.parse_mountinfo(sample)
+            devices, _, complete, stats = MODULE.parse_mountinfo_detailed(sample)
         self.assertEqual(devices, set())
         self.assertFalse(complete)
+        self.assertEqual(stats["mountinfo_unresolved_local_total"], 1)
 
     def test_btrfs_parser_requires_every_device_path(self) -> None:
         output = (
@@ -186,10 +194,12 @@ class IoCapacityCollectorTests(unittest.TestCase):
             (loop / "loop" / "backing_file").write_text("/private/backing.img\n", encoding="ascii")
             block.mkdir(parents=True)
             (block / "7:0").symlink_to(loop)
+            failures = {}
             with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
-                leaves, complete = MODULE.map_backing_devices((7, 0))
+                leaves, complete = MODULE.map_backing_devices((7, 0), failures=failures)
             self.assertEqual(leaves, set())
             self.assertFalse(complete)
+            self.assertEqual(failures["mapping_loop_backing_unknown_total"], 1)
 
     def test_btrfs_mountinfo_defers_member_devices_to_btrfs_inventory(self) -> None:
         sample = "32 20 0:55 / /mnt/data rw - btrfs /dev/btrfs rw\\n"
@@ -199,7 +209,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertTrue(has_btrfs)
         self.assertTrue(complete)
 
-    def test_report_contains_only_sanitized_aggregates(self) -> None:
+    def test_report_contains_only_sanitized_aggregates_and_real_line_breaks(self) -> None:
         report = MODULE.render_report(
             collected_at="2026-12-23T15:00:00+00:00",
             mount_state="PASS", btrfs_state="PASS", config_state="PASS",
@@ -208,7 +218,17 @@ class IoCapacityCollectorTests(unittest.TestCase):
                 "topology_complete": True, "device_count": 2,
                 "effective_state": "PARTIAL", "bfq_supported_count": 1,
                 "bfq_inactive_count": 1, "iocost_supported_count": 0,
-                "iocost_inactive_count": 2,
+                "iocost_inactive_count": 2, "scheduler_unknown_device_count": 0,
+                "mount_stats": {
+                    "mountinfo_entries_total": 10,
+                    "mountinfo_logical_skipped_total": 3,
+                },
+                "btrfs_stats": {
+                    "btrfs_filesystems_total": 1,
+                    "btrfs_devices_declared_total": 2,
+                },
+                "btrfs_inventory_complete": True,
+                "mapping_failures": {"mapping_loop_backing_unknown_total": 0},
                 "private_device_path": "/dev/sda",
             },
             complete=True,
@@ -217,7 +237,12 @@ class IoCapacityCollectorTests(unittest.TestCase):
             self.assertNotIn(forbidden, report)
         self.assertIn("backing_device_count: 2", report)
         self.assertIn("proportional_io_capacity: PARTIAL", report)
+        self.assertIn("mountinfo_logical_skipped_total: 3", report)
+        self.assertIn("btrfs_devices_declared_total: 2", report)
         self.assertIn("device_numbers_or_major_minor_written: NO", report)
+        self.assertEqual(report.splitlines()[0], "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO")
+        self.assertGreater(len(report.splitlines()), 20)
+        self.assertNotIn("\\n", report)
 
 
 if __name__ == "__main__":

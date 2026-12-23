@@ -199,11 +199,18 @@ def read_node_device(node: Path) -> tuple[int, int] | None:
     return (int(match.group(1)), int(match.group(2))) if match else None
 
 
+
+def _increment(counter: dict[str, int] | None, key: str) -> None:
+    if counter is not None:
+        counter[key] = counter.get(key, 0) + 1
+
+
 def map_backing_devices(
     device: tuple[int, int],
     *,
     visiting: frozenset[tuple[int, int]] = frozenset(),
     cache: dict[tuple[int, int], tuple[frozenset[tuple[int, int]], bool]] | None = None,
+    failures: dict[str, int] | None = None,
 ) -> tuple[set[tuple[int, int]], bool]:
     if cache is None:
         cache = {}
@@ -211,15 +218,18 @@ def map_backing_devices(
         leaves, complete = cache[device]
         return set(leaves), complete
     if device in visiting or len(visiting) >= MAX_DEPTH:
+        _increment(failures, "mapping_cycle_or_depth_limit_total")
         return set(), False
     node = resolve_device_node(device)
     if node is None:
+        _increment(failures, "mapping_sysfs_device_unresolved_total")
         return set(), False
     next_visiting = visiting | {device}
     slaves_dir = node / "slaves"
     try:
         slaves = sorted(slaves_dir.iterdir()) if slaves_dir.is_dir() else []
     except OSError:
+        _increment(failures, "mapping_slave_directory_unreadable_total")
         return set(), False
     if slaves:
         leaves: set[tuple[int, int]] = set()
@@ -228,20 +238,20 @@ def map_backing_devices(
             try:
                 target = entry.resolve(strict=True)
                 root = SYS_DEVICES.resolve(strict=True)
-                if not target.is_relative_to(root):
-                    return set(), False
-                child = read_node_device(target)
+                child = read_node_device(target) if target.is_relative_to(root) else None
             except (OSError, RuntimeError, ValueError):
                 child = None
             if child is None:
+                _increment(failures, "mapping_slave_target_unresolved_total")
                 complete = False
                 continue
             child_leaves, child_complete = map_backing_devices(
-                child, visiting=next_visiting, cache=cache
+                child, visiting=next_visiting, cache=cache, failures=failures
             )
             leaves.update(child_leaves)
             complete = complete and child_complete
             if len(leaves) > MAX_DEVICES:
+                _increment(failures, "mapping_device_limit_exceeded_total")
                 return set(), False
         cache[device] = (frozenset(leaves), complete and bool(leaves))
         return leaves, complete and bool(leaves)
@@ -249,69 +259,106 @@ def map_backing_devices(
     partition_state, partition_value = read_text(node / "partition", 64)
     if partition_state == "PASS":
         if not partition_value.isdigit():
+            _increment(failures, "mapping_partition_metadata_invalid_total")
             return set(), False
         parent = read_node_device(node.parent)
         if parent is None:
+            _increment(failures, "mapping_partition_parent_unresolved_total")
             return set(), False
-        leaves, complete = map_backing_devices(parent, visiting=next_visiting, cache=cache)
+        leaves, complete = map_backing_devices(
+            parent, visiting=next_visiting, cache=cache, failures=failures
+        )
         cache[device] = (frozenset(leaves), complete)
         return leaves, complete
-    if partition_state not in {"MISSING"}:
+    if partition_state != "MISSING":
+        _increment(failures, "mapping_partition_metadata_unavailable_total")
         return set(), False
 
     # Loop devices are file-backed. Their true storage ancestry is not inferred
     # from the loop scheduler; retain UNKNOWN rather than report false support.
     loop_state, _ = read_text(node / "loop" / "backing_file", 4096)
     if loop_state == "PASS":
+        _increment(failures, "mapping_loop_backing_unknown_total")
         return set(), False
-    if loop_state not in {"MISSING"}:
+    if loop_state != "MISSING":
+        _increment(failures, "mapping_loop_metadata_unavailable_total")
         return set(), False
 
     cache[device] = (frozenset({device}), True)
     return {device}, True
 
 
-def parse_mountinfo(content: str) -> tuple[set[tuple[int, int]], bool, bool]:
+LOGICAL_FILESYSTEMS = frozenset({"overlay", "fuse"})
+
+
+def parse_mountinfo_detailed(
+    content: str,
+) -> tuple[set[tuple[int, int]], bool, bool, dict[str, int]]:
     devices: set[tuple[int, int]] = set()
     has_btrfs = False
     complete = True
+    stats = {
+        "mountinfo_entries_total": 0,
+        "mountinfo_block_entries_total": 0,
+        "mountinfo_pseudo_remote_skipped_total": 0,
+        "mountinfo_logical_skipped_total": 0,
+        "mountinfo_btrfs_synthetic_total": 0,
+        "mountinfo_unresolved_local_total": 0,
+        "mountinfo_malformed_total": 0,
+    }
     lines = content.splitlines()
     if len(lines) > MAX_MOUNT_LINES:
-        return set(), False, False
+        stats["mountinfo_malformed_total"] = 1
+        return set(), False, False, stats
     for line in lines:
+        stats["mountinfo_entries_total"] += 1
         if " - " not in line:
+            stats["mountinfo_malformed_total"] += 1
             complete = False
             continue
         left, right = line.split(" - ", 1)
         before = left.split()
         after = right.split()
         if len(before) < 6 or len(after) < 3:
+            stats["mountinfo_malformed_total"] += 1
             complete = False
             continue
         filesystem = after[0]
         if filesystem == "btrfs":
             has_btrfs = True
         if filesystem in PSEUDO_FS or filesystem in REMOTE_FS:
+            stats["mountinfo_pseudo_remote_skipped_total"] += 1
             continue
         match = DEV_TOKEN.fullmatch(before[2])
         if not match:
+            if filesystem in LOGICAL_FILESYSTEMS or filesystem.startswith("fuse."):
+                stats["mountinfo_logical_skipped_total"] += 1
+                continue
+            stats["mountinfo_malformed_total"] += 1
             complete = False
             continue
         device = (int(match.group(1)), int(match.group(2)))
         if resolve_device_node(device) is None:
-            # Btrfs may expose a filesystem-level/synthetic dev_t in
-            # mountinfo. Its member devices are enumerated separately.
             if filesystem == "btrfs":
+                stats["mountinfo_btrfs_synthetic_total"] += 1
                 continue
-            # A non-pseudo, non-remote mount with no sysfs block mapping may
-            # be an overlay/FUSE/virtual backing path; do not assume it is safe.
+            if filesystem in LOGICAL_FILESYSTEMS or filesystem.startswith("fuse."):
+                stats["mountinfo_logical_skipped_total"] += 1
+                continue
+            stats["mountinfo_unresolved_local_total"] += 1
             complete = False
             continue
         devices.add(device)
+        stats["mountinfo_block_entries_total"] += 1
         if len(devices) > MAX_DEVICES:
-            return set(), has_btrfs, False
-    return devices, has_btrfs, complete
+            stats["mountinfo_unresolved_local_total"] += 1
+            return set(), has_btrfs, False, stats
+    return devices, has_btrfs, complete, stats
 
+
+def parse_mountinfo(content: str) -> tuple[set[tuple[int, int]], bool, bool]:
+    devices, has_btrfs, complete, _ = parse_mountinfo_detailed(content)
+    return devices, has_btrfs, complete
 
 def run_btrfs_show() -> tuple[str, str]:
     executable = shutil.which("btrfs", path=MINIMAL_PATH)
@@ -341,9 +388,10 @@ def run_btrfs_show() -> tuple[str, str]:
     return ("PASS" if result.returncode == 0 else "FAIL"), output
 
 
-def parse_btrfs_show(
+
+def parse_btrfs_show_detailed(
     content: str, *, stat_fn: Any = os.stat
-) -> tuple[set[tuple[int, int]], bool]:
+) -> tuple[set[tuple[int, int]], bool, dict[str, int]]:
     totals: list[tuple[int, list[str]]] = []
     current_total: int | None = None
     current_paths: list[str] = []
@@ -363,24 +411,52 @@ def parse_btrfs_show(
             current_paths.append(device_match.group(1))
     if current_total is not None:
         totals.append((current_total, current_paths))
+
+    stats = {
+        "btrfs_filesystems_total": len(totals),
+        "btrfs_devices_declared_total": sum(max(0, total) for total, _ in totals),
+        "btrfs_device_paths_reported_total": sum(len(paths) for _, paths in totals),
+        "btrfs_device_paths_valid_total": 0,
+        "btrfs_inventory_errors_total": 0,
+    }
     if not totals:
-        return set(), False
+        stats["btrfs_inventory_errors_total"] = 1
+        return set(), False, stats
+
     result: set[tuple[int, int]] = set()
+    complete = True
     for expected, paths in totals:
         if expected <= 0 or len(paths) != expected:
-            return set(), False
+            stats["btrfs_inventory_errors_total"] += 1
+            complete = False
+            continue
         for path in paths:
             if not path.startswith("/dev/") or "\n" in path or "\x00" in path:
-                return set(), False
+                stats["btrfs_inventory_errors_total"] += 1
+                complete = False
+                continue
             try:
                 info = stat_fn(path)
             except OSError:
-                return set(), False
+                stats["btrfs_inventory_errors_total"] += 1
+                complete = False
+                continue
             if not stat.S_ISBLK(info.st_mode):
-                return set(), False
+                stats["btrfs_inventory_errors_total"] += 1
+                complete = False
+                continue
             result.add((os.major(info.st_rdev), os.minor(info.st_rdev)))
-    return result, bool(result)
+            stats["btrfs_device_paths_valid_total"] += 1
+    if not result:
+        complete = False
+    return (result if complete else set()), complete, stats
 
+
+def parse_btrfs_show(
+    content: str, *, stat_fn: Any = os.stat
+) -> tuple[set[tuple[int, int]], bool]:
+    devices, complete, _ = parse_btrfs_show_detailed(content, stat_fn=stat_fn)
+    return devices, complete
 
 def classify_bfq(config: dict[str, str | None], scheduler_state: str, scheduler: tuple[frozenset[str], str | None] | None) -> str:
     iosched = config.get("IOSCHED_BFQ")
@@ -403,10 +479,11 @@ def classify_iocost(config: dict[str, str | None], qos_state: str, qos: dict[tup
     feature = config.get("BLK_CGROUP_IOCOST")
     if feature == "n":
         return "UNSUPPORTED"
+    if feature not in {"y", "m"}:
+        return "UNKNOWN"
     if qos_state != "PASS" or qos is None:
         return "UNKNOWN"
     return "SUPPORTED" if qos.get(device, False) else "AVAILABLE_INACTIVE"
-
 
 def combine_methods(*states: str) -> str:
     if "SUPPORTED" in states:
@@ -448,6 +525,7 @@ def controller_state(read_state: str, content: str) -> str:
     return "YES" if "io" in tokens else "NO"
 
 
+
 def inspect_devices(
     seeds: set[tuple[int, int]],
     *,
@@ -460,11 +538,24 @@ def inspect_devices(
     leaves: set[tuple[int, int]] = set()
     complete = topology_complete
     cache: dict[tuple[int, int], tuple[frozenset[tuple[int, int]], bool]] = {}
+    mapping_failures = {
+        "mapping_cycle_or_depth_limit_total": 0,
+        "mapping_sysfs_device_unresolved_total": 0,
+        "mapping_slave_directory_unreadable_total": 0,
+        "mapping_slave_target_unresolved_total": 0,
+        "mapping_partition_metadata_invalid_total": 0,
+        "mapping_partition_metadata_unavailable_total": 0,
+        "mapping_partition_parent_unresolved_total": 0,
+        "mapping_loop_backing_unknown_total": 0,
+        "mapping_loop_metadata_unavailable_total": 0,
+        "mapping_device_limit_exceeded_total": 0,
+    }
     for seed in seeds:
-        found, ok = map_backing_devices(seed, cache=cache)
+        found, ok = map_backing_devices(seed, cache=cache, failures=mapping_failures)
         leaves.update(found)
         complete = complete and ok
         if len(leaves) > MAX_DEVICES:
+            _increment(mapping_failures, "mapping_device_limit_exceeded_total")
             complete = False
             leaves.clear()
             break
@@ -474,15 +565,19 @@ def inspect_devices(
     bfq_inactive = 0
     iocost_supported = 0
     iocost_inactive = 0
+    scheduler_unknown = 0
     for device in sorted(leaves):
         node = resolve_device_node(device)
         if node is None:
+            _increment(mapping_failures, "mapping_sysfs_device_unresolved_total")
             complete = False
             continue
         scheduler_state, scheduler_text = read_text(node / "queue" / "scheduler", 4096)
         scheduler = parse_scheduler(scheduler_text) if scheduler_state == "PASS" else None
         bfq = classify_bfq(config, scheduler_state, scheduler)
         iocost = classify_iocost(config, qos_state, qos, device)
+        if scheduler is None:
+            scheduler_unknown += 1
         if bfq == "SUPPORTED":
             bfq_supported += 1
         elif bfq == "AVAILABLE_INACTIVE":
@@ -500,7 +595,14 @@ def inspect_devices(
         "bfq_inactive_count": bfq_inactive,
         "iocost_supported_count": iocost_supported,
         "iocost_inactive_count": iocost_inactive,
+        "scheduler_unknown_device_count": scheduler_unknown,
+        "mapping_failures": mapping_failures,
     }
+
+
+def _safe_counter(mapping: dict[str, Any], key: str) -> int:
+    value = mapping.get(key, 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def render_report(
@@ -519,35 +621,56 @@ def render_report(
     if status not in STATES:
         status = "UNKNOWN"
     topology = "COMPLETE" if result.get("topology_complete") is True else "INCOMPLETE"
-    keys = (
-        "device_count", "bfq_supported_count", "bfq_inactive_count",
-        "iocost_supported_count", "iocost_inactive_count",
-    )
-    counts: dict[str, int] = {}
-    for key in keys:
-        value = result.get(key, 0)
-        counts[key] = value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
-    return "\\n".join([
+    mount_stats = result.get("mount_stats", {})
+    btrfs_stats = result.get("btrfs_stats", {})
+    mapping_failures = result.get("mapping_failures", {})
+    lines = [
         "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO",
         f"Coletado em UTC: {collected_at}",
         "Escopo: dispositivos de backing de filesystems montados; leitura somente.",
         "",
         "PRE-CONDICOES E DESCOBERTA",
         f"mountinfo_read: {mount_state}",
+        f"mountinfo_entries_total: {_safe_counter(mount_stats, 'mountinfo_entries_total')}",
+        f"mountinfo_block_entries_total: {_safe_counter(mount_stats, 'mountinfo_block_entries_total')}",
+        f"mountinfo_pseudo_remote_skipped_total: {_safe_counter(mount_stats, 'mountinfo_pseudo_remote_skipped_total')}",
+        f"mountinfo_logical_skipped_total: {_safe_counter(mount_stats, 'mountinfo_logical_skipped_total')}",
+        f"mountinfo_btrfs_synthetic_total: {_safe_counter(mount_stats, 'mountinfo_btrfs_synthetic_total')}",
+        f"mountinfo_unresolved_local_total: {_safe_counter(mount_stats, 'mountinfo_unresolved_local_total')}",
+        f"mountinfo_malformed_total: {_safe_counter(mount_stats, 'mountinfo_malformed_total')}",
         f"btrfs_device_scan: {btrfs_state}",
+        f"btrfs_inventory_complete: {'YES' if result.get('btrfs_inventory_complete') is True else 'NO'}",
+        f"btrfs_filesystems_total: {_safe_counter(btrfs_stats, 'btrfs_filesystems_total')}",
+        f"btrfs_devices_declared_total: {_safe_counter(btrfs_stats, 'btrfs_devices_declared_total')}",
+        f"btrfs_device_paths_reported_total: {_safe_counter(btrfs_stats, 'btrfs_device_paths_reported_total')}",
+        f"btrfs_device_paths_valid_total: {_safe_counter(btrfs_stats, 'btrfs_device_paths_valid_total')}",
+        f"btrfs_inventory_errors_total: {_safe_counter(btrfs_stats, 'btrfs_inventory_errors_total')}",
         f"kernel_config_read: {config_state}",
         f"cgroup_root_controller_read: {controller_read}",
         f"io_controller_available_at_root: {io_controller}",
         f"iocost_qos_read: {qos_state}",
         f"backing_topology: {topology}",
         "",
+        "MAPEAMENTO DE DISPOSITIVOS — SOMENTE CONTAGENS",
+        f"mapping_cycle_or_depth_limit_total: {_safe_counter(mapping_failures, 'mapping_cycle_or_depth_limit_total')}",
+        f"mapping_sysfs_device_unresolved_total: {_safe_counter(mapping_failures, 'mapping_sysfs_device_unresolved_total')}",
+        f"mapping_slave_directory_unreadable_total: {_safe_counter(mapping_failures, 'mapping_slave_directory_unreadable_total')}",
+        f"mapping_slave_target_unresolved_total: {_safe_counter(mapping_failures, 'mapping_slave_target_unresolved_total')}",
+        f"mapping_partition_metadata_invalid_total: {_safe_counter(mapping_failures, 'mapping_partition_metadata_invalid_total')}",
+        f"mapping_partition_metadata_unavailable_total: {_safe_counter(mapping_failures, 'mapping_partition_metadata_unavailable_total')}",
+        f"mapping_partition_parent_unresolved_total: {_safe_counter(mapping_failures, 'mapping_partition_parent_unresolved_total')}",
+        f"mapping_loop_backing_unknown_total: {_safe_counter(mapping_failures, 'mapping_loop_backing_unknown_total')}",
+        f"mapping_loop_metadata_unavailable_total: {_safe_counter(mapping_failures, 'mapping_loop_metadata_unavailable_total')}",
+        f"mapping_device_limit_exceeded_total: {_safe_counter(mapping_failures, 'mapping_device_limit_exceeded_total')}",
+        "",
         "CAPACIDADE AGREGADA",
-        f"backing_device_count: {counts['device_count']}",
+        f"backing_device_count: {_safe_counter(result, 'device_count')}",
         f"proportional_io_capacity: {status}",
-        f"bfq_supported_device_count: {counts['bfq_supported_count']}",
-        f"bfq_available_inactive_device_count: {counts['bfq_inactive_count']}",
-        f"iocost_enabled_device_count: {counts['iocost_supported_count']}",
-        f"iocost_available_inactive_device_count: {counts['iocost_inactive_count']}",
+        f"bfq_supported_device_count: {_safe_counter(result, 'bfq_supported_count')}",
+        f"bfq_available_inactive_device_count: {_safe_counter(result, 'bfq_inactive_count')}",
+        f"iocost_enabled_device_count: {_safe_counter(result, 'iocost_supported_count')}",
+        f"iocost_available_inactive_device_count: {_safe_counter(result, 'iocost_inactive_count')}",
+        f"scheduler_unknown_device_count: {_safe_counter(result, 'scheduler_unknown_device_count')}",
         "",
         "PRIVACIDADE E LIMITES",
         "device_names_written: NO",
@@ -572,11 +695,13 @@ def render_report(
         "- UNSUPPORTED exige evidencias positivas de que os mecanismos avaliados nao estao disponiveis.",
         "- UNKNOWN e usado quando configuracao, leitura ou mapeamento do backing nao permite conclusao segura.",
         "- PARTIAL indica dispositivos de backing com estados conhecidos diferentes.",
+        "- Montagens overlay/FUSE logicas sao contadas separadamente; os filesystems locais de backing continuam na enumeracao de mountinfo.",
+        "- Mounts locais nao resolvidos, loops/file-backed e topologia Btrfs incompleta impedem conclusao positiva.",
         "- O diagnostico nao comprova que o peso esteja propagado ate cada unidade; isso depende tambem da hierarquia cgroup observada separadamente.",
         "- RESULTADO_GLOBAL PASS indica coleta estrutural completa, nao disponibilidade de enforcement.",
         "",
-    ])
-
+    ]
+    return "\n".join(lines)
 
 def collect() -> str:
     if os.getuid() == 0 or os.geteuid() == 0:
@@ -586,17 +711,35 @@ def collect() -> str:
     seeds: set[tuple[int, int]] = set()
     has_btrfs = False
     topology_complete = False
+    mount_stats = {
+        "mountinfo_entries_total": 0,
+        "mountinfo_block_entries_total": 0,
+        "mountinfo_pseudo_remote_skipped_total": 0,
+        "mountinfo_logical_skipped_total": 0,
+        "mountinfo_btrfs_synthetic_total": 0,
+        "mountinfo_unresolved_local_total": 0,
+        "mountinfo_malformed_total": 0,
+    }
+    btrfs_stats = {
+        "btrfs_filesystems_total": 0,
+        "btrfs_devices_declared_total": 0,
+        "btrfs_device_paths_reported_total": 0,
+        "btrfs_device_paths_valid_total": 0,
+        "btrfs_inventory_errors_total": 0,
+    }
+    btrfs_inventory_complete = True
     btrfs_state = "NOT_REQUIRED"
     if mount_state == "PASS":
-        seeds, has_btrfs, topology_complete = parse_mountinfo(mountinfo)
+        seeds, has_btrfs, topology_complete, mount_stats = parse_mountinfo_detailed(mountinfo)
 
     if has_btrfs:
         btrfs_state, btrfs_output = run_btrfs_show()
         if btrfs_state == "PASS":
-            btrfs_devices, btrfs_complete = parse_btrfs_show(btrfs_output)
+            btrfs_devices, btrfs_inventory_complete, btrfs_stats = parse_btrfs_show_detailed(btrfs_output)
             seeds.update(btrfs_devices)
-            topology_complete = topology_complete and btrfs_complete and bool(btrfs_devices)
+            topology_complete = topology_complete and btrfs_inventory_complete and bool(btrfs_devices)
         else:
+            btrfs_inventory_complete = False
             topology_complete = False
 
     config_state, config = read_kernel_config()
@@ -615,13 +758,16 @@ def collect() -> str:
         qos=qos,
         io_controller=io_controller,
     )
+    result["mount_stats"] = mount_stats
+    result["btrfs_stats"] = btrfs_stats
+    result["btrfs_inventory_complete"] = btrfs_inventory_complete
     complete = (
         mount_state == "PASS"
         and result["topology_complete"]
         and config_state == "PASS"
         and controller_read == "PASS"
         and io_controller in {"YES", "NO"}
-        and (not has_btrfs or btrfs_state == "PASS")
+        and (not has_btrfs or (btrfs_state == "PASS" and btrfs_inventory_complete))
     )
     return render_report(
         collected_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
