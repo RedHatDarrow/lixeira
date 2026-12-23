@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.80  
+**Versão:** 1.81  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -125,7 +125,8 @@ setup/
 │       ├── 019_status_correcao_coletor_013_2026-12-22.md (correção da coleta diagnóstica)
 │       ├── 020_status_correcao_preflight_coletor_013_2026-12-22.md (correção do agregador do preflight legado)
 │       ├── 021_status_handoff_transicao_legacy_identity_2026-12-22.md (handoff TTY para migração e pós-verificação)
-│       └── 022_status_consolidacao_transicao_identity_v3_2026-12-22.md (resultado do relatório 017 e consolidação)
+│       ├── 022_status_consolidacao_transicao_identity_v3_2026-12-22.md (resultado do relatório 017 e consolidação)
+│       └── 023_status_ci_consolidacao_identity_v3_2026-12-22.md (CI #125 aprovada: 374 testes em Python 3.12 e 3.14)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -1693,6 +1694,7 @@ oomctl --no-pager dump
 | 1.78 | 22/12/2026 | Corrige falso bloqueio do coletor 013: o agregador passa a exigir `EXACT_LEGACY_SCHEMA` explicitamente, preserva os gates read-only e privados, adiciona quatro regressões e reserva o relatório 016 para a nova coleta. |
 
 | 1.79 | 22/12/2026 | Prepara novo handoff TTY após o preflight 016 PASS: falhas transacionais recebem códigos sanitizados, wrapper preserva exit code e coletor 013 gera relatório 017 com estado pós-migração; sem recover/rollback automático. |
-| 1.80 | 22/12/2026 | Registra o resultado do handoff executado: relatório 017 com migração exit 0, manifesto IDENTITY_V3, journal COMMITTED, status/dry-run/snapshot PASS e limites NOT_RUN/NOT_MEASURED. Atualiza o estado corrente, corrige o cabeçalho do transactor integrado à fase 08 e remove NEXT.sh consumido; catálogo TOML preservado. CI desta consolidação pendente. |
+| 1.80 | 22/12/2026 | Registra o resultado do handoff executado: relatório 017 com migração exit 0, manifesto IDENTITY_V3, journal COMMITTED, status/dry-run/snapshot PASS e limites NOT_RUN/NOT_MEASURED. Atualiza o estado corrente, corrige o cabeçalho do transactor integrado à fase 08 e remove NEXT.sh consumido; catálogo TOML preservado. |
+| 1.81 | 22/12/2026 | Registra a aprovação da CI #125 para a consolidação Identity V3: 374 testes PASS em Python 3.12 e 374 em Python 3.14, compileall e verificações de sintaxe Bash/entrypoint PASS. NEXT.sh permanece ausente; nenhum comando de host ou alteração de política foi necessário. |
 
 **Fim da especificação mestre do projeto setup.**
