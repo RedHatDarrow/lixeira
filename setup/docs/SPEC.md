@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.87  
+**Versão:** 1.88  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -873,6 +873,16 @@ A contagem correta é:
 - o manifesto identity-v3 é uma operação separada `UPDATE`, não integra o dicionário de drop-ins retornado por `build_desired()`.
 
 Assim, o contrato agregado de `sync --dry-run` permanece `CREATE=4, KEEP=9, UPDATE=1, REMOVE=0`. O coletor e o código de produção não mudam; somente a asserção do teste passa de 14 para 13. Nenhum comando de host foi executado e `NEXT.sh` continua ausente. O reteste CI desta correção é obrigatório antes de publicar o handoff read-only.
+
+### 8.38 CI aprovada do preflight de scopes
+
+A revisão da contagem do plano passou na CI #132, workflow [51224769195](https://github.com/RedHatDarrow/lixeira/actions/runs/51224769195). Os dois jobs concluíram com sucesso: 391 testes em Python 3.12 e 391 em Python 3.14; compilação Python, sintaxe Bash e validação do entrypoint também passaram.
+
+O teste confirma 13 arquivos de drop-in produzidos por `build_desired()`. A operação `UPDATE` do manifesto identity-v3 é separada; por isso, o contrato de plano continua `CREATE=4, KEEP=9, UPDATE=1, REMOVE=0`.
+
+A preparação do handoff host está concluída. O próximo e último commit antes da intervenção adicionará `NEXT.sh`, que executará exclusivamente `tools/info/014_preflight_catalogo_scopes_readonly.py`. O coletor usa somente `sync --status` e `sync --dry-run`, compara snapshots e grava relatório agregado. Não instala nem recarrega systemd.
+
+Após o commit com `NEXT.sh`, não publicar novos commits até receber e revisar o relatório host. A instalação identity-v3, caso o preflight retorne PASS e seu plano seja revisado, exigirá outro handoff explícito.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1791,6 +1801,7 @@ oomctl --no-pager dump
 | 1.84 | 22/12/2026 | Registra a fotografia host 013 com variante Chromium confirmada, Dolphin/Kitty/Vivaldi observados e Kando alinhado; cadastra quatro padrões específicos de scope no TOML, inclui Chromium no grupo graphical e adiciona testes do matcher e dos drop-ins esperados. KIO/Ghostty/Firefox permanecem sem inferências; validação dry-run host pendente. |
 | 1.85 | 22/12/2026 | Corrige expectativa histórica do teste do coletor 012 após Dolphin passar a ter scope explícito no catálogo. A CI inicial #129 identificou somente essa asserção desatualizada (379 testes, um erro em cada versão); o reteste ficou aprovado na CI #130 com 379 testes em ambas as versões. Remove o NEXT.sh consumido antes de preparar o novo coletor de dry-run. |
 | 1.86 | 22/12/2026 | Especifica e implementa o coletor read-only 014 para validar os quatro mapeamentos, sync --status/--dry-run, plano 4 CREATE/9 KEEP/1 UPDATE/0 REMOVE e snapshot antes/depois. Nenhum comando de host foi executado; CI do novo coletor e handoff ainda pendentes. |
-| 1.87 | 22/12/2026 | Corrige a asserção do coletor 014: build_desired gera 13 drop-ins (nove KEEP e quatro CREATE); o UPDATE do manifesto é uma operação separada. A CI #131 identificou apenas essa expectativa incorreta, e o reteste está pendente. Nenhum host command ou alteração de produção foi realizado. |
+| 1.87 | 22/12/2026 | Corrige a asserção do coletor 014: build_desired gera 13 drop-ins (nove KEEP e quatro CREATE); o UPDATE do manifesto é uma operação separada. A CI #131 identificou apenas essa expectativa incorreta, e o reteste ficou aprovado na CI #132 com 391 testes por versão. Nenhum comando host ou alteração de produção foi realizado. |
+| 1.88 | 22/12/2026 | Registra a CI #132 aprovada (391 testes em Python 3.12 e 3.14, compileall e sintaxe Bash/entrypoint) e prepara handoff read-only para sync --status/--dry-run e snapshot do plano 4 CREATE/9 KEEP/1 UPDATE/0 REMOVE. O NEXT.sh será adicionado no commit final separado. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -33,6 +33,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/027_status_correcao_teste_catalogo_scopes_2026-12-22.md](stats/027_status_correcao_teste_catalogo_scopes_2026-12-22.md): registra a expectativa antiga no teste do coletor, a falha inicial da CI #129 e a correção para as quatro regras atuais.
 - [stats/028_status_ci_correcao_e_preflight_scopes_2026-12-22.md](stats/028_status_ci_correcao_e_preflight_scopes_2026-12-22.md): registra CI #130 aprovada e o coletor read-only 014 para conferir o plano de sincronização do catálogo antes da instalação.
 - [stats/029_status_contagem_dropins_preflight_scopes_2026-12-22.md](stats/029_status_contagem_dropins_preflight_scopes_2026-12-22.md): documenta a falha única da CI #131, a distinção entre 13 drop-ins desejados e o UPDATE do manifesto e a correção da asserção.
+- [stats/030_status_ci_preflight_scopes_2026-12-22.md](stats/030_status_ci_preflight_scopes_2026-12-22.md): registra CI #132 aprovada e a preparação final do handoff somente leitura do plano de sincronização.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 

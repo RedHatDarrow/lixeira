@@ -510,3 +510,6 @@ The corrected CI #101 (`51166763538`) passed 330 tests in Python 3.12 and 330 in
 ## Preflight read-only do catálogo de scopes
 
 O coletor `tools/info/014_preflight_catalogo_scopes_readonly.py` valida os quatro padrões registrados no TOML com o matcher de produção, executa somente `08_app_policy.py sync --status` e `sync --dry-run`, resume o plano por contagens e compara snapshots antes/depois. Seu relatório `log/info/018_fase09_preflight_catalogo_scopes_<timestamp>.txt` não registra paths, nomes de unidade, conteúdo, hashes nem saída bruta. O contrato esperado é quatro CREATE, nove KEEP, um UPDATE do manifesto e nenhum REMOVE. Um PASS não instala política; a instalação exige um handoff separado.
+
+
+A CI #132 do preflight 014 passou com 391 testes em Python 3.12 e 391 em Python 3.14, além de compileall e verificações Bash/entrypoint. O contrato do plano é quatro CREATE, nove KEEP, um UPDATE do manifesto e nenhum REMOVE. O handoff seguinte executará somente esse coletor como usuário normal; a instalação não faz parte da coleta e exigirá um handoff próprio após a revisão do relatório.
