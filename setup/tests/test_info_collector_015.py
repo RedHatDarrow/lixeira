@@ -5,9 +5,10 @@ import os
 import stat
 import sys
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 PROJECT = Path(__file__).resolve().parents[1]
 COLLECTOR_PATH = PROJECT / "tools" / "info" / "015_instalar_catalogo_scopes.py"
@@ -236,6 +237,66 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
         }
         report = MODULE.render_report(**args)
         self.assertIn("RESULTADO_GLOBAL: REVIEW_REQUIRED", report)
+
+    def test_collect_passes_manager_state_and_blocks_install_when_manager_probe_fails(self) -> None:
+        applications = [
+            {"scope_units": [f"synthetic-{index}"]} if index < 5 else {"scope_units": []}
+            for index in range(11)
+        ]
+        catalogue = {"applications": applications}
+        phase08 = SimpleNamespace(identify_pending=lambda _catalogue: [])
+        desired = {f"dropin-{index}": "" for index in range(13)}
+        capture = Mock(
+            side_effect=[
+                ("PASS", {"snapshot": "stable"}),
+                ("PASS", {"snapshot": "stable"}),
+            ]
+        )
+        base = SimpleNamespace(
+            load_catalogue=lambda: ("PASS", phase08, catalogue),
+            validate_scope_mapping=lambda _module, _catalogue: ("PASS", desired),
+            snapshot_targets=lambda _module, _desired: {Path("/synthetic/snapshot")},
+            capture_snapshot=capture,
+            identity_journal_state=lambda _output: "COMMITTED",
+            parse_action_counts=lambda _output: {
+                "CREATE": 4,
+                "KEEP": 9,
+                "UPDATE": 1,
+                "REMOVE": 0,
+            },
+            plan_contract_state=lambda _counts: "PASS",
+        )
+        commands = Mock(
+            side_effect=[
+                MODULE.CommandResult(0, "synthetic status"),
+                MODULE.CommandResult(0, "synthetic dry-run"),
+            ]
+        )
+
+        with (
+            patch.dict(MODULE.os.environ, {"HOME": "/synthetic/home"}, clear=True),
+            patch.object(MODULE.os, "getuid", return_value=1000),
+            patch.object(MODULE.os, "geteuid", return_value=1000),
+            patch.object(MODULE.pwd, "getpwuid", return_value=SimpleNamespace(pw_dir="/synthetic/home")),
+            patch.object(MODULE, "load_preflight_module", return_value=base),
+            patch.object(MODULE, "installation_environment", return_value={"HOME": "/synthetic/home"}),
+            patch.object(MODULE, "runtime_directory_state", return_value="READY"),
+            patch.object(MODULE, "user_manager_connection_state", return_value="FAIL"),
+            patch.object(MODULE, "terminal_state", return_value="READY"),
+            patch.object(MODULE, "run_command", commands),
+        ):
+            report, terminal_output = MODULE.collect()
+
+        self.assertIn("user_manager_connection: FAIL", report)
+        self.assertIn("installation_gate: BLOCKED", report)
+        self.assertIn("install_attempted: NO", report)
+        self.assertIn("phase08_install: NOT_RUN", report)
+        self.assertEqual(terminal_output, "")
+        self.assertEqual(commands.call_count, 2)
+        self.assertEqual(
+            [call.args[0][-1] for call in commands.call_args_list],
+            ["--status", "--dry-run"],
+        )
 
     def test_write_report_creates_private_file(self) -> None:
         with TemporaryDirectory() as temporary:

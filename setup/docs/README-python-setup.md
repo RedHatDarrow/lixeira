@@ -521,3 +521,7 @@ O coletor tools/info/015_instalar_catalogo_scopes.py é um handoff separado da c
 O coletor faz pós-verificação por sync --status, journal, contagem dos 13 drop-ins EXACT e snapshot; grava apenas estados agregados em log/info/019_fase09_instalacao_catalogo_scopes_<timestamp>.txt. Não executa rollback/recover/migrate-legacy. A saída da CLI da instalação é exibida no terminal, mas nunca gravada no relatório. Unidades que já estavam carregadas podem exigir reinício dos aplicativos para receber as novas propriedades.
 
 A CI #139 do instalador 015 passou em Python 3.12 e 3.14 com 402 testes por versão, compileall e verificações Bash/entrypoint. O gate inclui a consulta read-only systemctl --user --no-pager show-environment e bloqueia instalação sem conexão com o user manager. O handoff host ainda não foi publicado; nenhum sync --install foi executado.
+
+## Correção do primeiro handoff de instalação
+
+A primeira execução de NEXT.sh terminou com TypeError porque collect() não passava manager_connection_state à primeira chamada de install_gate_state(). A exceção acontecia antes do bloco sync --install; a tentativa não instalou drop-ins nem recarregou o user manager. O coletor foi corrigido e um teste de fluxo confirma que um gate bloqueado chama apenas sync --status e sync --dry-run e nunca sync --install. A CI e o novo handoff estão pendentes.

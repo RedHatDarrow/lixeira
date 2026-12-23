@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.91  
+**Versão:** 1.92  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -910,6 +910,16 @@ O coletor tools/info/015_instalar_catalogo_scopes.py e seus testes foram validad
 A revisão adicionou uma consulta somente leitura systemctl --user --no-pager show-environment. O gate exige que o comando responda com sucesso, além de confirmar um XDG_RUNTIME_DIR real, privado e pertencente ao usuário. A saída do ambiente do user manager é descartada e nunca integra o relatório. Sem essa conexão, sem TTY ou diante de qualquer divergência do catálogo/plano/snapshot, o instalador não chama sync --install.
 
 O estado desta revisão ainda é preparação: nenhum comando de instalação foi executado no host. O handoff raiz NEXT.sh permanece ausente até o commit final separado, depois da CI desta documentação.
+
+
+
+### 8.41 Correção do gate antes da instalação
+
+A primeira execução host do NEXT.sh do instalador 015 terminou com TypeError. A causa foi uma chamada incompleta a install_gate_state() em collect(): o resultado já obtido de user_manager_connection_state não era passado pelo argumento obrigatório manager_connection_state.
+
+A chamada ocorria antes da condição if gate == READY e antes do bloco que invoca sync --install. Portanto, essa execução não chamou a instalação, não iniciou a transação identity-v3 e não executou daemon-reload. Nenhum relatório 019 foi criado. Não repetir o NEXT.sh antigo.
+
+A correção passa manager_connection_state para o gate. O teste de regressão executa collect() com os pré-requisitos simulados e a consulta do user manager em FAIL; confirma installation_gate: BLOCKED, install_attempted: NO e que só as consultas sync --status e sync --dry-run foram chamadas. A CI desta correção precisa passar antes de publicar um novo handoff final.
 
 
 ## 9. zram e parâmetros de memória do kernel
@@ -1834,5 +1844,6 @@ oomctl --no-pager dump
 | 1.89 | 22/12/2026 | Registra o preflight host 018 PASS e especifica o instalador 015: gate read-only imediato, uma chamada transacional sync --install e pós-verificação agregada; ressalva que unidades já carregadas podem exigir reinício. |
 | 1.90 | 22/12/2026 | Endurece o gate do instalador de scopes com uma consulta somente leitura systemctl --user show-environment; a criação de drop-ins só começa quando o user manager responde, além da validação do XDG_RUNTIME_DIR. |
 | 1.91 | 22/12/2026 | Registra a CI #139 aprovada do instalador 015: 402 testes em Python 3.12 e 3.14, compileall e verificações de sintaxe/entrypoint. A instalação host ainda não foi executada; handoff NEXT.sh será commit final. |
+| 1.92 | 23/12/2026 | Registra a falha TypeError do primeiro handoff 015, identifica o argumento manager_connection_state ausente antes do bloco de instalação, corrige o gate e adiciona regressão que prova que gate bloqueado não chama sync --install. CI e novo handoff pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

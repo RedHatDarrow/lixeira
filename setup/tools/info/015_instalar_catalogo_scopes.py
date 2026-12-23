@@ -453,6 +453,7 @@ def collect() -> tuple[str, str]:
         plan_state=plan_state,
         snapshot_state=pre_snapshot_state,
         runtime_state=runtime_state,
+        manager_connection_state=manager_connection_state,
         terminal=terminal,
     )
 
