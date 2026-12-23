@@ -210,6 +210,16 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertTrue(complete)
 
 
+    def test_empty_stats_factories_seed_every_reason_counter(self) -> None:
+        mount_stats = MODULE.empty_mountinfo_stats()
+        btrfs_stats = MODULE.empty_btrfs_stats()
+        self.assertTrue(mount_stats)
+        self.assertTrue(btrfs_stats)
+        self.assertTrue(all(value == 0 for value in mount_stats.values()))
+        self.assertTrue(all(value == 0 for value in btrfs_stats.values()))
+        self.assertIn("mountinfo_unresolved_device_entry_missing_total", mount_stats)
+        self.assertIn("btrfs_inventory_path_missing_total", btrfs_stats)
+
     def test_read_bytes_preserves_permission_denied_state(self) -> None:
         with patch.object(MODULE.os, "open", side_effect=PermissionError):
             state, content = MODULE.read_bytes(Path("/not/read"), 32)

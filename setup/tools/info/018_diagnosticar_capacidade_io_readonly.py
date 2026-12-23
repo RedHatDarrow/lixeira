@@ -366,7 +366,15 @@ LOGICAL_FILESYSTEMS = frozenset({"overlay", "fuse"})
 
 
 def empty_mountinfo_stats() -> dict[str, int]:
-    stats = empty_mountinfo_stats()
+    stats = {
+        "mountinfo_entries_total": 0,
+        "mountinfo_block_entries_total": 0,
+        "mountinfo_pseudo_remote_skipped_total": 0,
+        "mountinfo_logical_skipped_total": 0,
+        "mountinfo_btrfs_synthetic_total": 0,
+        "mountinfo_unresolved_local_total": 0,
+        "mountinfo_malformed_total": 0,
+    }
     stats.update({counter: 0 for counter in MOUNTINFO_REASON_COUNTERS.values()})
     return stats
 
