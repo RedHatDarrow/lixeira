@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.90  
+**Versão:** 1.91  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -900,6 +900,16 @@ Somente quando todos os gates passam, o coletor chama uma única vez 08_app_poli
 Depois da chamada, o coletor executa apenas sync --status, verifica journal COMMITTED, treze drop-ins registrados e treze estados EXACT, captura snapshot pós-instalação e grava relatório agregado log/info/019_fase09_instalacao_catalogo_scopes_<timestamp>.txt. Não grava paths, nomes de unidades, conteúdo, hashes, geração, PIDs ou saídas brutas. O coletor não chama rollback, recover, migrate-legacy ou comandos systemd diretamente. Se a fase 08 falhar, ela pode executar sua própria compensação transacional; o coletor não tenta recuperação automática.
 
 Unidades carregadas antes da sincronização podem continuar com propriedades efetivas antigas, embora os drop-ins estejam instalados e o daemon-reload tenha concluído. A validação da fase 08 emite avisos agregados; reiniciar os aplicativos afetados é necessário para que novas instâncias recebam a política. Um relatório PASS não afirma que processos em execução foram movidos retroativamente.
+
+
+
+### 8.40 CI aprovada do instalador controlado da fase 09
+
+O coletor tools/info/015_instalar_catalogo_scopes.py e seus testes foram validados na CI #139 (run 51232385850). Os jobs Python 3.12 e Python 3.14 concluíram com sucesso, com 402 testes em cada versão, compileall, sintaxe Bash e validação do entrypoint.
+
+A revisão adicionou uma consulta somente leitura systemctl --user --no-pager show-environment. O gate exige que o comando responda com sucesso, além de confirmar um XDG_RUNTIME_DIR real, privado e pertencente ao usuário. A saída do ambiente do user manager é descartada e nunca integra o relatório. Sem essa conexão, sem TTY ou diante de qualquer divergência do catálogo/plano/snapshot, o instalador não chama sync --install.
+
+O estado desta revisão ainda é preparação: nenhum comando de instalação foi executado no host. O handoff raiz NEXT.sh permanece ausente até o commit final separado, depois da CI desta documentação.
 
 
 ## 9. zram e parâmetros de memória do kernel
@@ -1823,5 +1833,6 @@ oomctl --no-pager dump
 | 1.88 | 22/12/2026 | Registra a CI #132 aprovada (391 testes em Python 3.12 e 3.14, compileall e sintaxe Bash/entrypoint) e prepara handoff read-only para sync --status/--dry-run e snapshot do plano 4 CREATE/9 KEEP/1 UPDATE/0 REMOVE. O NEXT.sh será adicionado no commit final separado. |
 | 1.89 | 22/12/2026 | Registra o preflight host 018 PASS e especifica o instalador 015: gate read-only imediato, uma chamada transacional sync --install e pós-verificação agregada; ressalva que unidades já carregadas podem exigir reinício. |
 | 1.90 | 22/12/2026 | Endurece o gate do instalador de scopes com uma consulta somente leitura systemctl --user show-environment; a criação de drop-ins só começa quando o user manager responde, além da validação do XDG_RUNTIME_DIR. |
+| 1.91 | 22/12/2026 | Registra a CI #139 aprovada do instalador 015: 402 testes em Python 3.12 e 3.14, compileall e verificações de sintaxe/entrypoint. A instalação host ainda não foi executada; handoff NEXT.sh será commit final. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -39,3 +39,4 @@ A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<d
 
 Os relatórios ficam separados: `tools/migration/` grava em `log/migration/`; coletores sanitizados em `tools/info/` gravam em `log/info/`. Não editar relatórios antigos nem incluir credenciais/dados pessoais.
 - [stats/031_status_preparacao_instalacao_scopes_2026-12-22.md](stats/031_status_preparacao_instalacao_scopes_2026-12-22.md): registra o preflight host PASS e a preparação do instalador transacional com pós-verificação sanitizada; CI e handoff de instalação ainda pendentes.
+- [stats/032_status_ci_instalador_scopes_2026-12-22.md](stats/032_status_ci_instalador_scopes_2026-12-22.md): registra a CI #139 aprovada para o instalador 015, o gate de conexão com user manager e a preparação do último handoff.
