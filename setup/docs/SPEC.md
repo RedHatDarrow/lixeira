@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.92  
-**Data:** 22/12/2026  
+**Versão:** 1.93  
+**Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -126,7 +126,18 @@ setup/
 │       ├── 020_status_correcao_preflight_coletor_013_2026-12-22.md (correção do agregador do preflight legado)
 │       ├── 021_status_handoff_transicao_legacy_identity_2026-12-22.md (handoff TTY para migração e pós-verificação)
 │       ├── 022_status_consolidacao_transicao_identity_v3_2026-12-22.md (resultado do relatório 017 e consolidação)
-│       └── 023_status_ci_consolidacao_identity_v3_2026-12-22.md (CI #125 aprovada: 374 testes em Python 3.12 e 3.14)
+│       ├── 023_status_ci_consolidacao_identity_v3_2026-12-22.md (CI #125 aprovada)
+│       ├── 024_status_identificacao_variantes_scopes_2026-12-22.md
+│       ├── 025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md
+│       ├── 026_status_auditoria_e_mapeamento_scopes_2026-12-22.md
+│       ├── 027_status_correcao_teste_catalogo_scopes_2026-12-22.md
+│       ├── 028_status_ci_correcao_e_preflight_scopes_2026-12-22.md
+│       ├── 029_status_contagem_dropins_preflight_scopes_2026-12-22.md
+│       ├── 030_status_ci_preflight_scopes_2026-12-22.md
+│       ├── 031_status_preparacao_instalacao_scopes_2026-12-22.md
+│       ├── 032_status_ci_instalador_scopes_2026-12-22.md
+│       ├── 033_status_correcao_typeerror_instalador_scopes_2026-12-23.md
+│       └── 034_status_ci_correcao_gate_instalador_scopes_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -921,6 +932,15 @@ A chamada ocorria antes da condição if gate == READY e antes do bloco que invo
 
 A correção passa manager_connection_state para o gate. O teste de regressão executa collect() com os pré-requisitos simulados e a consulta do user manager em FAIL; confirma installation_gate: BLOCKED, install_attempted: NO e que só as consultas sync --status e sync --dry-run foram chamadas. A CI desta correção precisa passar antes de publicar um novo handoff final.
 
+
+
+### 8.42 CI aprovada da correção do gate do instalador 015
+
+A correção do argumento manager_connection_state e o teste de regressão passaram na CI #142 (run 51237212095). Os jobs Python 3.12 e 3.14 concluíram com sucesso, com 403 testes em cada versão, além de compileall, sintaxe Bash e validação do entrypoint.
+
+O teste exercita collect() com todos os pré-requisitos simulados e o user manager indisponível. Confirma que o gate fica BLOCKED, install_attempted permanece NO e apenas sync --status/sync --dry-run são chamados; sync --install não aparece na sequência. O erro do handoff anterior foi anterior ao bloco de instalação, portanto nenhuma aplicação de política ocorreu naquela tentativa.
+
+A correção está validada, mas não se reutiliza o NEXT.sh anterior. O handoff atualizado será publicado em commit separado e será o último commit antes da nova execução host.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1845,5 +1865,6 @@ oomctl --no-pager dump
 | 1.90 | 22/12/2026 | Endurece o gate do instalador de scopes com uma consulta somente leitura systemctl --user show-environment; a criação de drop-ins só começa quando o user manager responde, além da validação do XDG_RUNTIME_DIR. |
 | 1.91 | 22/12/2026 | Registra a CI #139 aprovada do instalador 015: 402 testes em Python 3.12 e 3.14, compileall e verificações de sintaxe/entrypoint. A instalação host ainda não foi executada; handoff NEXT.sh será commit final. |
 | 1.92 | 23/12/2026 | Registra a falha TypeError do primeiro handoff 015, identifica o argumento manager_connection_state ausente antes do bloco de instalação, corrige o gate e adiciona regressão que prova que gate bloqueado não chama sync --install. CI e novo handoff pendentes. |
+| 1.93 | 23/12/2026 | Registra a CI #142 aprovada da correção do gate: 403 testes em Python 3.12 e 3.14; a regressão confirma que um gate BLOCKED não chama sync --install. Novo NEXT.sh será publicado separadamente como último commit. |
 
 **Fim da especificação mestre do projeto setup.**

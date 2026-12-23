@@ -525,3 +525,5 @@ A CI #139 do instalador 015 passou em Python 3.12 e 3.14 com 402 testes por vers
 ## Correção do primeiro handoff de instalação
 
 A primeira execução de NEXT.sh terminou com TypeError porque collect() não passava manager_connection_state à primeira chamada de install_gate_state(). A exceção acontecia antes do bloco sync --install; a tentativa não instalou drop-ins nem recarregou o user manager. O coletor foi corrigido e um teste de fluxo confirma que um gate bloqueado chama apenas sync --status e sync --dry-run e nunca sync --install. A CI e o novo handoff estão pendentes.
+
+A correção do primeiro handoff passou na CI #142: 403 testes em Python 3.12 e 403 em Python 3.14, compileall e verificações Bash/entrypoint. O teste de fluxo confirma que a falha da consulta do user manager bloqueia a instalação e que somente sync --status/sync --dry-run são chamados. O novo handoff será publicado separadamente como último commit.
