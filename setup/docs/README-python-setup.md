@@ -505,3 +505,8 @@ runner for tests, in-memory compilation, and phase-01/phase-02
 The phase-08 collector 010 now treats the legacy status marker `OK` as `EXACT` when counting managed drop-ins. This reflects the production `_legacy_status()` output without accepting free-form text or changing the phase-08 component. The dedicated regression is covered by the next CI run.
 
 The corrected CI #101 (`51166763538`) passed 330 tests in Python 3.12 and 330 in Python 3.14. The maintenance tool passed workflow #98 (`51165813202`) with 329 tests in both versions; removal of the previous `NEXT.sh` passed workflow #99. The final handoff adds root-level `NEXT.sh` as the last commit. From the repository root, run `./NEXT.sh` as the regular user without sudo. It first applies the guarded, non-recursive directory-mode correction and then runs collector 010 for `sync --status`/`sync --dry-run`. Do not use chown, recursive chmod, install, rollback, systemd, Polkit or the central runner. No further commit will be made until the host reports are reviewed.
+
+
+## Preflight read-only do catálogo de scopes
+
+O coletor `tools/info/014_preflight_catalogo_scopes_readonly.py` valida os quatro padrões registrados no TOML com o matcher de produção, executa somente `08_app_policy.py sync --status` e `sync --dry-run`, resume o plano por contagens e compara snapshots antes/depois. Seu relatório `log/info/018_fase09_preflight_catalogo_scopes_<timestamp>.txt` não registra paths, nomes de unidade, conteúdo, hashes nem saída bruta. O contrato esperado é quatro CREATE, nove KEEP, um UPDATE do manifesto e nenhum REMOVE. Um PASS não instala política; a instalação exige um handoff separado.

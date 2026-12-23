@@ -41,3 +41,6 @@ O relatório 017_fase08_migracao_identity_<timestamp>.txt registra o código de 
 
 
 A revisão do coletor de scopes acrescenta distribuições de variantes usando somente códigos enumerados: quatro formas de scope Chromium, duas de Firefox e dois templates de serviço Firefox. O relatório não preserva nomes de unidades nem identificadores dinâmicos; valores inesperados ficam no bucket `UNCLASSIFIED`. A coleta continua limitada a unidades systemd allowlisted e não enumera processos KIO.
+
+
+O coletor `014_preflight_catalogo_scopes_readonly.py` gera `018_fase09_preflight_catalogo_scopes_<timestamp>.txt`. Ele valida os quatro padrões de scope pelo matcher real, executa somente `sync --status`/`sync --dry-run`, registra contagens agregadas das ações e compara snapshots de catálogo, manifesto, journal, drop-ins e diretórios envolvidos. Saída bruta, nomes de arquivos/unidades, caminhos, hashes e identificadores são descartados. Não executa install, rollback, recovery ou daemon-reload.
