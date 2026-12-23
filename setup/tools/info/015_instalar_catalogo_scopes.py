@@ -88,6 +88,14 @@ def terminal_state() -> str:
         return "NOT_INTERACTIVE"
 
 
+def user_manager_connection_state(env: dict[str, str]) -> str:
+    result = run_command(
+        ["systemctl", "--user", "--no-pager", "show-environment"],
+        env=env,
+    )
+    return command_state(result)
+
+
 def phase_command_argv(mode: str) -> list[str]:
     flags = {
         "status": "--status",
@@ -168,6 +176,7 @@ def install_gate_state(
     plan_state: str,
     snapshot_state: str,
     runtime_state: str,
+    manager_connection_state: str,
     terminal: str,
 ) -> str:
     required = (
@@ -181,6 +190,7 @@ def install_gate_state(
         plan_state == "PASS",
         snapshot_state == "PASS",
         runtime_state == "READY",
+        manager_connection_state == "PASS",
         terminal == "READY",
     )
     return "READY" if all(required) else "BLOCKED"
@@ -197,6 +207,7 @@ def render_report(
     desired_dropin_count: int,
     pending_application_count: int,
     runtime_state: str,
+    manager_connection_state: str,
     terminal: str,
     pre_status_state: str,
     pre_identity_state: str,
@@ -226,6 +237,7 @@ def render_report(
         plan_state=plan_state,
         snapshot_state=pre_snapshot_state,
         runtime_state=runtime_state,
+        manager_connection_state=manager_connection_state,
         terminal=terminal,
     )
     overall = (
@@ -255,6 +267,7 @@ def render_report(
             f"desired_dropin_count: {desired_dropin_count}",
             f"pending_application_count: {pending_application_count}",
             f"user_manager_runtime_directory: {runtime_state}",
+            f"user_manager_connection: {manager_connection_state}",
             f"interactive_terminal: {terminal}",
             "",
             "FASE 08 — PRÉ-INSTALAÇÃO READ-ONLY",
@@ -305,7 +318,7 @@ def render_report(
             "RESULTADO_GLOBAL: " + ("PASS" if overall else "REVIEW_REQUIRED"),
             "",
             "INTERPRETAÇÃO",
-            "- O gate repete status/dry-run imediatamente antes da instalação e exige o plano 4 CREATE, 9 KEEP, 1 UPDATE e 0 REMOVE.",
+            "- O gate repete status/dry-run imediatamente antes da instalação, consulta show-environment do systemd --user e exige o plano 4 CREATE, 9 KEEP, 1 UPDATE e 0 REMOVE.",
             "- sync --install é chamado no máximo uma vez; a transação identity-v3 valida os objetos por identidade e executa daemon-reload/validação de unidades.",
             "- Em caso de falha, a fase 08 pode compensar a própria transação; este coletor não chama rollback nem recovery.",
             "- Unidades já carregadas antes da sincronização podem manter propriedades antigas; os avisos são contados, não identificados. Reinicie os aplicativos afetados para aplicar a política às novas instâncias.",
@@ -367,6 +380,7 @@ def collect() -> tuple[str, str]:
     base = load_preflight_module()
     env = installation_environment(home, base)
     runtime_state = runtime_directory_state(env)
+    manager_connection_state = user_manager_connection_state(env)
     terminal = terminal_state()
 
     catalogue_state, module, catalogue = base.load_catalogue()

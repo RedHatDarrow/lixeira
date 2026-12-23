@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.89  
+**Versão:** 1.90  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -893,7 +893,7 @@ O coletor tools/info/015_instalar_catalogo_scopes.py é o handoff dedicado de in
 - sync --status, com journal identity-v3 COMMITTED;
 - sync --dry-run, exigindo CREATE=4, KEEP=9, UPDATE=1, REMOVE=0;
 - snapshot inalterado entre as consultas somente leitura;
-- execução como usuário normal, em terminal interativo e com XDG_RUNTIME_DIR real, privado e pertencente ao usuário.
+- execução como usuário normal, em terminal interativo, com XDG_RUNTIME_DIR real, privado e pertencente ao usuário e consulta read-only systemctl --user show-environment confirmando conexão com o user manager.
 
 Somente quando todos os gates passam, o coletor chama uma única vez 08_app_policy.py sync --install, com stdin fechado e ambiente mínimo acrescido apenas do contexto necessário do user manager. A CLI da fase 08 preserva a transação identity-v3: valida identidade dos objetos, aplica os quatro novos drop-ins e o UPDATE do manifesto, solicita systemctl --user daemon-reload e valida as unidades carregadas. A saída da CLI pode ser exibida no terminal, mas não é gravada no relatório.
 
@@ -1822,5 +1822,6 @@ oomctl --no-pager dump
 | 1.87 | 22/12/2026 | Corrige a asserção do coletor 014: build_desired gera 13 drop-ins (nove KEEP e quatro CREATE); o UPDATE do manifesto é uma operação separada. A CI #131 identificou apenas essa expectativa incorreta, e o reteste ficou aprovado na CI #132 com 391 testes por versão. Nenhum comando host ou alteração de produção foi realizado. |
 | 1.88 | 22/12/2026 | Registra a CI #132 aprovada (391 testes em Python 3.12 e 3.14, compileall e sintaxe Bash/entrypoint) e prepara handoff read-only para sync --status/--dry-run e snapshot do plano 4 CREATE/9 KEEP/1 UPDATE/0 REMOVE. O NEXT.sh será adicionado no commit final separado. |
 | 1.89 | 22/12/2026 | Registra o preflight host 018 PASS e especifica o instalador 015: gate read-only imediato, uma chamada transacional sync --install e pós-verificação agregada; ressalva que unidades já carregadas podem exigir reinício. |
+| 1.90 | 22/12/2026 | Endurece o gate do instalador de scopes com uma consulta somente leitura systemctl --user show-environment; a criação de drop-ins só começa quando o user manager responde, além da validação do XDG_RUNTIME_DIR. |
 
 **Fim da especificação mestre do projeto setup.**

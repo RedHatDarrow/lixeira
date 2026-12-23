@@ -88,6 +88,30 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             )
             self.assertEqual(MODULE.runtime_directory_state({}), "MISSING")
 
+    def test_user_manager_probe_uses_read_only_show_environment_and_sanitizes_state(self) -> None:
+        with patch.object(
+            MODULE,
+            "run_command",
+            return_value=MODULE.CommandResult(0, "SECRET=not-written\n"),
+        ) as run:
+            self.assertEqual(
+                MODULE.user_manager_connection_state({"HOME": "/synthetic/home"}),
+                "PASS",
+            )
+        self.assertEqual(
+            run.call_args.args[0],
+            ["systemctl", "--user", "--no-pager", "show-environment"],
+        )
+        with patch.object(
+            MODULE,
+            "run_command",
+            return_value=MODULE.CommandResult(1, "private error"),
+        ):
+            self.assertEqual(
+                MODULE.user_manager_connection_state({"HOME": "/synthetic/home"}),
+                "FAIL",
+            )
+
     def test_status_parser_counts_only_fixed_classifications(self) -> None:
         output = (
             "Manifesto identity-v3: 13 drop-ins gerenciados.\n"
@@ -124,6 +148,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             "plan_state": "PASS",
             "snapshot_state": "PASS",
             "runtime_state": "READY",
+            "manager_connection_state": "PASS",
             "terminal": "READY",
         }
         self.assertEqual(MODULE.install_gate_state(**valid), "READY")
@@ -134,6 +159,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             ("identity_state", "NOT_COMMITTED"),
             ("snapshot_state", "CHANGED"),
             ("runtime_state", "UNSAFE"),
+            ("manager_connection_state", "FAIL"),
             ("terminal", "NOT_INTERACTIVE"),
         ):
             changed = dict(valid)
@@ -152,6 +178,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             desired_dropin_count=13,
             pending_application_count=0,
             runtime_state="READY",
+            manager_connection_state="PASS",
             terminal="READY",
             pre_status_state="PASS",
             pre_identity_state="COMMITTED",
