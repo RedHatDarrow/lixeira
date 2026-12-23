@@ -1,0 +1,59 @@
+INSTALAÇÃO SANITIZADA — CATÁLOGO DE SCOPES / FASE 09
+Coletado em UTC: 2026-12-23T03:59:32+00:00
+Escopo: preflight imediato, uma chamada sync --install e pós-verificação read-only.
+
+PRÉ-CONDIÇÕES
+catalogue_validation: PASS
+catalogue_contract_validation: PASS
+scope_mapping_validation: PASS
+catalogue_application_count: 11
+catalogue_scope_rule_count: 5
+desired_dropin_count: 13
+pending_application_count: 0
+user_manager_runtime_directory: READY
+user_manager_connection: PASS
+interactive_terminal: READY
+
+FASE 08 — PRÉ-INSTALAÇÃO READ-ONLY
+phase08_status: PASS
+identity_journal_before: COMMITTED
+phase08_dry_run: PASS
+dry_run_action_counts: CREATE=4,KEEP=9,UPDATE=1,REMOVE=0
+dry_run_plan_contract: PASS
+preinstall_snapshot: PASS
+installation_gate: READY
+
+APLICAÇÃO
+install_attempted: YES
+phase08_install: PASS
+install_exit_code: 0
+phase08_daemon_reload: SUCCESS_CONFIRMED
+loaded_unit_restart_advisory_count: 0
+
+PÓS-INSTALAÇÃO READ-ONLY
+phase08_post_status: PASS
+identity_journal_after: COMMITTED
+manifest_registered_dropins: 13
+postinstall_dropin_states: EXACT=13,AUSENTE=0,ALTERADO=0
+postinstall_snapshot: PASS
+
+GARANTIAS DE ESCOPO
+raw_command_output_written: NO
+host_paths_or_unit_names_written: NO
+dynamic_identifiers_or_pids_written: NO
+file_contents_or_hashes_written: NO
+explicit_rollback_or_recover_command_invoked: NO
+legacy_migration_command_invoked: NO
+phase08_transactional_compensation_on_failure: INTERNAL_PHASE08_BEHAVIOR
+phase08_install_may_reload_user_systemd_manager: YES
+persistent_install_success_confirmed: YES
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- O gate repete status/dry-run imediatamente antes da instalação, consulta show-environment do systemd --user e exige o plano 4 CREATE, 9 KEEP, 1 UPDATE e 0 REMOVE.
+- sync --install é chamado no máximo uma vez; a transação identity-v3 valida os objetos por identidade e executa daemon-reload/validação de unidades.
+- Em caso de falha, a fase 08 pode compensar a própria transação; este coletor não chama rollback nem recovery.
+- Unidades já carregadas antes da sincronização podem manter propriedades antigas; os avisos são contados, não identificados. Reinicie os aplicativos afetados para aplicar a política às novas instâncias.
+- PASS confirma o estado dos drop-ins e do journal; não afirma que processos em execução foram movidos retroativamente.
+- KIO, Ghostty e Firefox continuam fora de qualquer inferência desta instalação.
