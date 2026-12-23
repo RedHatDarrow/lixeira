@@ -137,26 +137,21 @@ class TransientScopeCollectorTests(unittest.TestCase):
     def test_catalogue_expectation_uses_production_pattern_matcher(self) -> None:
         state, module, catalogue, patterns = MODULE.load_catalogue()
         self.assertEqual(state, "PASS")
-        self.assertEqual(
-            MODULE.catalogue_expectation(
-                "app-menu.kando.Kando-3827.scope",
-                "scope",
-                module,
-                catalogue,
-                patterns,
-            ),
-            ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
-        )
-        self.assertEqual(
-            MODULE.catalogue_expectation(
-                "app-org.kde.dolphin-25454.scope",
-                "scope",
-                module,
-                catalogue,
-                patterns,
-            ),
-            ("UNDECLARED", "UNSET", "UNSET"),
-        )
+        cases = {
+            "app-menu.kando.Kando-validation.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
+            "app-org.kde.dolphin-validation.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
+            "kitty-validation-0.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
+            "app-com.vivaldi.Vivaldi-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
+            "app-org.chromium.Chromium-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
+        }
+        for unit, expected in cases.items():
+            with self.subTest(unit=unit):
+                self.assertEqual(
+                    MODULE.catalogue_expectation(
+                        unit, "scope", module, catalogue, patterns
+                    ),
+                    expected,
+                )
 
     def test_default_app_service_uses_catalogue_default_group(self) -> None:
         state, module, catalogue, patterns = MODULE.load_catalogue()

@@ -30,6 +30,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python,
 - [stats/024_status_identificacao_variantes_scopes_2026-12-22.md](stats/024_status_identificacao_variantes_scopes_2026-12-22.md): registra a revisão do coletor de scopes para emitir códigos fixos de variantes, mantendo a coleta sanitizada e o catálogo sem alterações.
 - [stats/025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md](stats/025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md): registra a CI #127 aprovada, o novo handoff somente leitura e as instruções para a coleta atualizada no host.
 - [stats/026_status_auditoria_e_mapeamento_scopes_2026-12-22.md](stats/026_status_auditoria_e_mapeamento_scopes_2026-12-22.md): registra a nova fotografia host, o cadastro de quatro padrões comprovados no TOML e a validação dry-run ainda pendente.
+- [stats/027_status_correcao_teste_catalogo_scopes_2026-12-22.md](stats/027_status_correcao_teste_catalogo_scopes_2026-12-22.md): registra a expectativa antiga no teste do coletor, a falha inicial da CI #129 e a correção para as quatro regras atuais.
 
 A pasta `stats/` mantém o diário 001 e novos arquivos `NNN_status_<assunto>_<data>.md` para cada etapa material, iniciando em 002. Todos devem ser lidos integralmente em ordem numérica. Não sobrescrever, apagar ou renumerar status anteriores; uma etapa posterior recebe um novo arquivo. Não criar subpastas de registros.
 

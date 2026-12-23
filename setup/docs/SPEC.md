@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.84  
+**Versão:** 1.85  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -828,7 +828,13 @@ O coletor grava um novo relatório sanitizado `setup/log/info/013_auditar_scopes
 
 Não iniciar aplicativos, transferências ou cargas artificiais para produzir evidência. A coleta é apenas uma fotografia do que estiver carregado naturalmente no momento. Não alterar `data/app-policy.toml` com base no relatório antigo ou por inferência; revisar a nova fotografia antes de decidir qualquer regra. Após este commit, não publicar commits adicionais enquanto o handoff estiver pendente. Ao receber o relatório, revisá-lo e remover o `NEXT.sh` no commit de fechamento correspondente.
 
-### 8.34 Auditoria atual e cadastro dos scopes comprovados
+### 8.35 Correção de expectativa do teste do coletor de scopes
+
+A primeira CI da atualização do catálogo, workflow #129 (run `51223422819`), compilou todas as fontes e passou as verificações Bash/entrypoint, mas falhou em um teste por versão. O teste `test_catalogue_expectation_uses_production_pattern_matcher` ainda esperava `UNDECLARED` para o scope Dolphin, embora o catálogo agora registre explicitamente esse prefixo como `interactive`. Não houve falha no matcher, na validação TOML ou nos testes dos quatro drop-ins adicionados. A correção substitui o caso histórico por exemplos sintéticos e verifica Dolphin, Kitty, Vivaldi, Chromium e Kando com suas classificações esperadas.
+
+O relatório de auditoria já foi consumido. O `NEXT.sh` anterior, que apenas repetia a coleta de scopes, é removido neste commit. Nenhum novo comando de host está sendo solicitado neste passo; o próximo coletor read-only de `sync --status`/`sync --dry-run` ainda será preparado e validado antes de um novo handoff.
+
+
 
 O relatório host `log/info/013_auditar_scopes_transitorios_20261223T015332_081454Z.txt` foi coletado em `2026-12-23T01:53:32Z` (22/12/2026 22:53:32 em America/Sao_Paulo). A coleta de scopes e serviços terminou com `PASS`, sem consultas individuais falhas, e registrou seis scopes allowlisted e cinco serviços. Três scopes fora da allowlist foram descartados sem preservar seus nomes.
 
@@ -1761,5 +1767,6 @@ oomctl --no-pager dump
 | 1.82 | 22/12/2026 | Distingue por códigos enumerados as variantes de scope Chromium/Firefox e os templates de serviço Firefox no coletor 012, adiciona testes de redaction/distribuição e explicita que a auditoria não identifica processos KIO. Catálogo e host permanecem sem alterações; nova coleta depende de CI e handoff. |
 | 1.83 | 22/12/2026 | Registra a CI #127 aprovada (378 testes em Python 3.12 e 3.14), os limites do handoff read-only e a execução do novo coletor 012 pelo NEXT.sh como último commit antes da coleta host. Nenhuma política foi alterada. |
 | 1.84 | 22/12/2026 | Registra a fotografia host 013 com variante Chromium confirmada, Dolphin/Kitty/Vivaldi observados e Kando alinhado; cadastra quatro padrões específicos de scope no TOML, inclui Chromium no grupo graphical e adiciona testes do matcher e dos drop-ins esperados. KIO/Ghostty/Firefox permanecem sem inferências; validação dry-run host pendente. |
+| 1.85 | 22/12/2026 | Corrige expectativa histórica do teste do coletor 012 após Dolphin passar a ter scope explícito no catálogo. A CI inicial #129 identificou somente essa asserção desatualizada (379 testes, um erro em cada versão); o reteste ficará registrado separadamente. Remove o NEXT.sh consumido antes de preparar o novo coletor de dry-run. |
 
 **Fim da especificação mestre do projeto setup.**
