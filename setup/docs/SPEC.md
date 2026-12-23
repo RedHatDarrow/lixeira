@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.23  
+**Versão:** 2.24  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -173,7 +173,8 @@ setup/
 │       ├── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
 │       ├── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
 │       ├── 069_status_ci_handoff_quarta_coleta_capacidade_io_2026-12-23.md
-│       └── 070_status_catalogo_nodev_mountinfo_quinta_coleta_022_2026-12-23.md
+│       ├── 070_status_catalogo_nodev_mountinfo_quinta_coleta_022_2026-12-23.md
+│       └── 071_ci_nodev_e_quinto_handoff_coleta_io_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -1599,6 +1600,31 @@ Referências:
 - https://man7.org/linux/man-pages/man5/proc_filesystems.5.html
 - https://www.kernel.org/doc/html/latest/filesystems/efivarfs.html
 
+### 8.58 Correção da fixture nodev e CI #194
+
+A primeira validação da revisão 2.23 foi executada na CI #193
+(`51421152165`). Compilação e sintaxe Bash passaram, mas a suíte Python
+3.12 e 3.14 identificou a mesma falha no novo teste
+`test_nodev_filesystem_catalog_parser_is_strict_and_does_not_classify_fuseblk`.
+A fixture continha barras duplicadas antes de `n`, entregando ao parser
+texto literal em vez de linhas separadas. Não foi identificada falha no
+código de produção.
+
+A fixture foi corrigida para construir cinco linhas reais e verificar
+explicitamente `splitlines()`. O commit de correção é
+`b21c01254b7b6c94212d506492e161650c7be930`. A CI #194
+(`51421600987`) passou:
+- Python 3.12: 470 testes;
+- Python 3.14: 470 testes;
+- `compileall`: PASS;
+- sintaxe de todos os scripts Bash mantidos: PASS.
+
+O `NEXT.sh` permanece ausente durante a etapa de implementação e
+validação. O próximo handoff executará exclusivamente o coletor 018,
+como usuário normal e sem sudo, para verificar se a montagem local não
+resolvida na coleta anterior aparece no catálogo nodev. Se o catálogo
+falhar na leitura ou validação, o relatório continuará REVIEW_REQUIRED/
+UNKNOWN. Nenhuma política ou configuração do host será alterada.
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2547,5 +2573,6 @@ oomctl --no-pager dump
 | 2.21 | 23/12/2026 | Registra a terceira coleta 022: Btrfs recuperado por sysfs, mas uma montagem local continua UNKNOWN por DEVICE_ENTRY_MISSING. Acrescenta fuseblk à allowlist fixa de classes mountinfo, sem tratá-lo como FUSE lógico nem relaxar a exigência de resolução do dispositivo. CI e próxima coleta read-only pendentes. |
 | 2.22 | 23/12/2026 | Registra CI #189 aprovada para a classificação allowlisted de fuseblk (467 testes em Python 3.12/3.14, compileall e Bash) e prepara o quarto handoff read-only do coletor 018, com NEXT.sh em commit final isolado. |
 | 2.23 | 23/12/2026 | Analisa a quarta coleta 022, que continua UNKNOWN com uma montagem local classificada como OTHER e fuseblk=0. Acrescenta leitura read-only de /proc/filesystems para classificar dinamicamente filesystems nodev sem registrar nomes; falha de leitura/formato mantém a topologia UNKNOWN. CI e quinta coleta pendentes. |
+| 2.24 | 23/12/2026 | Registra CI #193 com falha exclusiva da fixture do parser nodev (separadores de linha escapados incorretamente), corrige o teste e registra CI #194 aprovada com 470 testes por versão Python, compileall e Bash; prepara novo handoff read-only via NEXT.sh isolado. |
 
 **Fim da especificação mestre do projeto setup.**

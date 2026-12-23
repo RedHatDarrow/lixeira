@@ -169,3 +169,13 @@ permite identificar o tipo da montagem. A próxima revisão consulta
 `/proc/filesystems` e trata as entradas marcadas `nodev` como filesystems
 sem backing de bloco. Apenas contagens e estado da leitura serão gravados;
 se o catálogo não puder ser validado, o resultado seguirá UNKNOWN.
+
+A validação inicial da revisão 2.23 falhou na CI #193
+(`51421152165`) por uma fixture do parser nodev que continha separadores
+`\\n` literais duplicados, em vez de linhas reais. A falha ocorreu em
+Python 3.12 e 3.14; `compileall` e sintaxe Bash passaram. O código do
+coletor não precisou de alteração. O teste foi corrigido para construir
+cinco linhas e verificar sua contagem. A CI #194
+(`51421600987`) passou com 470 testes em Python 3.12 e 470 em Python 3.14,
+`compileall` e Bash PASS. O handoff seguinte consultará somente o coletor
+018 por meio de novo `NEXT.sh` isolado.

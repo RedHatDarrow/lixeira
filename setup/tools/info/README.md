@@ -111,3 +111,12 @@ não listado no conjunto estático como dispositivo local ausente.
 `fuseblk` continua sujeito à resolução sysfs se o kernel não o marcar
 como nodev. Se a leitura ou validação do catálogo falhar, o agregado
 permanece UNKNOWN.
+
+A revisão do coletor 018 que consulta `/proc/filesystems` foi aprovada
+na CI #194: 470 testes em Python 3.12 e 470 em Python 3.14,
+`compileall` e sintaxe Bash PASS. A CI #193 havia apontado apenas uma
+fixture de teste com separadores de linha escapados incorretamente; a
+fixture agora monta linhas reais e tem teste para a contagem delas.
+O próximo `NEXT.sh` executará somente o coletor 018, como usuário normal,
+sem sudo. Não alterará scheduler, IOCost, IOAccounting, controladores,
+cgroups, unidades, IOWeight ou políticas.
