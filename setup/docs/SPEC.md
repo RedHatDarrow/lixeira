@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.06  
+**Versão:** 2.07  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1103,6 +1103,26 @@ habilita/desabilita controladores, não altera IOWeight, unidades, slices,
 drop-ins, catálogo ou qualquer política. O handoff de host só será publicado
 após CI aprovada, em commit final separado.
 
+### 8.48 CI e handoff host do diagnóstico IO
+
+A implementação e os testes do coletor 017 passaram na CI
+[#51355310052](https://github.com/RedHatDarrow/lixeira/actions/runs/51355310052):
+439 testes em Python 3.12 e 439 em Python 3.14, além de compileall e
+verificações de sintaxe Bash. O teste de importação usa a raiz do projeto
+para localizar o coletor em `tools/info/`; a correção está
+registrada no status 053.
+
+O handoff host final usa o `NEXT.sh` da raiz, que valida execução
+como usuário normal, o symlink `PROJETO -> setup/`, a existência
+segura do coletor e `python3`; depois executa somente
+`tools/info/017_diagnosticar_io_controller_readonly.py`. O
+relatório esperado é
+`log/info/021_diagnosticar_io_controller_<timestamp>.txt`. Não
+requer sudo, não inicia aplicativos/carga e não altera controladores,
+pesos, unidades, cgroups, drop-ins, catálogo ou políticas. Este handoff é
+o último commit antes da ação host; não publicar commits posteriores
+enquanto o relatório não for sincronizado e revisado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1844,7 +1864,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
-10. [ ] Executar no host o coletor read-only 017, após CI e handoff final, e analisar a propagação de `io` em `cgroup.controllers`/`cgroup.subtree_control` desde a raiz até os pais imediatos das unidades ativas. Não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
+10. [ ] Executar no host o coletor read-only 017 publicado pelo handoff final e analisar a propagação de `io` em `cgroup.controllers`/`cgroup.subtree_control` desde a raiz até os pais imediatos das unidades ativas. Não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
 11. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
 12. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
@@ -2030,5 +2050,6 @@ oomctl --no-pager dump
 | 2.04 | 23/12/2026 | Registra a coleta host da telemetria ampliada: políticas/topologia PASS; 14/14 unidades ativas com memory.current e cpu.stat disponíveis, mas io.stat MISSING; esclarece que PASS global não garante disponibilidade total das métricas, registra um scope não classificado e planeja diagnóstico read-only de cgroup.controllers/subtree_control. Corrige a numeração do plano e encerra o NEXT.sh consumido. |
 | 2.05 | 23/12/2026 | Registra a auditoria 012 posterior: quatro scopes e três serviços reconhecidos/alinhados, dois scopes não classificados e limites de identificação; encerra o handoff e mantém o diagnóstico read-only do controlador IO como próximo trabalho. |
 | 2.06 | 23/12/2026 | Especifica o coletor 017 de diagnóstico read-only da propagação do controlador IO, com caminhos fixos, leitura nofollow, validação dos pais de unidades catalogadas e relatório agregado; execução host ainda pendente de CI/handoff. |
+| 2.07 | 23/12/2026 | Registra CI #51355310052 aprovada com 439 testes em Python 3.12/3.14, correção do path do teste e publicação do handoff final para a auditoria read-only do controlador IO; coleta host pendente. |
 
 **Fim da especificação mestre do projeto setup.**

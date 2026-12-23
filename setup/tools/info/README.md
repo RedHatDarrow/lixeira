@@ -35,3 +35,12 @@ O handoff corrigido do coletor 015 foi executado. O relatório 019 registrou ins
 - `016_auditar_runtime_politica_apps_readonly.py`: auditoria pós-instalação do runtime da política. Consulta o system manager para a hierarquia MemoryLow de 4 GiB, o user manager para as slices de sessão e aplicativos, cgroup v2 e `oomctl dump`. Compara MemoryLow, CPUWeight/IOWeight, OOMD e unidades do catálogo. Agrega memória, swap, CPU, I/O e PSI por slice; inclui `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`. Por unidade, separa os resultados de leitura de `memory.current`, `cpu.stat` e `io.stat` em buckets fixos e agregados por grupo, sem nomes dinâmicos, IDs, PIDs, caminhos, dispositivos ou saída bruta. A janela curta permite deltas de contadores. Não chama instaladores/status/dry-run, daemon-reload, Polkit ou comandos de controle. Grava `020_auditar_runtime_politica_apps_<timestamp>.txt`.
 
 - `017_diagnosticar_io_controller_readonly.py`: diagnóstico read-only da propagação do controlador IO. Lê somente `cgroup.controllers` e `cgroup.subtree_control` em uma hierarquia fixa, com descritores nofollow e limite de tamanho. Consulta scopes/serviços somente pelo user manager e pelo matcher de produção da fase 08; valida o pai imediato no `ControlGroup` e preserva apenas contagens por categoria fixa. Não grava nomes, IDs/PIDs, caminhos, dispositivos, conteúdo bruto ou ambiente. Não escreve/ativa controladores, não muda IOWeight, não altera cgroups/unidades/políticas e não inicia workloads. Gera `021_diagnosticar_io_controller_<timestamp>.txt`.
+
+
+O handoff do coletor 017 é publicado pelo `NEXT.sh` da raiz,
+que valida execução como usuário normal, o symlink canônico
+`PROJETO -> setup/` e o arquivo do coletor antes de executá-lo.
+Não usar sudo. Após o relatório
+`021_diagnosticar_io_controller_<timestamp>.txt` ser sincronizado,
+revisar seus agregados antes de qualquer nova ação; não habilitar o
+controlador IO nem alterar IOWeight nesta auditoria.

@@ -678,3 +678,19 @@ habilita/desabilita controladores, não altera IOWeight ou políticas e não
 inicia aplicativos/carga artificial. O código e os testes foram preparados;
 a CI e o handoff host serão registrados separadamente. Não executar como
 root nem com sudo.
+
+## CI e handoff do diagnóstico IO
+
+O coletor 017 passou na CI #51355310052: 439 testes em Python 3.12 e 439
+em Python 3.14, compileall e sintaxe Bash PASS. A correção de importação do
+teste está documentada no status 053. O handoff final na raiz executa
+somente o coletor 017 e grava
+`log/info/021_diagnosticar_io_controller_<timestamp>.txt`.
+
+Atualize a branch `main` local e execute `./NEXT.sh` a
+partir da raiz do repositório como usuário normal, sem sudo. Não execute o
+coletor como root. O script valida o symlink `PROJETO` e a
+localização do arquivo antes de executar. Após sincronizar o relatório em
+`setup/log/info/`, não realize novas alterações até a revisão.
+O coletor não habilita controladores, não altera IOWeight e não modifica
+unidades, cgroups, catálogo ou políticas.
