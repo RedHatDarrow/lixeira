@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.14  
+**Versão:** 2.15  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -137,7 +137,35 @@ setup/
 │       ├── 031_status_preparacao_instalacao_scopes_2026-12-22.md
 │       ├── 032_status_ci_instalador_scopes_2026-12-22.md
 │       ├── 033_status_correcao_typeerror_instalador_scopes_2026-12-23.md
-│       └── 034_status_ci_correcao_gate_instalador_scopes_2026-12-23.md
+│       ├── 034_status_ci_correcao_gate_instalador_scopes_2026-12-23.md
+│       ├── 035_status_resultado_instalacao_scopes_2026-12-23.md
+│       ├── 036_status_aposentadoria_instaladores_bash_2026-12-23.md
+│       ├── 037_status_ci_aposentadoria_bash_2026-12-23.md
+│       ├── 038_status_preparacao_auditoria_runtime_politica_2026-12-23.md
+│       ├── 039_status_correcao_coletor_runtime_2026-12-23.md
+│       ├── 040_status_correcao_consultas_system_manager_runtime_2026-12-23.md
+│       ├── 041_status_correcao_fixture_system_manager_runtime_2026-12-23.md
+│       ├── 042_status_ci_e_handoff_auditoria_runtime_2026-12-23.md
+│       ├── 043_status_resultado_auditoria_runtime_politica_2026-12-23.md
+│       ├── 044_status_atualizacao_spec_2026-12-23.md
+│       ├── 045_status_melhoria_telemetria_runtime_2026-12-23.md
+│       ├── 046_status_ci_telemetria_runtime_2026-12-23.md
+│       ├── 047_status_handoff_coleta_runtime_2026-12-23.md
+│       ├── 048_status_resultado_coleta_telemetria_runtime_2026-12-23.md
+│       ├── 049_status_ci_resultado_telemetria_2026-12-23.md
+│       ├── 050_status_handoff_auditoria_scopes_2026-12-23.md
+│       ├── 051_status_resultado_auditoria_scopes_2026-12-23.md
+│       ├── 052_status_implementacao_diagnostico_io_2026-12-23.md
+│       ├── 053_status_correcao_path_teste_coletor_io_2026-12-23.md
+│       ├── 054_status_ci_e_handoff_diagnostico_io_2026-12-23.md
+│       ├── 055_status_resultado_diagnostico_io_2026-12-23.md
+│       ├── 056_status_avaliacao_accounting_e_capacidade_io_2026-12-23.md
+│       ├── 057_status_implementacao_diagnostico_capacidade_io_2026-12-23.md
+│       ├── 058_status_correcao_topologia_diagnostico_io_2026-12-23.md
+│       ├── 059_status_ci_e_handoff_diagnostico_capacidade_io_2026-12-23.md
+│       ├── 060_status_resultado_primeira_coleta_capacidade_io_2026-12-23.md
+│       ├── 061_status_ci_e_segundo_handoff_diagnostico_capacidade_io_2026-12-23.md
+│       └── 062_status_diagnostico_motivos_topologia_capacidade_io_2026-12-23.md
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -205,7 +233,13 @@ setup/
 │   ├── test_info_collector_009.py
 │   ├── test_info_collector_010.py
 │   ├── test_info_collector_011.py
-│   └── test_info_collector_012.py
+│   ├── test_info_collector_012.py
+│   ├── test_info_collector_013.py
+│   ├── test_info_collector_014.py
+│   ├── test_info_collector_015.py
+│   ├── test_info_collector_016.py
+│   ├── test_info_collector_017.py
+│   └── test_info_collector_018.py
 └── tools/
     ├── info/
     │   ├── 001_estado_fase02.py
@@ -220,6 +254,12 @@ setup/
     │   ├── 010_auditar_fase08_readonly.py
     │   ├── 011_inspecionar_metadados_fase08_readonly.py
     │   ├── 012_auditar_scopes_transitorios_readonly.py
+    │   ├── 013_diagnosticar_falha_migracao_legacy_readonly.py
+    │   ├── 014_preflight_catalogo_scopes_readonly.py
+    │   ├── 015_instalar_catalogo_scopes.py
+    │   ├── 016_auditar_runtime_politica_apps_readonly.py
+    │   ├── 017_diagnosticar_io_controller_readonly.py
+    │   ├── 018_diagnosticar_capacidade_io_readonly.py
     │   └── README.md
     ├── maintenance/
     │   ├── 001_reparar_modo_diretorio_fase08.py
@@ -2190,7 +2230,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
 11. [x] Revisar documentalmente `IOAccounting=`, `IOWeight`, BFQ e IOCost. A revisão confirmou que accounting é distinto de enforcement, que `IOAccounting=` tem propagação implícita ampla e que o peso depende de mecanismo ativo por dispositivo. Não houve alteração host.
 12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
-13. [ ] Executar novamente o coletor 018 após a correção de topologia/relatório da SPEC 2.13. Conferir os buckets sanitizados de mountinfo, Btrfs e mapeamento; se algum contador de falha permanecer, investigar sem presumir suporte/ausência de suporte. Nenhuma alteração host.
+13. [ ] Reexecutar o coletor 018 com buckets de motivo para cada montagem local não resolvida e cada falha de validação do inventário Btrfs. A coleta de 16:20 UTC registrou uma montagem local não resolvida e um caminho Btrfs informado, porém nenhum caminho validado; capacidade permanece UNKNOWN. A versão 2.15 acrescenta causas sanitizadas de sysfs e stat() para orientar a próxima coleta, sem inferir suporte ou ausência de suporte. Nenhuma alteração host.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
 15. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
 16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
@@ -2384,6 +2424,7 @@ oomctl --no-pager dump
 | 2.11 | 23/12/2026 | Corrige os links sysfs dos dispositivos finais nos testes, delega a enumeração Btrfs à lista de membros e valida o relatório real sanitizado; CI e handoff host ainda pendentes. |
 | 2.12 | 23/12/2026 | Registra CI #51372319615 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash syntax) e publica o handoff final do coletor 018 via NEXT.sh; coleta host pendente. |
 | 2.13 | 23/12/2026 | Analisa a primeira coleta 022 (topologia INCOMPLETE/UNKNOWN), corrige o parser para contar montagens lógicas overlay/FUSE sem tratá-las como blocos locais, adiciona diagnóstico agregado de falhas e corrige o relatório para linhas reais; coleta repetida pendente. |
-| 2.14 | 23/12/2026 | Registra CI #51378464753 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash) e publica segundo handoff do coletor 018 para verificar a topologia com buckets de falha sanitizados; coleta pendente. |
+| 2.14 | 23/12/2026 | Registra CI #51378464753 aprovada (456 testes em Python 3.12 e 3.14, compileall e Bash) e publica segundo handoff do coletor 018 para verificar a topologia com buckets de falha sanitizados; coleta pendente.
+| 2.15 | 23/12/2026 | Acrescenta códigos de causa allowlisted para montagens locais não resolvidas e falhas de validação dos caminhos Btrfs no coletor 018; mantém UNKNOWN diante de topologia incompleta, amplia testes de sanitização e atualiza o inventário documental. Nenhuma política ou configuração host é alterada. |
 
 **Fim da especificação mestre do projeto setup.**

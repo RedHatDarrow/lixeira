@@ -36,6 +36,38 @@ CONFIG_LINE = re.compile(r"CONFIG_([A-Z0-9_]+)=(y|m|n)\Z")
 CONFIG_UNSET = re.compile(r"# CONFIG_([A-Z0-9_]+) is not set\Z")
 SCHED_TOKEN = re.compile(r"\[?([A-Za-z0-9_-]{1,64})\]?\Z")
 QOS_KEYS = frozenset({"enable", "ctrl", "rpct", "rlat", "wpct", "wlat", "min", "max"})
+
+MOUNTINFO_REASON_COUNTERS = {
+    "INVALID_DEVICE_NUMBER": "mountinfo_unresolved_invalid_device_number_total",
+    "SYSFS_ROOT_MISSING": "mountinfo_unresolved_sysfs_root_missing_total",
+    "SYSFS_ROOT_PERMISSION_DENIED": "mountinfo_unresolved_sysfs_root_permission_denied_total",
+    "SYSFS_ROOT_INVALID": "mountinfo_unresolved_sysfs_root_invalid_total",
+    "SYSFS_ROOT_UNAVAILABLE": "mountinfo_unresolved_sysfs_root_unavailable_total",
+    "DEVICE_ENTRY_MISSING": "mountinfo_unresolved_device_entry_missing_total",
+    "DEVICE_ENTRY_PERMISSION_DENIED": "mountinfo_unresolved_device_entry_permission_denied_total",
+    "DEVICE_ENTRY_INVALID": "mountinfo_unresolved_device_entry_invalid_total",
+    "DEVICE_ENTRY_UNAVAILABLE": "mountinfo_unresolved_device_entry_unavailable_total",
+    "DEVICE_PATH_OUTSIDE_SYSFS": "mountinfo_unresolved_device_path_outside_sysfs_total",
+    "DEVICE_METADATA_MISSING": "mountinfo_unresolved_device_metadata_missing_total",
+    "DEVICE_METADATA_PERMISSION_DENIED": "mountinfo_unresolved_device_metadata_permission_denied_total",
+    "DEVICE_METADATA_INVALID": "mountinfo_unresolved_device_metadata_invalid_total",
+    "DEVICE_METADATA_UNAVAILABLE": "mountinfo_unresolved_device_metadata_unavailable_total",
+    "DEVICE_METADATA_MISMATCH": "mountinfo_unresolved_device_metadata_mismatch_total",
+    "DEVICE_LIMIT_EXCEEDED": "mountinfo_unresolved_device_limit_exceeded_total",
+    "OTHER": "mountinfo_unresolved_other_total",
+}
+BTRFS_REASON_COUNTERS = {
+    "NO_FILESYSTEM_RECORDS": "btrfs_inventory_no_filesystem_records_total",
+    "INVALID_DEVICE_COUNT": "btrfs_inventory_invalid_device_count_total",
+    "DEVICE_COUNT_MISMATCH": "btrfs_inventory_device_count_mismatch_total",
+    "PATH_INVALID": "btrfs_inventory_path_invalid_total",
+    "PATH_MISSING": "btrfs_inventory_path_missing_total",
+    "PATH_PERMISSION_DENIED": "btrfs_inventory_path_permission_denied_total",
+    "PATH_NOT_DIRECTORY": "btrfs_inventory_path_not_directory_total",
+    "PATH_STAT_ERROR": "btrfs_inventory_path_stat_error_total",
+    "PATH_NOT_BLOCK_DEVICE": "btrfs_inventory_path_not_block_device_total",
+    "DEVICE_IDENTITY_INVALID": "btrfs_inventory_device_identity_invalid_total",
+}
 PSEUDO_FS = frozenset({
     "proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "cgroup", "cgroup2",
     "securityfs", "pstore", "debugfs", "tracefs", "configfs", "mqueue",
@@ -54,6 +86,8 @@ def read_bytes(path: Path, limit: int) -> tuple[str, bytes]:
         fd = os.open(path, FILE_FLAGS)
     except FileNotFoundError:
         return "MISSING", b""
+    except PermissionError:
+        return "PERMISSION_DENIED", b""
     except OSError:
         return "UNAVAILABLE", b""
     try:
@@ -74,6 +108,8 @@ def read_bytes(path: Path, limit: int) -> tuple[str, bytes]:
         if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
             return "CHANGED_DURING_READ", b""
         return "PASS", b"".join(chunks)
+    except PermissionError:
+        return "PERMISSION_DENIED", b""
     except OSError:
         return "UNAVAILABLE", b""
     finally:
@@ -177,18 +213,56 @@ def parse_iocost_qos(content: str) -> dict[tuple[int, int], bool] | None:
     return result
 
 
-def resolve_device_node(device: tuple[int, int]) -> Path | None:
+def resolve_device_node_detailed(
+    device: tuple[int, int],
+) -> tuple[str, Path | None]:
     token = f"{device[0]}:{device[1]}"
     if not DEV_TOKEN.fullmatch(token):
-        return None
+        return "INVALID_DEVICE_NUMBER", None
     try:
         root = SYS_DEVICES.resolve(strict=True)
+    except FileNotFoundError:
+        return "SYSFS_ROOT_MISSING", None
+    except PermissionError:
+        return "SYSFS_ROOT_PERMISSION_DENIED", None
+    except (RuntimeError, ValueError):
+        return "SYSFS_ROOT_INVALID", None
+    except OSError:
+        return "SYSFS_ROOT_UNAVAILABLE", None
+
+    try:
         node = (SYS_DEV_BLOCK / token).resolve(strict=True)
-        if not node.is_relative_to(root):
-            return None
-        return node
-    except (OSError, RuntimeError, ValueError):
-        return None
+    except FileNotFoundError:
+        return "DEVICE_ENTRY_MISSING", None
+    except PermissionError:
+        return "DEVICE_ENTRY_PERMISSION_DENIED", None
+    except (RuntimeError, ValueError):
+        return "DEVICE_ENTRY_INVALID", None
+    except OSError:
+        return "DEVICE_ENTRY_UNAVAILABLE", None
+    if not node.is_relative_to(root):
+        return "DEVICE_PATH_OUTSIDE_SYSFS", None
+
+    metadata_state, metadata = read_text(node / "dev", 64)
+    if metadata_state == "MISSING":
+        return "DEVICE_METADATA_MISSING", None
+    if metadata_state == "PERMISSION_DENIED":
+        return "DEVICE_METADATA_PERMISSION_DENIED", None
+    if metadata_state in {"UNSAFE_TYPE", "INVALID_ENCODING"}:
+        return "DEVICE_METADATA_INVALID", None
+    if metadata_state != "PASS":
+        return "DEVICE_METADATA_UNAVAILABLE", None
+    match = DEV_TOKEN.fullmatch(metadata)
+    if not match:
+        return "DEVICE_METADATA_INVALID", None
+    if (int(match.group(1)), int(match.group(2))) != device:
+        return "DEVICE_METADATA_MISMATCH", None
+    return "PASS", node
+
+
+def resolve_device_node(device: tuple[int, int]) -> Path | None:
+    state, node = resolve_device_node_detailed(device)
+    return node if state == "PASS" else None
 
 
 def read_node_device(node: Path) -> tuple[int, int] | None:
@@ -291,21 +365,31 @@ def map_backing_devices(
 LOGICAL_FILESYSTEMS = frozenset({"overlay", "fuse"})
 
 
+def empty_mountinfo_stats() -> dict[str, int]:
+    stats = empty_mountinfo_stats()
+    stats.update({counter: 0 for counter in MOUNTINFO_REASON_COUNTERS.values()})
+    return stats
+
+
+def empty_btrfs_stats() -> dict[str, int]:
+    stats = {
+        "btrfs_filesystems_total": 0,
+        "btrfs_devices_declared_total": 0,
+        "btrfs_device_paths_reported_total": 0,
+        "btrfs_device_paths_valid_total": 0,
+        "btrfs_inventory_errors_total": 0,
+    }
+    stats.update({counter: 0 for counter in BTRFS_REASON_COUNTERS.values()})
+    return stats
+
+
 def parse_mountinfo_detailed(
     content: str,
 ) -> tuple[set[tuple[int, int]], bool, bool, dict[str, int]]:
     devices: set[tuple[int, int]] = set()
     has_btrfs = False
     complete = True
-    stats = {
-        "mountinfo_entries_total": 0,
-        "mountinfo_block_entries_total": 0,
-        "mountinfo_pseudo_remote_skipped_total": 0,
-        "mountinfo_logical_skipped_total": 0,
-        "mountinfo_btrfs_synthetic_total": 0,
-        "mountinfo_unresolved_local_total": 0,
-        "mountinfo_malformed_total": 0,
-    }
+    stats = empty_mountinfo_stats()
     lines = content.splitlines()
     if len(lines) > MAX_MOUNT_LINES:
         stats["mountinfo_malformed_total"] = 1
@@ -335,10 +419,12 @@ def parse_mountinfo_detailed(
                 stats["mountinfo_logical_skipped_total"] += 1
                 continue
             stats["mountinfo_malformed_total"] += 1
+            stats[MOUNTINFO_REASON_COUNTERS["INVALID_DEVICE_NUMBER"]] += 1
             complete = False
             continue
         device = (int(match.group(1)), int(match.group(2)))
-        if resolve_device_node(device) is None:
+        resolve_state, resolved_node = resolve_device_node_detailed(device)
+        if resolve_state != "PASS" or resolved_node is None:
             if filesystem == "btrfs":
                 stats["mountinfo_btrfs_synthetic_total"] += 1
                 continue
@@ -346,12 +432,17 @@ def parse_mountinfo_detailed(
                 stats["mountinfo_logical_skipped_total"] += 1
                 continue
             stats["mountinfo_unresolved_local_total"] += 1
+            reason_counter = MOUNTINFO_REASON_COUNTERS.get(
+                resolve_state, MOUNTINFO_REASON_COUNTERS["OTHER"]
+            )
+            stats[reason_counter] += 1
             complete = False
             continue
         devices.add(device)
         stats["mountinfo_block_entries_total"] += 1
         if len(devices) > MAX_DEVICES:
             stats["mountinfo_unresolved_local_total"] += 1
+            stats[MOUNTINFO_REASON_COUNTERS["DEVICE_LIMIT_EXCEEDED"]] += 1
             return set(), has_btrfs, False, stats
     return devices, has_btrfs, complete, stats
 
@@ -412,45 +503,75 @@ def parse_btrfs_show_detailed(
     if current_total is not None:
         totals.append((current_total, current_paths))
 
-    stats = {
-        "btrfs_filesystems_total": len(totals),
-        "btrfs_devices_declared_total": sum(max(0, total) for total, _ in totals),
-        "btrfs_device_paths_reported_total": sum(len(paths) for _, paths in totals),
-        "btrfs_device_paths_valid_total": 0,
-        "btrfs_inventory_errors_total": 0,
-    }
+    stats = empty_btrfs_stats()
+    stats["btrfs_filesystems_total"] = len(totals)
+    stats["btrfs_devices_declared_total"] = sum(max(0, total) for total, _ in totals)
+    stats["btrfs_device_paths_reported_total"] = sum(len(paths) for _, paths in totals)
+
+    def record_error(reason: str) -> None:
+        stats["btrfs_inventory_errors_total"] += 1
+        stats[reason] += 1
+
     if not totals:
-        stats["btrfs_inventory_errors_total"] = 1
+        record_error(BTRFS_REASON_COUNTERS["NO_FILESYSTEM_RECORDS"])
         return set(), False, stats
 
     result: set[tuple[int, int]] = set()
     complete = True
     for expected, paths in totals:
-        if expected <= 0 or len(paths) != expected:
-            stats["btrfs_inventory_errors_total"] += 1
+        if expected <= 0:
+            record_error(BTRFS_REASON_COUNTERS["INVALID_DEVICE_COUNT"])
             complete = False
-            continue
+        if len(paths) != expected:
+            record_error(BTRFS_REASON_COUNTERS["DEVICE_COUNT_MISMATCH"])
+            complete = False
+
+        # Validate every reported path even when the declared count differs.
+        # Keep the diagnostic useful, but never accept a partial inventory.
         for path in paths:
             if not path.startswith("/dev/") or "\n" in path or "\x00" in path:
-                stats["btrfs_inventory_errors_total"] += 1
+                record_error(BTRFS_REASON_COUNTERS["PATH_INVALID"])
                 complete = False
                 continue
             try:
                 info = stat_fn(path)
+            except FileNotFoundError:
+                record_error(BTRFS_REASON_COUNTERS["PATH_MISSING"])
+                complete = False
+                continue
+            except PermissionError:
+                record_error(BTRFS_REASON_COUNTERS["PATH_PERMISSION_DENIED"])
+                complete = False
+                continue
+            except NotADirectoryError:
+                record_error(BTRFS_REASON_COUNTERS["PATH_NOT_DIRECTORY"])
+                complete = False
+                continue
             except OSError:
-                stats["btrfs_inventory_errors_total"] += 1
+                record_error(BTRFS_REASON_COUNTERS["PATH_STAT_ERROR"])
                 complete = False
                 continue
-            if not stat.S_ISBLK(info.st_mode):
-                stats["btrfs_inventory_errors_total"] += 1
+            except (TypeError, ValueError):
+                record_error(BTRFS_REASON_COUNTERS["PATH_INVALID"])
                 complete = False
                 continue
-            result.add((os.major(info.st_rdev), os.minor(info.st_rdev)))
+            try:
+                mode = info.st_mode
+                if not stat.S_ISBLK(mode):
+                    record_error(BTRFS_REASON_COUNTERS["PATH_NOT_BLOCK_DEVICE"])
+                    complete = False
+                    continue
+                device = (os.major(info.st_rdev), os.minor(info.st_rdev))
+            except (AttributeError, TypeError, ValueError, OverflowError):
+                record_error(BTRFS_REASON_COUNTERS["DEVICE_IDENTITY_INVALID"])
+                complete = False
+                continue
+            result.add(device)
             stats["btrfs_device_paths_valid_total"] += 1
+
     if not result:
         complete = False
     return (result if complete else set()), complete, stats
-
 
 def parse_btrfs_show(
     content: str, *, stat_fn: Any = os.stat
@@ -638,6 +759,7 @@ def render_report(
         f"mountinfo_btrfs_synthetic_total: {_safe_counter(mount_stats, 'mountinfo_btrfs_synthetic_total')}",
         f"mountinfo_unresolved_local_total: {_safe_counter(mount_stats, 'mountinfo_unresolved_local_total')}",
         f"mountinfo_malformed_total: {_safe_counter(mount_stats, 'mountinfo_malformed_total')}",
+        *[f"{key}: {_safe_counter(mount_stats, key)}" for key in MOUNTINFO_REASON_COUNTERS.values()],
         f"btrfs_device_scan: {btrfs_state}",
         f"btrfs_inventory_complete: {'YES' if result.get('btrfs_inventory_complete') is True else 'NO'}",
         f"btrfs_filesystems_total: {_safe_counter(btrfs_stats, 'btrfs_filesystems_total')}",
@@ -645,6 +767,7 @@ def render_report(
         f"btrfs_device_paths_reported_total: {_safe_counter(btrfs_stats, 'btrfs_device_paths_reported_total')}",
         f"btrfs_device_paths_valid_total: {_safe_counter(btrfs_stats, 'btrfs_device_paths_valid_total')}",
         f"btrfs_inventory_errors_total: {_safe_counter(btrfs_stats, 'btrfs_inventory_errors_total')}",
+        *[f"{key}: {_safe_counter(btrfs_stats, key)}" for key in BTRFS_REASON_COUNTERS.values()],
         f"kernel_config_read: {config_state}",
         f"cgroup_root_controller_read: {controller_read}",
         f"io_controller_available_at_root: {io_controller}",
@@ -697,6 +820,7 @@ def render_report(
         "- PARTIAL indica dispositivos de backing com estados conhecidos diferentes.",
         "- Montagens overlay/FUSE logicas sao contadas separadamente; os filesystems locais de backing continuam na enumeracao de mountinfo.",
         "- Mounts locais nao resolvidos, loops/file-backed e topologia Btrfs incompleta impedem conclusao positiva.",
+        "- Contadores unresolved e Btrfs indicam somente classes de falha fixas; nao identificam caminhos ou dispositivos.",
         "- O diagnostico nao comprova que o peso esteja propagado ate cada unidade; isso depende tambem da hierarquia cgroup observada separadamente.",
         "- RESULTADO_GLOBAL PASS indica coleta estrutural completa, nao disponibilidade de enforcement.",
         "",

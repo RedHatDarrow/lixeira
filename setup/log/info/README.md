@@ -120,3 +120,13 @@ por versão Python, compileall e sintaxe Bash PASS). Está publicado um
 segundo handoff somente leitura. O novo relatório 022 terá contadores
 sanitizados para montagens lógicas e falhas de mapeamento, além dos
 estados de capacidade. A coleta host ainda está pendente.
+
+A revisão diagnóstica seguinte do coletor 018 acrescenta contadores de motivo
+com nomes fixos para falhas de resolução de mountinfo (entrada sysfs ausente,
+permissão negada, caminho fora da raiz sysfs, metadado ausente/inválido ou
+identidade divergente) e para validação do inventário Btrfs (caminho ausente,
+acesso negado, componente não-diretório, erro de stat ou alvo que não é
+dispositivo de bloco). O relatório continua sem nomes de filesystem,
+caminhos, UUIDs, labels, major/minor ou saída bruta; topologia incompleta
+continua resultando em UNKNOWN.
+

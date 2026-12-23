@@ -103,7 +103,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
             "33 20 0:56 / /portal rw - fuse.portal portal rw\n"
             "34 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
         )
-        with patch.object(MODULE, "resolve_device_node", side_effect=lambda device: Path("/sys/devices/fake") if device == (8, 1) else None):
+        with patch.object(MODULE, "resolve_device_node_detailed", side_effect=lambda device: ("PASS", Path("/sys/devices/fake")) if device == (8, 1) else ("DEVICE_ENTRY_MISSING", None)):
             devices, has_btrfs, complete, stats = MODULE.parse_mountinfo_detailed(sample)
         self.assertEqual(devices, {(8, 1)})
         self.assertFalse(has_btrfs)
@@ -114,7 +114,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
 
     def test_mountinfo_parser_keeps_unmapped_unknown_local_filesystem_incomplete(self) -> None:
         sample = "32 20 8:1 / /mnt/data rw - ext4 /dev/sda1 rw\n"
-        with patch.object(MODULE, "resolve_device_node", return_value=None):
+        with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
             devices, _, complete, stats = MODULE.parse_mountinfo_detailed(sample)
         self.assertEqual(devices, set())
         self.assertFalse(complete)
@@ -203,11 +203,118 @@ class IoCapacityCollectorTests(unittest.TestCase):
 
     def test_btrfs_mountinfo_defers_member_devices_to_btrfs_inventory(self) -> None:
         sample = "32 20 0:55 / /mnt/data rw - btrfs /dev/btrfs rw\\n"
-        with patch.object(MODULE, "resolve_device_node", return_value=None):
+        with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
             devices, has_btrfs, complete = MODULE.parse_mountinfo(sample)
         self.assertEqual(devices, set())
         self.assertTrue(has_btrfs)
         self.assertTrue(complete)
+
+
+    def test_read_bytes_preserves_permission_denied_state(self) -> None:
+        with patch.object(MODULE.os, "open", side_effect=PermissionError):
+            state, content = MODULE.read_bytes(Path("/not/read"), 32)
+        self.assertEqual(state, "PERMISSION_DENIED")
+        self.assertEqual(content, b"")
+
+    def test_device_resolver_classifies_missing_mismatched_and_unsafe_sysfs_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            devices = root / "devices"
+            block = root / "dev" / "block"
+            target = devices / "pci" / "block" / "fake"
+            outside = root / "outside"
+            target.mkdir(parents=True)
+            outside.mkdir()
+            (target / "dev").write_text("8:2\n", encoding="ascii")
+            (outside / "dev").write_text("8:3\n", encoding="ascii")
+            block.mkdir(parents=True)
+            (block / "8:1").symlink_to(target)
+            (block / "8:3").symlink_to(outside)
+            with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                state, node = MODULE.resolve_device_node_detailed((8, 1))
+                self.assertEqual((state, node), ("DEVICE_METADATA_MISMATCH", None))
+                state, node = MODULE.resolve_device_node_detailed((8, 2))
+                self.assertEqual((state, node), ("DEVICE_ENTRY_MISSING", None))
+                state, node = MODULE.resolve_device_node_detailed((8, 3))
+                self.assertEqual((state, node), ("DEVICE_PATH_OUTSIDE_SYSFS", None))
+                (target / "dev").write_text("8:1\n", encoding="ascii")
+                state, node = MODULE.resolve_device_node_detailed((8, 1))
+                self.assertEqual(state, "PASS")
+                self.assertEqual(node, target)
+
+    def test_mountinfo_reason_counters_are_static_and_separate(self) -> None:
+        sample = (
+            "30 20 8:1 / /mnt/a rw - ext4 source-a rw\n"
+            "31 20 8:2 / /mnt/b rw - ext4 source-b rw\n"
+        )
+        states = {
+            (8, 1): ("DEVICE_ENTRY_MISSING", None),
+            (8, 2): ("DEVICE_METADATA_MISMATCH", None),
+        }
+        with patch.object(MODULE, "resolve_device_node_detailed", side_effect=lambda device: states[device]):
+            devices, _, complete, stats = MODULE.parse_mountinfo_detailed(sample)
+        self.assertEqual(devices, set())
+        self.assertFalse(complete)
+        self.assertEqual(stats["mountinfo_unresolved_local_total"], 2)
+        self.assertEqual(stats["mountinfo_unresolved_device_entry_missing_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_device_metadata_mismatch_total"], 1)
+        self.assertTrue(all(key.startswith("mountinfo_") and key.endswith("_total") for key in stats))
+
+    def test_btrfs_path_failures_have_allowlisted_reasons_and_never_echo_paths(self) -> None:
+        paths = (
+            "/dev/probe/missing",
+            "/dev/probe/denied",
+            "/dev/probe/plain",
+            "/dev/probe/stat-error",
+            "/dev/probe/block",
+        )
+        output = "Label: none uuid: private\nTotal devices 5 FS bytes used 100\n" + "".join(
+            f"devid {index} size 1000 used 50 path {path}\n"
+            for index, path in enumerate(paths, start=1)
+        )
+
+        def fake_stat(path: str) -> SimpleNamespace:
+            if path.endswith("/missing"):
+                raise FileNotFoundError
+            if path.endswith("/denied"):
+                raise PermissionError
+            if path.endswith("/stat-error"):
+                raise OSError
+            if path.endswith("/plain"):
+                return SimpleNamespace(st_mode=stat.S_IFREG)
+            return SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(259, 0))
+
+        devices, complete, stats = MODULE.parse_btrfs_show_detailed(output, stat_fn=fake_stat)
+        self.assertEqual(devices, set())
+        self.assertFalse(complete)
+        self.assertEqual(stats["btrfs_device_paths_valid_total"], 1)
+        self.assertEqual(stats["btrfs_inventory_path_missing_total"], 1)
+        self.assertEqual(stats["btrfs_inventory_path_permission_denied_total"], 1)
+        self.assertEqual(stats["btrfs_inventory_path_not_block_device_total"], 1)
+        self.assertEqual(stats["btrfs_inventory_path_stat_error_total"], 1)
+        self.assertEqual(stats["btrfs_inventory_errors_total"], 4)
+
+        report = MODULE.render_report(
+            collected_at="2026-12-23T17:00:00+00:00",
+            mount_state="PASS", btrfs_state="PASS", config_state="PASS",
+            controller_read="PASS", io_controller="YES", qos_state="PASS",
+            result={
+                "topology_complete": False, "device_count": 0,
+                "effective_state": "UNKNOWN", "bfq_supported_count": 0,
+                "bfq_inactive_count": 0, "iocost_supported_count": 0,
+                "iocost_inactive_count": 0, "scheduler_unknown_device_count": 0,
+                "mount_stats": MODULE.empty_mountinfo_stats(),
+                "btrfs_stats": stats, "btrfs_inventory_complete": False,
+                "mapping_failures": {},
+            },
+            complete=False,
+        )
+        for private_path in paths:
+            self.assertNotIn(private_path, report)
+        self.assertNotIn("private", report)
+        self.assertIn("btrfs_inventory_path_missing_total: 1", report)
+        self.assertIn("btrfs_inventory_path_permission_denied_total: 1", report)
+        self.assertIn("btrfs_inventory_path_not_block_device_total: 1", report)
 
     def test_report_contains_only_sanitized_aggregates_and_real_line_breaks(self) -> None:
         report = MODULE.render_report(
@@ -238,6 +345,8 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertIn("backing_device_count: 2", report)
         self.assertIn("proportional_io_capacity: PARTIAL", report)
         self.assertIn("mountinfo_logical_skipped_total: 3", report)
+        self.assertIn("mountinfo_unresolved_device_entry_missing_total: 0", report)
+        self.assertIn("btrfs_inventory_path_missing_total: 0", report)
         self.assertIn("btrfs_devices_declared_total: 2", report)
         self.assertIn("device_numbers_or_major_minor_written: NO", report)
         self.assertEqual(report.splitlines()[0], "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO")
