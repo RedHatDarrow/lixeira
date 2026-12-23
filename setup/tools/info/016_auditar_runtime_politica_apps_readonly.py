@@ -45,6 +45,10 @@ FILE_FLAGS = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW
 
 SLICE_EXPECTATIONS: dict[str, dict[str, Any]] = {
     "ROOT": {"unit": "-.slice", "memory_low": None, "oom_swap": "auto", "oom_pressure": "auto"},
+    "SESSION": {
+        "unit": "session.slice", "memory_low": 1024**3, "parent": "-.slice",
+        "oom_swap": "auto", "oom_pressure": "auto",
+    },
     "APP": {
         "unit": "app.slice", "memory_low": 2 * 1024**3, "oom_swap": "auto",
         "oom_pressure": "kill", "oom_limit": 2576980377, "oom_duration": 10_000_000,
@@ -64,6 +68,7 @@ SLICE_EXPECTATIONS: dict[str, dict[str, Any]] = {
 }
 CGROUP_SUFFIXES = {
     "ROOT": "",
+    "SESSION": "/session.slice",
     "APP": "/app.slice",
     "APP_GRAPHICAL": "/app.slice/app-graphical.slice",
     "APP_INTERACTIVE": "/app.slice/app-interactive.slice",
@@ -79,6 +84,8 @@ SLICE_CODES = {
 OOM_CODES = {"none": "NONE", "avoid": "AVOID", "omit": "OMIT"}
 GROUP_CODES = {"graphical": "GRAPHICAL", "interactive": "INTERACTIVE", "session_graphical": "SESSION_GRAPHICAL"}
 GROUP_BUCKETS = ("GRAPHICAL", "INTERACTIVE", "SESSION_GRAPHICAL", "OTHER")
+SYSTEM_BUDGET_BYTES = 4 * 1024**3
+SYSTEM_ANCESTOR_CODES = ("USER_SLICE", "USER_UID_SLICE", "USER_MANAGER_SERVICE")
 EVENT_KEYS = ("high", "max", "oom", "oom_kill")
 CPU_KEYS = ("usage_usec", "user_usec", "system_usec", "nr_periods", "nr_throttled", "throttled_usec")
 IO_KEYS = ("rbytes", "wbytes", "rios", "wios", "dbytes", "dios")
@@ -351,7 +358,7 @@ def parse_default_io_weight(output: str) -> int | None:
     return parse_uint(matches[0]) if len(matches) == 1 else None
 
 
-def cgroup_snapshot(control_group: str, *, expected_root: str) -> dict[str, Any]:
+def cgroup_snapshot(control_group: str, *, expected_root: str | None) -> dict[str, Any]:
     parsers = {
         "memory.current": ("memory_current_bytes", parse_uint),
         "memory.low": ("memory_low_bytes", parse_uint),
@@ -435,6 +442,22 @@ def empty_unit_counts() -> dict[str, dict[str, int]]:
         for unit_type in ("scope", "service")
         for group in GROUP_BUCKETS
     }
+
+
+
+
+def merge_unit_counts(
+    target: dict[str, dict[str, int]],
+    source: dict[str, dict[str, int]],
+    unit_type: str,
+) -> None:
+    if unit_type not in {"scope", "service"}:
+        raise ValueError("unsupported unit type")
+    for group in GROUP_BUCKETS:
+        key = f"{unit_type}_{group}"
+        if key not in target or key not in source:
+            raise ValueError("incomplete unit aggregation")
+        target[key] = dict(source[key])
 
 
 def scan_runtime_units(
@@ -523,6 +546,95 @@ def scan_runtime_units(
     return "PASS", counts, unclassified_scopes
 
 
+
+
+def system_ancestor_contract(code: str, uid: int) -> tuple[str, str]:
+    user_slice = "user.slice"
+    uid_slice = f"user-{uid}.slice"
+    contracts = {
+        "USER_SLICE": (user_slice, "/user.slice"),
+        "USER_UID_SLICE": (uid_slice, f"/user.slice/{uid_slice}"),
+        "USER_MANAGER_SERVICE": (
+            f"user@{uid}.service",
+            f"/user.slice/{uid_slice}/user@{uid}.service",
+        ),
+    }
+    if code not in contracts or uid <= 0:
+        raise ValueError("unsupported system ancestor")
+    return contracts[code]
+
+
+def system_show_argv(unit: str) -> list[str]:
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]+\\.(?:slice|service)", unit):
+        raise ValueError("invalid system unit")
+    return [
+        "systemctl", "--no-pager", "show",
+        "-p", "Id", "-p", "ControlGroup", "-p", "MemoryLow",
+        "--", unit,
+    ]
+
+
+def query_system_ancestors(uid: int, *, env: dict[str, str]) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
+    for code in SYSTEM_ANCESTOR_CODES:
+        unit, expected_group = system_ancestor_contract(code, uid)
+        state, raw = run_command(system_show_argv(unit), env=env)
+        if state != "PASS":
+            result[code] = {
+                "query_state": state,
+                "policy_state": "UNVERIFIED",
+                "control_group": "",
+                "memory_low_property": None,
+            }
+            continue
+        props = parse_properties(raw, ("Id", "ControlGroup", "MemoryLow"))
+        if props is None or props["Id"] != unit:
+            result[code] = {
+                "query_state": "INVALID_PROPERTIES",
+                "policy_state": "UNVERIFIED",
+                "control_group": "",
+                "memory_low_property": None,
+            }
+            continue
+        memory_low = parse_uint(props["MemoryLow"])
+        path_aligned = props["ControlGroup"] == expected_group
+        if memory_low is None:
+            policy = "UNVERIFIED"
+        elif memory_low == SYSTEM_BUDGET_BYTES and path_aligned:
+            policy = "ALIGNED"
+        else:
+            policy = "DIVERGENT"
+        result[code] = {
+            "query_state": "PASS",
+            "policy_state": policy,
+            "control_group": props["ControlGroup"],
+            "memory_low_property": memory_low,
+        }
+    return result
+
+
+def expected_slice_state(code: str, props: dict[str, str]) -> str:
+    expected = SLICE_EXPECTATIONS[code]
+    checks: list[bool] = []
+    if expected.get("memory_low") is not None:
+        checks.append(props.get("MemoryLow") == str(expected["memory_low"]))
+    if expected.get("parent") is not None:
+        checks.append(props.get("Slice") == expected["parent"])
+    checks.extend([
+        props.get("ManagedOOMSwap") == expected["oom_swap"],
+        props.get("ManagedOOMMemoryPressure") == expected["oom_pressure"],
+    ])
+    if "oom_limit" in expected:
+        checks.append(props.get("ManagedOOMMemoryPressureLimit") == str(expected["oom_limit"]))
+    if "oom_duration" in expected:
+        checks.append(props.get("ManagedOOMMemoryPressureDurationUSec") in {str(expected["oom_duration"]), "10s"})
+    if "cpu_weight" in expected:
+        checks.append(props.get("CPUWeight") == str(expected["cpu_weight"]))
+    if "io_weight" in expected:
+        checks.append(props.get("IOWeight") == str(expected["io_weight"]))
+    return "ALIGNED" if all(checks) else "DIVERGENT"
+
+
 def query_slice(code: str, *, env: dict[str, str]) -> dict[str, Any]:
     unit = SLICE_EXPECTATIONS[code]["unit"]
     state, raw = run_command(show_argv(unit, SLICE_PROPERTIES), env=env)
@@ -531,27 +643,9 @@ def query_slice(code: str, *, env: dict[str, str]) -> dict[str, Any]:
     props = parse_properties(raw, SLICE_PROPERTIES)
     if props is None or props.get("Id") != unit:
         return {"query_state": "INVALID_PROPERTIES", "policy_state": "UNVERIFIED", "control_group": ""}
-    expected = SLICE_EXPECTATIONS[code]
-    checks: list[bool] = []
-    if expected.get("memory_low") is not None:
-        checks.append(props["MemoryLow"] == str(expected["memory_low"]))
-    if expected.get("parent") is not None:
-        checks.append(props["Slice"] == expected["parent"])
-    checks.extend([
-        props["ManagedOOMSwap"] == expected["oom_swap"],
-        props["ManagedOOMMemoryPressure"] == expected["oom_pressure"],
-    ])
-    if "oom_limit" in expected:
-        checks.append(props["ManagedOOMMemoryPressureLimit"] == str(expected["oom_limit"]))
-    if "oom_duration" in expected:
-        checks.append(props["ManagedOOMMemoryPressureDurationUSec"] in {str(expected["oom_duration"]), "10s"})
-    if "cpu_weight" in expected:
-        checks.append(props["CPUWeight"] == str(expected["cpu_weight"]))
-    if "io_weight" in expected:
-        checks.append(props["IOWeight"] == str(expected["io_weight"]))
     return {
         "query_state": "PASS",
-        "policy_state": "ALIGNED" if all(checks) else "DIVERGENT",
+        "policy_state": expected_slice_state(code, props),
         "control_group": props["ControlGroup"],
         "memory_low_property": parse_uint(props["MemoryLow"]),
         "cpu_weight_property": parse_uint(props["CPUWeight"]),
@@ -665,6 +759,7 @@ def render_report(
     cgroup_state: str,
     root_state: str,
     slices: dict[str, dict[str, Any]],
+    system_ancestors: dict[str, dict[str, Any]],
     before: dict[str, dict[str, Any]],
     after: dict[str, dict[str, Any]],
     sample_window_ms: int,
@@ -730,6 +825,29 @@ def render_report(
         lines.append(f"slice_{code.lower()}_metric_read_failures: {sum(value not in {'PASS', 'MISSING'} for value in states.values())}")
     lines.extend([
         "",
+        "HIERARQUIA SYSTEM MANAGER — MEMORYLOW",
+    ])
+    system_policy_ok = True
+    for code in SYSTEM_ANCESTOR_CODES:
+        item = system_ancestors.get(code, {})
+        snapshot = after.get(code, {})
+        aligned = (
+            item.get("query_state") == "PASS"
+            and item.get("policy_state") == "ALIGNED"
+            and snapshot.get("memory_low_bytes") == SYSTEM_BUDGET_BYTES
+        )
+        system_policy_ok = system_policy_ok and aligned
+        lines.extend([
+            f"system_{code.lower()}_query: {item.get('query_state', 'NOT_RUN')}",
+            f"system_{code.lower()}_policy: {item.get('policy_state', 'UNVERIFIED')}",
+            f"system_{code.lower()}_memory_low_property_bytes: {item.get('memory_low_property', 'UNAVAILABLE')}",
+            f"system_{code.lower()}_memory_low_cgroup_bytes: {snapshot.get('memory_low_bytes', 'UNAVAILABLE')}",
+            f"system_{code.lower()}_memory_current_start_bytes: {before.get(code, {}).get('memory_current_bytes', 'UNAVAILABLE')}",
+            f"system_{code.lower()}_memory_current_end_bytes: {snapshot.get('memory_current_bytes', 'UNAVAILABLE')}",
+            f"system_{code.lower()}_memory_current_delta_bytes: {signed_gauge_delta(before.get(code, {}).get('memory_current_bytes'), snapshot.get('memory_current_bytes')) if signed_gauge_delta(before.get(code, {}).get('memory_current_bytes'), snapshot.get('memory_current_bytes')) is not None else 'UNAVAILABLE'}",
+        ])
+    lines.extend([
+        "",
         "OOMD — TOPOLOGIA EFETIVA",
         f"oomd_dump: {oomd.get('state', 'NOT_RUN')}",
         f"oomd_user_memory_monitor_count: {oomd.get('memory_count', 'UNAVAILABLE')}",
@@ -756,7 +874,7 @@ def render_report(
     cgroup_policy_ok = all(value == "ALIGNED" for value in cgroup_policies)
     overall = (
         environment == "READY" and catalogue_state == "PASS" and cgroup_state == "READY"
-        and root_state == "READY" and slice_policy_ok and cgroup_policy_ok
+        and root_state == "READY" and slice_policy_ok and cgroup_policy_ok and system_policy_ok
         and oomd.get("topology") == "EXPECTED"
         and unit_scan_states.get("scope") == "PASS"
         and unit_scan_states.get("service") == "PASS"
@@ -839,6 +957,7 @@ def collect() -> str:
     cgroup_state = "READY" if (CGROUP_ROOT / "cgroup.controllers").is_file() else "UNAVAILABLE"
 
     slices: dict[str, dict[str, Any]] = {}
+    system_ancestors: dict[str, dict[str, Any]] = {}
     before: dict[str, dict[str, Any]] = {}
     after: dict[str, dict[str, Any]] = {}
     root_state = "NOT_RUN"
@@ -849,6 +968,7 @@ def collect() -> str:
     sample_window_ms = 0
 
     if environment == "READY" and catalogue_state == "PASS" and cgroup_state == "READY":
+        system_ancestors = query_system_ancestors(os.getuid(), env=env)
         for code in SLICE_EXPECTATIONS:
             slices[code] = query_slice(code, env=env)
         root_cgroup = slices.get("ROOT", {}).get("control_group", "")
@@ -856,20 +976,37 @@ def collect() -> str:
             root_state = "READY"
             validate_slice_paths(slices, root_cgroup)
             start = time.monotonic()
-            before = {code: cgroup_snapshot(item["control_group"], expected_root=root_cgroup)
-                      for code, item in slices.items() if item.get("query_state") == "PASS"}
+            sample_targets = {
+                **system_ancestors,
+                **slices,
+            }
+            before = {
+                code: cgroup_snapshot(
+                    item["control_group"],
+                    expected_root=None if code in SYSTEM_ANCESTOR_CODES else root_cgroup,
+                )
+                for code, item in sample_targets.items()
+                if item.get("query_state") == "PASS"
+            }
             time.sleep(SAMPLE_DELAY_SECONDS)
-            after = {code: cgroup_snapshot(item["control_group"], expected_root=root_cgroup)
-                     for code, item in slices.items() if item.get("query_state") == "PASS"}
+            after = {
+                code: cgroup_snapshot(
+                    item["control_group"],
+                    expected_root=None if code in SYSTEM_ANCESTOR_CODES else root_cgroup,
+                )
+                for code, item in sample_targets.items()
+                if item.get("query_state") == "PASS"
+            }
             sample_window_ms = max(0, round((time.monotonic() - start) * 1000))
             app_cgroup = slices.get("APP", {}).get("control_group", "")
             oomd = query_oomd(env, root_cgroup, app_cgroup)
             if module is not None and catalogue is not None:
                 for unit_type in ("scope", "service"):
-                    scan_states[unit_type], unit_counts, unknown = scan_runtime_units(
+                    scan_states[unit_type], scan_counts, unknown = scan_runtime_units(
                         unit_type, env=env, module=module, catalogue=catalogue,
                         patterns=patterns, root_cgroup=root_cgroup,
                     )
+                    merge_unit_counts(unit_counts, scan_counts, unit_type)
                     if unit_type == "scope":
                         unclassified_scopes = unknown
         else:
@@ -882,6 +1019,7 @@ def collect() -> str:
         cgroup_state=cgroup_state,
         root_state=root_state,
         slices=slices,
+        system_ancestors=system_ancestors,
         before=before,
         after=after,
         sample_window_ms=sample_window_ms,

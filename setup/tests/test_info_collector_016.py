@@ -122,6 +122,44 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             "DIVERGENT",
         )
         self.assertEqual(MODULE.cgroup_policy_state("APP", {"memory_low_bytes": None}), "UNVERIFIED")
+        self.assertEqual(
+            MODULE.expected_slice_state("SESSION", {
+                "MemoryLow": str(1024**3), "Slice": "-.slice",
+                "ManagedOOMSwap": "auto", "ManagedOOMMemoryPressure": "auto",
+            }),
+            "ALIGNED",
+        )
+
+    def test_scope_and_service_scan_results_merge_without_overwriting_each_other(self) -> None:
+        target = MODULE.empty_unit_counts()
+        scopes = MODULE.empty_unit_counts()
+        services = MODULE.empty_unit_counts()
+        scopes["scope_INTERACTIVE"]["count"] = 2
+        scopes["scope_INTERACTIVE"]["active"] = 2
+        services["service_GRAPHICAL"]["count"] = 3
+        services["service_GRAPHICAL"]["active"] = 3
+        MODULE.merge_unit_counts(target, scopes, "scope")
+        MODULE.merge_unit_counts(target, services, "service")
+        self.assertEqual(target["scope_INTERACTIVE"]["count"], 2)
+        self.assertEqual(target["scope_INTERACTIVE"]["active"], 2)
+        self.assertEqual(target["service_GRAPHICAL"]["count"], 3)
+        self.assertEqual(target["service_GRAPHICAL"]["active"], 3)
+
+    def test_system_ancestor_contract_is_fixed_and_runtime_only(self) -> None:
+        self.assertEqual(
+            MODULE.system_ancestor_contract("USER_SLICE", 1000),
+            ("user.slice", "/user.slice"),
+        )
+        self.assertEqual(
+            MODULE.system_ancestor_contract("USER_UID_SLICE", 1000),
+            ("user-1000.slice", "/user.slice/user-1000.slice"),
+        )
+        self.assertEqual(
+            MODULE.system_ancestor_contract("USER_MANAGER_SERVICE", 1000),
+            ("user@1000.service", "/user.slice/user-1000.slice/user@1000.service"),
+        )
+        with self.assertRaises(ValueError):
+            MODULE.system_ancestor_contract("ROOT", 1000)
 
     def test_catalogue_loader_and_production_matcher(self) -> None:
         state, module, catalogue, patterns = MODULE.load_catalogue()
@@ -130,7 +168,11 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(match[1], "interactive")
         code, group = MODULE.catalogue_group(module, catalogue, patterns, "app-qimgv@1.service", "service")
-        self.assertEqual((code, group), ("DEFAULT_SERVICE", catalogue["default_group"]))
+        self.assertEqual((code, group), ("EXPLICIT", catalogue["default_group"]))
+        fallback_code, fallback_group = MODULE.catalogue_group(
+            module, catalogue, patterns, "app-unlisted-runtime@1.service", "service"
+        )
+        self.assertEqual((fallback_code, fallback_group), ("DEFAULT_SERVICE", catalogue["default_group"]))
 
     def test_scope_and_service_aggregates_do_not_include_dynamic_names(self) -> None:
         result = MODULE.empty_unit_counts()
