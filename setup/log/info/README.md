@@ -130,3 +130,14 @@ dispositivo de bloco). O relatório continua sem nomes de filesystem,
 caminhos, UUIDs, labels, major/minor ou saída bruta; topologia incompleta
 continua resultando em UNKNOWN.
 
+A revisão 2.18 do coletor 018 cruza o inventário de caminhos de
+\`btrfs filesystem show\` com a interface read-only do kernel em
+\`/sys/fs/btrfs/<UUID>/devices\` e \`devinfo/<DEVID>\`. Os links só são aceitos
+quando apontam para dentro de \`/sys/devices\`, têm atributo \`dev\` coerente,
+a quantidade de links e de registros devinfo coincide com o total declarado,
+\`in_fs_metadata\` é 1 e nenhum dispositivo está marcado como missing. A
+enumeração por sysfs só substitui caminhos de userspace não resolvidos quando
+todos esses gates passam. Classes de filesystem de mountinfo são contadas por
+allowlist; valores não reconhecidos caem em OTHER. Nenhum UUID, path ou nome
+de dispositivo é incluído no relatório.
+

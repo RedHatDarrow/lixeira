@@ -119,6 +119,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertEqual(devices, set())
         self.assertFalse(complete)
         self.assertEqual(stats["mountinfo_unresolved_local_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_fs_ext4_total"], 1)
 
     def test_btrfs_parser_requires_every_device_path(self) -> None:
         output = (
@@ -326,6 +327,161 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertIn("btrfs_inventory_path_permission_denied_total: 1", report)
         self.assertIn("btrfs_inventory_path_not_block_device_total: 1", report)
 
+
+    def test_mountinfo_unresolved_filesystem_class_uses_allowlist(self) -> None:
+        sample = (
+            "30 20 8:1 / /mnt/a rw - ext4 source-a rw\n"
+            "31 20 8:2 / /mnt/b rw - custom-secret source-b rw\n"
+        )
+        with patch.object(MODULE, "resolve_device_node_detailed", return_value=("DEVICE_ENTRY_MISSING", None)):
+            devices, _, complete, stats = MODULE.parse_mountinfo_detailed(sample)
+        self.assertEqual(devices, set())
+        self.assertFalse(complete)
+        self.assertEqual(stats["mountinfo_unresolved_fs_ext4_total"], 1)
+        self.assertEqual(stats["mountinfo_unresolved_fs_other_total"], 1)
+        self.assertNotIn("custom-secret", str(stats))
+
+    def test_btrfs_sysfs_recovers_a_missing_userspace_device_path(self) -> None:
+        fsid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_devices = root / "devices"
+            sysfs_btrfs = root / "fs" / "btrfs"
+            block = root / "dev" / "block"
+            node = sys_devices / "pci" / "block" / "sda"
+            node.mkdir(parents=True)
+            (node / "dev").write_text("8:0\n", encoding="ascii")
+            block.mkdir(parents=True)
+            (block / "8:0").symlink_to(node)
+            fs_dir = sysfs_btrfs / fsid
+            devices_dir = fs_dir / "devices"
+            devinfo_dir = fs_dir / "devinfo"
+            devices_dir.mkdir(parents=True)
+            info_dir = devinfo_dir / "1"
+            info_dir.mkdir(parents=True)
+            (info_dir / "missing").write_text("0\n", encoding="ascii")
+            (info_dir / "in_fs_metadata").write_text("1\n", encoding="ascii")
+            (devices_dir / "sda").symlink_to(node)
+            output = (
+                f"Label: none  uuid: {fsid}\n"
+                "Total devices 1 FS bytes used 100\n"
+                "devid 1 size 1000 used 50 path /dev/stale-alias\n"
+            )
+            def missing_path(_path: str) -> SimpleNamespace:
+                raise FileNotFoundError
+            with patch.object(MODULE, "SYS_DEVICES", sys_devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                found, complete, stats = MODULE.parse_btrfs_show_detailed(
+                    output, stat_fn=missing_path, sysfs_root=sysfs_btrfs, devices_root=sys_devices
+                )
+            self.assertEqual(found, {(8, 0)})
+            self.assertTrue(complete)
+            self.assertEqual(stats["btrfs_inventory_path_missing_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_filesystems_checked_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_device_links_valid_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_devinfo_entries_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_recovered_filesystems_total"], 1)
+
+    def test_btrfs_sysfs_marked_missing_device_blocks_recovery(self) -> None:
+        fsid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_devices = root / "devices"
+            sys_devices.mkdir(parents=True)
+            sysfs_btrfs = root / "fs" / "btrfs"
+            block = root / "dev" / "block"
+            block.mkdir(parents=True)
+            fs_dir = sysfs_btrfs / fsid
+            (fs_dir / "devices").mkdir(parents=True)
+            info_dir = fs_dir / "devinfo" / "1"
+            info_dir.mkdir(parents=True)
+            (info_dir / "missing").write_text("1\n", encoding="ascii")
+            (info_dir / "in_fs_metadata").write_text("1\n", encoding="ascii")
+            output = (
+                f"Label: none uuid: {fsid}\n"
+                "Total devices 1 FS bytes used 100\n"
+                "devid 1 size 1000 used 50 path /dev/missing\n"
+            )
+            def missing_path(_path: str) -> SimpleNamespace:
+                raise FileNotFoundError
+            with patch.object(MODULE, "SYS_DEVICES", sys_devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                found, complete, stats = MODULE.parse_btrfs_show_detailed(
+                    output, stat_fn=missing_path, sysfs_root=sysfs_btrfs, devices_root=sys_devices
+                )
+            self.assertEqual(found, set())
+            self.assertFalse(complete)
+            self.assertEqual(stats["btrfs_sysfs_device_missing_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_device_marked_missing_total"], 1)
+            self.assertEqual(stats["btrfs_sysfs_recovered_filesystems_total"], 0)
+
+    def test_btrfs_sysfs_rejects_device_links_outside_sysfs(self) -> None:
+        fsid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_devices = root / "devices"
+            sys_devices.mkdir(parents=True)
+            sysfs_btrfs = root / "fs" / "btrfs"
+            outside = root / "outside"
+            outside.mkdir()
+            block = root / "dev" / "block"
+            block.mkdir(parents=True)
+            fs_dir = sysfs_btrfs / fsid
+            devices_dir = fs_dir / "devices"
+            devices_dir.mkdir(parents=True)
+            info_dir = fs_dir / "devinfo" / "1"
+            info_dir.mkdir(parents=True)
+            (info_dir / "missing").write_text("0\n", encoding="ascii")
+            (info_dir / "in_fs_metadata").write_text("1\n", encoding="ascii")
+            (devices_dir / "outside").symlink_to(outside)
+            output = (
+                f"Label: none uuid: {fsid}\n"
+                "Total devices 1 FS bytes used 100\n"
+                "devid 1 size 1000 used 50 path /dev/missing\n"
+            )
+            def missing_path(_path: str) -> SimpleNamespace:
+                raise FileNotFoundError
+            with patch.object(MODULE, "SYS_DEVICES", sys_devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                found, complete, stats = MODULE.parse_btrfs_show_detailed(
+                    output, stat_fn=missing_path, sysfs_root=sysfs_btrfs, devices_root=sys_devices
+                )
+            self.assertEqual(found, set())
+            self.assertFalse(complete)
+            self.assertEqual(stats["btrfs_sysfs_device_link_outside_sysfs_total"], 1)
+
+    def test_btrfs_sysfs_identity_must_match_userspace_path_inventory(self) -> None:
+        fsid = "11111111-2222-3333-4444-555555555555"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sys_devices = root / "devices"
+            sys_devices.mkdir(parents=True)
+            sysfs_btrfs = root / "fs" / "btrfs"
+            block = root / "dev" / "block"
+            block.mkdir(parents=True)
+            target = sys_devices / "pci" / "block" / "sda"
+            target.mkdir(parents=True)
+            (target / "dev").write_text("8:0\n", encoding="ascii")
+            (block / "8:0").symlink_to(target)
+            fs_dir = sysfs_btrfs / fsid
+            devices_dir = fs_dir / "devices"
+            devices_dir.mkdir(parents=True)
+            info_dir = fs_dir / "devinfo" / "1"
+            info_dir.mkdir(parents=True)
+            (info_dir / "missing").write_text("0\n", encoding="ascii")
+            (info_dir / "in_fs_metadata").write_text("1\n", encoding="ascii")
+            (devices_dir / "sda").symlink_to(target)
+            output = (
+                f"Label: none uuid: {fsid}\n"
+                "Total devices 1 FS bytes used 100\n"
+                "devid 1 size 1000 used 50 path /dev/available-alias\n"
+            )
+            fake = lambda _path: SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=os.makedev(8, 1))
+            with patch.object(MODULE, "SYS_DEVICES", sys_devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
+                found, complete, stats = MODULE.parse_btrfs_show_detailed(
+                    output, stat_fn=fake, sysfs_root=sysfs_btrfs, devices_root=sys_devices
+                )
+            self.assertEqual(found, set())
+            self.assertFalse(complete)
+            self.assertEqual(stats["btrfs_sysfs_device_identity_mismatch_total"], 1)
+
     def test_report_contains_only_sanitized_aggregates_and_real_line_breaks(self) -> None:
         report = MODULE.render_report(
             collected_at="2026-12-23T15:00:00+00:00",
@@ -357,6 +513,8 @@ class IoCapacityCollectorTests(unittest.TestCase):
         self.assertIn("mountinfo_logical_skipped_total: 3", report)
         self.assertIn("mountinfo_unresolved_device_entry_missing_total: 0", report)
         self.assertIn("btrfs_inventory_path_missing_total: 0", report)
+        self.assertIn("btrfs_sysfs_recovered_filesystems_total: 0", report)
+        self.assertIn("mountinfo_unresolved_fs_ext4_total: 0", report)
         self.assertIn("btrfs_devices_declared_total: 2", report)
         self.assertIn("device_numbers_or_major_minor_written: NO", report)
         self.assertEqual(report.splitlines()[0], "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO")
