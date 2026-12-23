@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.86  
+**Versão:** 1.87  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -862,6 +862,17 @@ O coletor `tools/info/014_preflight_catalogo_scopes_readonly.py` prepara a valid
 - exige journal identity-v3 COMMITTED, ambos os comandos com exit code zero, plano exato e snapshot inalterado para produzir `RESULTADO_GLOBAL: PASS`.
 
 O relatório `log/info/018_fase09_preflight_catalogo_scopes_<timestamp>.txt` não contém saída bruta, nomes/paths, conteúdos, hashes, geração do journal, IDs dinâmicos ou PIDs. O coletor não chama install, rollback, recover, daemon-reload, start/stop/restart, Polkit ou sudo. O relatório PASS é somente autorização para revisar o plano; a instalação deverá usar handoff separado.
+
+### 8.37 Correção da contagem de drop-ins no teste do preflight
+
+A primeira CI do coletor 014, workflow #131 (run `51224398248`), concluiu os passos de compilação e sintaxe, mas encontrou uma única falha de teste em Python 3.12 e 3.14: `test_repository_catalogue_has_the_four_audited_scope_mappings` esperava 14 arquivos em `build_desired()`, quando o resultado correto é 13.
+
+A contagem correta é:
+- nove drop-ins que já existem e devem permanecer em `KEEP`;
+- quatro novos drop-ins de scope, que devem aparecer como `CREATE`;
+- o manifesto identity-v3 é uma operação separada `UPDATE`, não integra o dicionário de drop-ins retornado por `build_desired()`.
+
+Assim, o contrato agregado de `sync --dry-run` permanece `CREATE=4, KEEP=9, UPDATE=1, REMOVE=0`. O coletor e o código de produção não mudam; somente a asserção do teste passa de 14 para 13. Nenhum comando de host foi executado e `NEXT.sh` continua ausente. O reteste CI desta correção é obrigatório antes de publicar o handoff read-only.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1780,5 +1791,6 @@ oomctl --no-pager dump
 | 1.84 | 22/12/2026 | Registra a fotografia host 013 com variante Chromium confirmada, Dolphin/Kitty/Vivaldi observados e Kando alinhado; cadastra quatro padrões específicos de scope no TOML, inclui Chromium no grupo graphical e adiciona testes do matcher e dos drop-ins esperados. KIO/Ghostty/Firefox permanecem sem inferências; validação dry-run host pendente. |
 | 1.85 | 22/12/2026 | Corrige expectativa histórica do teste do coletor 012 após Dolphin passar a ter scope explícito no catálogo. A CI inicial #129 identificou somente essa asserção desatualizada (379 testes, um erro em cada versão); o reteste ficou aprovado na CI #130 com 379 testes em ambas as versões. Remove o NEXT.sh consumido antes de preparar o novo coletor de dry-run. |
 | 1.86 | 22/12/2026 | Especifica e implementa o coletor read-only 014 para validar os quatro mapeamentos, sync --status/--dry-run, plano 4 CREATE/9 KEEP/1 UPDATE/0 REMOVE e snapshot antes/depois. Nenhum comando de host foi executado; CI do novo coletor e handoff ainda pendentes. |
+| 1.87 | 22/12/2026 | Corrige a asserção do coletor 014: build_desired gera 13 drop-ins (nove KEEP e quatro CREATE); o UPDATE do manifesto é uma operação separada. A CI #131 identificou apenas essa expectativa incorreta, e o reteste está pendente. Nenhum host command ou alteração de produção foi realizado. |
 
 **Fim da especificação mestre do projeto setup.**

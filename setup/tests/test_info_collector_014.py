@@ -99,7 +99,7 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
         self.assertEqual(state, "PASS")
         mapping, desired = MODULE.validate_scope_mapping(module, catalogue)
         self.assertEqual(mapping, "PASS")
-        self.assertEqual(len(desired), 14)
+        self.assertEqual(len(desired), 13)
         self.assertEqual(len(catalogue["applications"]), 11)
 
     def test_snapshot_detects_regular_file_changes(self) -> None:
