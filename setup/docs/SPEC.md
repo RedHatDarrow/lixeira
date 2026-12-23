@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.81  
+**Versão:** 1.82  
 **Data:** 22/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -785,6 +785,22 @@ O relatório não autoriza ampliar essas conclusões. Ele registra `identity_dry
 **Decisão de continuidade:** a transição de schema está concluída conforme o resultado global do relatório 017; não repetir `sync --migrate-legacy`, não executar `recover`/rollback como confirmação e não presumir que a política de aplicações foi reinstalada. O relatório declara que catálogo e drop-ins não foram alterados pela migração, e não houve reload/controle systemd, install, rollback, Polkit ou sudo. `data/app-policy.toml` permanece sem alteração. A auditoria de scopes e a eventual atualização do catálogo continuam sendo trabalho separado, sujeito à evidência específica de cada unidade.
 
 O handoff foi consumido e não há nova coleta ou comando de host pendente nesta etapa. Como não há necessidade de interação adicional com o computador, o arquivo raiz `NEXT.sh` foi removido antes do commit de consolidação.
+
+### 8.32 Classificação sanitizada das variantes de scopes Chromium e Firefox
+
+A revisão do coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` corrige uma limitação da fotografia 013: a família Chromium aceitava quatro padrões de scope, mas o relatório agregava todos no mesmo bucket sem indicar qual padrão tinha sido observado. Agora cada unidade allowlisted recebe em memória um código fixo de variante, e o relatório preserva somente distribuições agregadas:
+
+- scopes Chromium: `ORG_CHROMIUM_CAPITALIZED`, `ORG_CHROMIUM_LOWERCASE`, `GOOGLE_CHROME_APP_ID` e `SHORT_CHROMIUM_NAME`;
+- scopes Firefox: `ORG_MOZILLA_FIREFOX` e `SHORT_FIREFOX_NAME`;
+- serviços Firefox: `FIREFOX_SERVICE` e `FIREFOX_STABLE_SERVICE`.
+
+O bucket `UNCLASSIFIED` contabiliza eventual divergência entre o conjunto de códigos e os padrões configurados. Famílias com um único padrão recebem internamente `SINGLE_PATTERN`, sem necessidade de expor esse código em distribuição. A separação da expressão de serviço Firefox em dois padrões preserva o mesmo conjunto de nomes anteriormente aceito.
+
+Os códigos são enums definidos no código; não são derivados nem incluem PIDs, IDs, nomes dinâmicos, descrições, caminhos, argumentos de processos ou cgroups. O coletor continua consultando apenas `Id`, `LoadState`, `ActiveState`, `Slice` e `ManagedOOMPreference`, descartando a identidade retornada após verificar a igualdade com a unidade consultada. A validação das políticas usa o matcher de produção da fase 08.
+
+**Limite sobre KIO:** esta auditoria enumera somente unidades `.scope`/`.service` allowlisted no gerenciador systemd do usuário. Não faz varredura de processos nem identifica workers KIO que não apareçam como unidade allowlisted. Portanto, KIO permanece não confirmado; não criar padrão de unidade ou regra de política a partir de suposição.
+
+A revisão não muda `data/app-policy.toml`, drop-ins, slices, propriedades runtime ou unidades. O relatório 013 anterior continua sendo uma fotografia histórica e não identifica a variante Chromium. Uma nova coleta pelo coletor revisado é necessária antes de qualquer decisão de política; não gerar carga artificial nem iniciar aplicativos apenas para produzir evidência. O handoff host só deve ser publicado depois de CI aprovada.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -1696,5 +1712,6 @@ oomctl --no-pager dump
 | 1.79 | 22/12/2026 | Prepara novo handoff TTY após o preflight 016 PASS: falhas transacionais recebem códigos sanitizados, wrapper preserva exit code e coletor 013 gera relatório 017 com estado pós-migração; sem recover/rollback automático. |
 | 1.80 | 22/12/2026 | Registra o resultado do handoff executado: relatório 017 com migração exit 0, manifesto IDENTITY_V3, journal COMMITTED, status/dry-run/snapshot PASS e limites NOT_RUN/NOT_MEASURED. Atualiza o estado corrente, corrige o cabeçalho do transactor integrado à fase 08 e remove NEXT.sh consumido; catálogo TOML preservado. |
 | 1.81 | 22/12/2026 | Registra a aprovação da CI #125 para a consolidação Identity V3: 374 testes PASS em Python 3.12 e 374 em Python 3.14, compileall e verificações de sintaxe Bash/entrypoint PASS. NEXT.sh permanece ausente; nenhum comando de host ou alteração de política foi necessário. |
+| 1.82 | 22/12/2026 | Distingue por códigos enumerados as variantes de scope Chromium/Firefox e os templates de serviço Firefox no coletor 012, adiciona testes de redaction/distribuição e explicita que a auditoria não identifica processos KIO. Catálogo e host permanecem sem alterações; nova coleta depende de CI e handoff. |
 
 **Fim da especificação mestre do projeto setup.**

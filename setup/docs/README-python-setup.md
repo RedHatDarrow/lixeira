@@ -383,6 +383,8 @@ O coletor tools/info/012_auditar_scopes_transitorios_readonly.py fotografou scop
 
 O catálogo não foi alterado. A auditoria é uma fotografia, não uma prova de ausência histórica. Nenhuma regra de scope foi adicionada. Naquele instante, o host ainda estava bloqueado pelo estado legado content-only; a transição posterior está registrada abaixo.
 
+A revisão do coletor para a próxima fotografia passa a distinguir as quatro variantes de scope Chromium, as duas variantes de scope Firefox e os dois templates de serviço Firefox por códigos fixos. Ela não armazena identificadores dinâmicos. Continua sendo uma auditoria apenas de unidades systemd: não enumera processos KIO e não permite inferir a presença/ausência de workers que não tenham uma unidade allowlisted. A nova fotografia host ainda está pendente de CI e handoff.
+
 ## Diagnóstico após falha da tentativa de migração legacy→identity-v3
 
 A primeira execução de NEXT.sh para o handoff 017 produziu o relatório 014 com migração exit 1 e status/dry-run NOT_RUN. O script guardou somente códigos de saída, não a mensagem de erro da CLI. Não há evidência suficiente para atribuir a falha à confirmação, ao TTY, aos metadados ou ao transactor.

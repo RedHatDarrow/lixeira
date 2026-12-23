@@ -49,10 +49,30 @@ SERVICE_PATTERNS = {
     "ghostty": (re.compile(r"^app-Hyprland-ghostty@[^/]+\.service$"),),
     "kitty": (re.compile(r"^app-Hyprland-kitty@[^/]+\.service$"),),
     "vivaldi": (re.compile(r"^app-Hyprland-vivaldi-stable@[^/]+\.service$"),),
-    "firefox": (re.compile(r"^app-Hyprland-firefox(?:-stable)?@[^/]+\.service$"),),
+    "firefox": (
+        re.compile(r"^app-Hyprland-firefox@[^/]+\.service$"),
+        re.compile(r"^app-Hyprland-firefox-stable@[^/]+\.service$"),
+    ),
     "chromium": (re.compile(r"^app-Hyprland-chromium@[^/]+\.service$"),),
     "kando": (re.compile(r"^app-Hyprland-kando@[^/]+\.service$"),),
     "rofi": (re.compile(r"^app-Hyprland-rofi@[^/]+\.service$"),),
+}
+
+VARIANT_CODES = {
+    ("scope", "chromium"): (
+        "ORG_CHROMIUM_CAPITALIZED",
+        "ORG_CHROMIUM_LOWERCASE",
+        "GOOGLE_CHROME_APP_ID",
+        "SHORT_CHROMIUM_NAME",
+    ),
+    ("scope", "firefox"): (
+        "ORG_MOZILLA_FIREFOX",
+        "SHORT_FIREFOX_NAME",
+    ),
+    ("service", "firefox"): (
+        "FIREFOX_SERVICE",
+        "FIREFOX_STABLE_SERVICE",
+    ),
 }
 
 SLICE_CODES = {
@@ -99,6 +119,7 @@ class UnitObservation:
     oom_code: str = "UNAVAILABLE"
     catalogue_code: str = "UNDECLARED"
     alignment_code: str = "UNVERIFIED"
+    variant_code: str = "SINGLE_PATTERN"
 
 
 def minimal_environment(home: Path) -> dict[str, str]:
@@ -180,6 +201,22 @@ def identify_family(unit: str, unit_type: str) -> str | None:
         if any(pattern.fullmatch(unit) for pattern in family_patterns):
             return family
     return None
+
+
+def variant_code(unit: str, unit_type: str, family: str) -> str:
+    """Return a fixed allowlist code; never persist a dynamic unit identifier."""
+    patterns_by_family = SCOPE_PATTERNS if unit_type == "scope" else SERVICE_PATTERNS
+    codes = VARIANT_CODES.get((unit_type, family))
+    if codes is None:
+        return "SINGLE_PATTERN"
+    patterns = patterns_by_family.get(family, ())
+    if len(patterns) != len(codes):
+        return "UNCLASSIFIED"
+    matches = [
+        code for code, pattern in zip(codes, patterns)
+        if pattern.fullmatch(unit)
+    ]
+    return matches[0] if len(matches) == 1 else "UNCLASSIFIED"
 
 
 def list_command(unit_type: str) -> list[str]:
@@ -305,14 +342,15 @@ def observe_unit(
     catalogue: dict[str, Any],
     patterns: list[tuple[str, str, str]],
 ) -> UnitObservation:
+    detected_variant = variant_code(unit, unit_type, family)
     result = run_command(show_command(unit), env=env)
     if command_state(result) != "PASS":
-        return UnitObservation(family, command_state(result))
+        return UnitObservation(family, command_state(result), variant_code=detected_variant)
     values = parse_properties(result.output)
     if values is None:
-        return UnitObservation(family, "INVALID_PROPERTIES")
+        return UnitObservation(family, "INVALID_PROPERTIES", variant_code=detected_variant)
     if values["Id"] != unit:
-        return UnitObservation(family, "IDENTITY_MISMATCH")
+        return UnitObservation(family, "IDENTITY_MISMATCH", variant_code=detected_variant)
     slice_value = slice_code(values["Slice"])
     oom_value = oom_code(values["ManagedOOMPreference"])
     cat_code, expected_slice, expected_oom = catalogue_expectation(
@@ -335,6 +373,7 @@ def observe_unit(
         oom_code=oom_value,
         catalogue_code=cat_code,
         alignment_code=alignment,
+        variant_code=detected_variant,
     )
 
 
@@ -401,6 +440,12 @@ def aggregate(observations: list[UnitObservation], unit_type: str) -> dict[str, 
             counts["slice_" + bucket.lower()] = sum(item.slice_code == bucket for item in records)
         for bucket in OOM_BUCKETS:
             counts["oom_" + bucket.lower()] = sum(item.oom_code == bucket for item in records)
+        variants = VARIANT_CODES.get((unit_type, family))
+        if variants is not None:
+            for bucket in (*variants, "UNCLASSIFIED"):
+                counts["variant_" + bucket.lower()] = sum(
+                    item.variant_code == bucket for item in records
+                )
         result[family] = counts
     return result
 
@@ -447,6 +492,15 @@ def render_report(
         counts = scope_counts[family]
         lines.append(f"scope_{family}_count: {counts['count']}")
         lines.append(f"scope_{family}_query_failed: {counts['query_failed']}")
+        variants = VARIANT_CODES.get(("scope", family))
+        if variants is not None:
+            lines.append(
+                f"scope_{family}_variant_distribution: " +
+                ",".join(
+                    f"{code}={counts['variant_' + code.lower()]}"
+                    for code in (*variants, "UNCLASSIFIED")
+                )
+            )
         lines.append(f"scope_{family}_active: {counts['active']}")
         lines.append(f"scope_{family}_inactive: {counts['inactive']}")
         lines.append(f"scope_{family}_failed: {counts['failed']}")
@@ -468,6 +522,15 @@ def render_report(
         lines.append(f"service_{family}_count: {counts['count']}")
         lines.append(f"service_{family}_query_failed: {counts['query_failed']}")
         lines.append(f"service_{family}_active: {counts['active']}")
+        variants = VARIANT_CODES.get(("service", family))
+        if variants is not None:
+            lines.append(
+                f"service_{family}_variant_distribution: " +
+                ",".join(
+                    f"{code}={counts['variant_' + code.lower()]}"
+                    for code in (*variants, "UNCLASSIFIED")
+                )
+            )
         lines.append(f"service_{family}_catalogue_explicit: {counts['catalogue_explicit']}")
         lines.append(f"service_{family}_catalogue_default: {counts['catalogue_default_service']}")
         lines.append(f"service_{family}_policy_aligned: {counts['alignment_aligned']}")
@@ -489,6 +552,7 @@ def render_report(
         "control_group_paths_or_environment_values_written: NO",
         "raw_systemctl_output_written: NO",
         "non_allowlisted_unit_names_written: NO",
+        "unit_variant_codes_written: FIXED_ALLOWLIST_ENUMS_ONLY",
         "system_manager_or_root_commands_invoked: NO",
         "persistent_configuration_or_runtime_state_changed: NO",
         "install_or_rollback_attempted: NO",
@@ -497,8 +561,10 @@ def render_report(
         "INTERPRETAÇÃO",
         "- A coleta é uma fotografia das unidades carregadas no gerenciador do usuário neste instante.",
         "- Contagem zero significa apenas que nenhum match estava carregado nesta coleta; não prova ausência histórica.",
+        "- Chromium/Firefox usam distribuições de variantes com códigos fixos; nenhum identificador dinâmico é preservado.",
         "- Scopes sem padrão explícito no catálogo são reportados como não declarados, sem inventar política.",
         "- Diferenças entre Slice/ManagedOOMPreference e a política do catálogo são evidência para revisão, não uma autorização para alterar o TOML.",
+        "- A auditoria observa unidades systemd; não enumera processos KIO nem infere workers sem unidade allowlisted.",
         "- Unidades não reconhecidas são descartadas individualmente; somente a contagem agregada de scopes não classificados é preservada.",
         "- Nenhuma unidade é iniciada, parada, recarregada ou modificada.",
         "",

@@ -48,7 +48,43 @@ class TransientScopeCollectorTests(unittest.TestCase):
     def test_matches_known_launcher_service_templates_only(self) -> None:
         self.assertEqual(MODULE.identify_family("app-Hyprland-kitty@abc.service", "service"), "kitty")
         self.assertEqual(MODULE.identify_family("app-Hyprland-vivaldi-stable@abc.service", "service"), "vivaldi")
+        self.assertEqual(MODULE.identify_family("app-Hyprland-firefox@abc.service", "service"), "firefox")
+        self.assertEqual(MODULE.identify_family("app-Hyprland-firefox-stable@abc.service", "service"), "firefox")
         self.assertIsNone(MODULE.identify_family("random-background.service", "service"))
+
+    def test_chromium_and_firefox_scope_variants_receive_fixed_codes(self) -> None:
+        examples = {
+            "app-org.chromium.Chromium-1234.scope": "ORG_CHROMIUM_CAPITALIZED",
+            "app-org.chromium.chromium-1234.scope": "ORG_CHROMIUM_LOWERCASE",
+            "app-com.google.Chrome-1234.scope": "GOOGLE_CHROME_APP_ID",
+            "app-chromium-1234.scope": "SHORT_CHROMIUM_NAME",
+            "app-org.mozilla.firefox-1234.scope": "ORG_MOZILLA_FIREFOX",
+            "app-firefox-1234.scope": "SHORT_FIREFOX_NAME",
+        }
+        for unit, code in examples.items():
+            with self.subTest(code=code):
+                family = "firefox" if "firefox" in unit else "chromium"
+                self.assertEqual(MODULE.identify_family(unit, "scope"), family)
+                self.assertEqual(MODULE.variant_code(unit, "scope", family), code)
+
+    def test_firefox_service_variants_are_distinguished(self) -> None:
+        examples = {
+            "app-Hyprland-firefox@session.service": "FIREFOX_SERVICE",
+            "app-Hyprland-firefox-stable@session.service": "FIREFOX_STABLE_SERVICE",
+        }
+        for unit, code in examples.items():
+            self.assertEqual(MODULE.identify_family(unit, "service"), "firefox")
+            self.assertEqual(MODULE.variant_code(unit, "service", "firefox"), code)
+
+    def test_variant_classifier_uses_fixed_fallback_codes(self) -> None:
+        self.assertEqual(
+            MODULE.variant_code("app-chromium-1234.scope.extra", "scope", "chromium"),
+            "UNCLASSIFIED",
+        )
+        self.assertEqual(
+            MODULE.variant_code("kitty-1234-0.scope", "scope", "kitty"),
+            "SINGLE_PATTERN",
+        )
 
     def test_unit_listing_discards_descriptions_and_keeps_only_first_column(self) -> None:
         output = (
@@ -213,6 +249,62 @@ class TransientScopeCollectorTests(unittest.TestCase):
         self.assertIn("scope_dolphin_slice_distribution: APP=1", report)
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         for private_value in ("25454", "kitty-123456", "app-org.kde.dolphin-", "/home/", "ControlGroup"):
+            self.assertNotIn(private_value, report)
+
+    def test_report_contains_only_fixed_variant_distributions(self) -> None:
+        scope_observations = [
+            MODULE.UnitObservation(
+                family="chromium", query_state="PASS", variant_code=code
+            )
+            for code in (
+                "ORG_CHROMIUM_CAPITALIZED",
+                "ORG_CHROMIUM_LOWERCASE",
+                "GOOGLE_CHROME_APP_ID",
+                "SHORT_CHROMIUM_NAME",
+            )
+        ] + [
+            MODULE.UnitObservation(
+                family="firefox", query_state="PASS", variant_code=code
+            )
+            for code in ("ORG_MOZILLA_FIREFOX", "SHORT_FIREFOX_NAME")
+        ]
+        service_observations = [
+            MODULE.UnitObservation(
+                family="firefox", query_state="PASS", variant_code=code
+            )
+            for code in ("FIREFOX_SERVICE", "FIREFOX_STABLE_SERVICE")
+        ]
+        report = MODULE.render_report(
+            collected_at="2026-12-22T00:00:00+00:00",
+            environment="READY",
+            catalogue_state="PASS",
+            scope_state="PASS",
+            scope_observations=scope_observations,
+            unclassified_scopes=0,
+            service_state="PASS",
+            service_observations=service_observations,
+        )
+        self.assertIn(
+            "scope_chromium_variant_distribution: "
+            "ORG_CHROMIUM_CAPITALIZED=1,ORG_CHROMIUM_LOWERCASE=1,"
+            "GOOGLE_CHROME_APP_ID=1,SHORT_CHROMIUM_NAME=1,UNCLASSIFIED=0",
+            report,
+        )
+        self.assertIn(
+            "scope_firefox_variant_distribution: "
+            "ORG_MOZILLA_FIREFOX=1,SHORT_FIREFOX_NAME=1,UNCLASSIFIED=0",
+            report,
+        )
+        self.assertIn(
+            "service_firefox_variant_distribution: "
+            "FIREFOX_SERVICE=1,FIREFOX_STABLE_SERVICE=1,UNCLASSIFIED=0",
+            report,
+        )
+        self.assertIn("unit_variant_codes_written: FIXED_ALLOWLIST_ENUMS_ONLY", report)
+        for private_value in (
+            "1234", "app-org.chromium", "app-com.google.Chrome",
+            "app-org.mozilla.firefox", "app-Hyprland-firefox", "ControlGroup",
+        ):
             self.assertNotIn(private_value, report)
 
     def test_global_result_fails_when_collection_could_not_query_the_manager(self) -> None:

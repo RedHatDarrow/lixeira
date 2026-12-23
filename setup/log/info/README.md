@@ -38,3 +38,6 @@ O relatório 015 da coleta corrigida confirmou todos os pré-requisitos como PAS
 
 
 O relatório 017_fase08_migracao_identity_<timestamp>.txt registra o código de saída da tentativa interativa sync --migrate-legacy, classificações do manifesto/journal identity-v3 e a pós-verificação sync --status/sync --dry-run com snapshot. A saída e os códigos de causa da CLI ficam somente no terminal; o relatório não grava mensagens, tracebacks ou paths. Se o journal estiver PREPARED/ROLLBACK_FAILED ou os checks divergirem, não há recover/rollback automático.
+
+
+A revisão do coletor de scopes acrescenta distribuições de variantes usando somente códigos enumerados: quatro formas de scope Chromium, duas de Firefox e dois templates de serviço Firefox. O relatório não preserva nomes de unidades nem identificadores dinâmicos; valores inesperados ficam no bucket `UNCLASSIFIED`. A coleta continua limitada a unidades systemd allowlisted e não enumera processos KIO.
