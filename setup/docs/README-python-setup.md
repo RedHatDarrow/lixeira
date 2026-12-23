@@ -616,7 +616,7 @@ a confirmed user-manager daemon reload, and 13 exact managed drop-ins.
 Do not reinstall the catalogue or change the approved memory/OOMD/CPU/I/O
 policy without new evidence.
 
-The normative inventory is `docs/SPEC.md` version 2.06. Status 048 analyses
+The normative inventory is `docs/SPEC.md` version 2.08. Status 048 analyses
 the latest host report:
 `log/info/020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`.
 The collection returned global PASS for policy/topology: all six slices and
@@ -632,16 +632,27 @@ fully explained by the per-unit I/O file being absent; it does not mean
 zero I/O. The runtime collector 016 reported one unclassified scope in its own snapshot. The later, dedicated collector 012 reported two unclassified scopes at 11:06:14; the collectors and sample times differ, so these counts are not a direct trend.
 No catalogue, drop-in, unit, cgroup or persistent/runtime policy was changed.
 
-The project plan now separates the pending investigations: characterize the
-unclassified scope with a sanitized collection; inspect the immediate parent
-cgroups' `cgroup.controllers` and `cgroup.subtree_control` to understand
-the missing per-unit `io.stat` interfaces; investigate Dolphin/KIO during
-a real transfer; observe Ghostty/Firefox launch units; and later collect a
-longer representative sample. The kernel's hierarchical controller model
-makes parent `subtree_control` relevant, but the cause has not yet been
-verified on this host. None of these tasks authorizes enabling a controller,
-changing IOWeight, adding generic catalogue rules or changing installed
-policy.
+The IO-controller diagnosis is now complete. Report
+`log/info/021_diagnosticar_io_controller_20261223T142753_036337Z.txt` confirms that IO is available/enabled through the user-manager
+ancestors and through `app.slice`, but is not propagated to children of
+`session.slice`, `app-graphical.slice` or `app-interactive.slice`.
+Consequently, the two active catalogued units in `session-graphical.slice`
+and eleven active units in the two app slices do not receive per-unit IO
+controller interfaces. All 13 active catalogued units had their immediate
+parent verified; the scans had no query failures. The previous runtime
+snapshot had 14 active units, so the counts are temporal rather than a
+direct inconsistency.
+
+The result explains missing per-unit `io.stat` without proving zero I/O.
+The IO controller remains enabled at `app.slice`, so the existing
+slice-level weighting hierarchy is distinct from missing per-unit
+accounting. No controller, IOWeight, catalogue, unit, cgroup or policy was
+changed. A separate review will evaluate systemd's documented
+`IOAccounting=` mechanism and its scope/overhead before proposing any
+configuration change. Do not write directly to `cgroup.subtree_control`.
+The unclassified scopes, Dolphin/KIO behavior, Ghostty/Firefox launch
+observation, and longer representative workload sampling remain separate
+pending tasks.
 
 The handoff for the expanded runtime collection has been consumed and
 removed. The scope handoff using
@@ -670,14 +681,16 @@ da fase 08, as unidades catalogadas ativas e contar seus pais diretos por
 categoria fixa. A saída é agregada; nenhum nome, ID dinâmico, PID, caminho,
 dispositivo, conteúdo bruto ou valor de ambiente é preservado.
 
-O relatório utiliza o prefixo
-`021_diagnosticar_io_controller_<timestamp>.txt`. A leitura diferencia
-controladores disponíveis (`cgroup.controllers`) dos habilitados para os
-filhos imediatos (`cgroup.subtree_control`). Não escreve em cgroups, não
-habilita/desabilita controladores, não altera IOWeight ou políticas e não
-inicia aplicativos/carga artificial. O código e os testes foram preparados;
-a CI e o handoff host serão registrados separadamente. Não executar como
-root nem com sudo.
+O relatório
+`log/info/021_diagnosticar_io_controller_20261223T142753_036337Z.txt` foi coletado com todas as leituras PASS. O ramo app tem
+IO disponível e habilitado em `app.slice`, mas
+`app-graphical.slice` e `app-interactive.slice` não o repassam aos
+filhos. O ramo session interrompe a propagação em `session.slice`;
+`session-graphical.slice` não recebe IO disponível. Os 13 cgroups de
+unidades ativas tiveram pais verificados. O relatório não registra nomes,
+IDs/PIDs, caminhos, dispositivos, conteúdo bruto ou ambiente e não altera
+qualquer controlador, peso, unidade, cgroup ou política. CI e handoff
+foram aprovados; o NEXT.sh foi consumido e removido após a revisão.
 
 ## CI e handoff do diagnóstico IO
 
@@ -694,3 +707,16 @@ localização do arquivo antes de executar. Após sincronizar o relatório em
 `setup/log/info/`, não realize novas alterações até a revisão.
 O coletor não habilita controladores, não altera IOWeight e não modifica
 unidades, cgroups, catálogo ou políticas.
+
+
+## Próxima avaliação de accounting IO
+
+A documentação atual do systemd descreve `IOAccounting=` como a opção
+para ativar contabilidade de bloco no cgroup v2, com propagação da
+necessidade de accounting pela hierarquia de unidades/slices. Esse é o
+caminho a investigar antes de qualquer alteração; avaliar onde a opção
+seria aplicada para obter `io.stat` por unidade, seu overhead e a
+preservação do peso entre slices. Referências:
+- https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html
+- https://docs.kernel.org/admin-guide/cgroup-v2.html
+Nenhuma opção foi ativada nesta etapa.

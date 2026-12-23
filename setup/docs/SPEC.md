@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.07  
+**Versão:** 2.08  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1123,6 +1123,71 @@ pesos, unidades, cgroups, drop-ins, catálogo ou políticas. Este handoff é
 o último commit antes da ação host; não publicar commits posteriores
 enquanto o relatório não for sincronizado e revisado.
 
+### 8.49 Resultado do diagnóstico read-only da propagação do controlador IO
+
+O relatório `log/info/021_diagnosticar_io_controller_20261223T142753_036337Z.txt` foi coletado em 23/12/2026 às
+11:27:53 (America/Sao_Paulo). User manager READY, catálogo PASS, raiz
+do user manager READY e cgroup v2 READY. As leituras de
+`cgroup.controllers` e `cgroup.subtree_control`
+passaram nos nove destinos fixos; as consultas de scopes/serviços e a
+validação de seus pais imediatos também passaram. Resultado global PASS.
+
+Na raiz cgroup v2, `user.slice`, slice do UID e
+`user@UID.service`, o controlador `io` estava
+disponível e habilitado para os filhos. O ramo de sessão diverge em
+`session.slice`: `io` estava disponível, mas não
+habilitado para os filhos. Consequentemente, em
+`session-graphical.slice`, `io` já não estava
+disponível e também não estava habilitado para seus filhos; dois scopes
+ativos catalogados estavam nesse ramo.
+
+No ramo de aplicativos, `app.slice` tinha
+`io` disponível e habilitado para os filhos. Tanto
+`app-graphical.slice` quanto
+`app-interactive.slice` tinham o controlador disponível,
+mas não o habilitavam para os próprios filhos. Havia seis unidades
+catalogadas ativas no primeiro ramo e cinco no segundo. Portanto, os
+13 cgroups de unidades ativas verificadas não recebiam interfaces do
+controlador IO: dois pela interrupção em `session.slice` e
+onze porque as duas slices de aplicativos não o repassavam às unidades.
+
+A varredura encontrou quatro scopes correspondentes ao catálogo, todos
+ativos e com pais verificados. Encontrou 14 serviços correspondentes,
+dos quais nove ativos e cinco inativos; os nove ativos também tiveram
+pais verificados. Não houve falhas de consulta nem pais não verificados.
+A contagem de 13 unidades ativas difere da fotografia anterior de 14;
+são instantes de coleta distintos e não demonstram, isoladamente, erro
+ou tendência.
+
+O achado explica estruturalmente por que `io.stat` estava
+ausente nas unidades amostradas anteriormente. Não significa ausência
+de atividade de I/O. A presença de `io` em
+`app.slice` permite manter o controle de recursos entre as
+slices filhas nesse nível; o `IOWeight` da slice interativa
+não deve ser considerado automaticamente ineficaz. O que falta é a
+propagação para dentro das slices e, portanto, a contabilidade/
+observabilidade individual dos cgroups das unidades. A aplicação
+proporcional do peso também depende do suporte do dispositivo/modelo
+de controle do kernel.
+
+O relatório confirma que nenhum nome, ID dinâmico, PID, caminho,
+dispositivo, conteúdo bruto ou variável de ambiente foi escrito. Nenhum
+controlador foi habilitado/desabilitado; nenhuma propriedade, unidade,
+cgroup, política ou configuração persistente/runtime foi alterada.
+O `NEXT.sh` do handoff foi consumido e removido no commit
+de registro desta análise.
+
+A documentação do kernel explica que `cgroup.controllers`
+lista controladores disponíveis, enquanto
+`cgroup.subtree_control` lista os habilitados para controlar
+os filhos imediatos e criar as interfaces correspondentes. A
+documentação systemd descreve `IOAccounting=` como a
+configuração suportada para ativar contabilidade de I/O e propagar a
+necessidade de accounting na hierarquia. Esse mecanismo fica como
+candidato para uma avaliação separada, sem escrita direta em
+`cgroup.subtree_control`; não foi aplicado nem testado
+nesta etapa.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -1864,9 +1929,10 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
-10. [ ] Executar no host o coletor read-only 017 publicado pelo handoff final e analisar a propagação de `io` em `cgroup.controllers`/`cgroup.subtree_control` desde a raiz até os pais imediatos das unidades ativas. Não habilitar controlador, alterar IOWeight nem modificar qualquer configuração.
-11. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas de três segundos.
-12. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+10. [x] Executar e analisar o coletor read-only 017: o relatório 021 confirmou a disponibilidade/habilitação ancestral de `io` e identificou a interrupção de propagação em `session.slice`, `app-graphical.slice` e `app-interactive.slice`; 13 pais imediatos de unidades ativas foram verificados. Nenhum controlador ou configuração foi alterado.
+11. [ ] Avaliar o mecanismo suportado pelo systemd para ativar contabilidade IO nas unidades descendentes (especialmente `IOAccounting=` em slices/units), verificando compatibilidade, propagação, overhead e preservação do peso entre slices. Não editar diretamente `cgroup.subtree_control`; não aplicar configuração persistente/runtime sem decisão e validação separadas.
+12. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
+13. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2051,5 +2117,6 @@ oomctl --no-pager dump
 | 2.05 | 23/12/2026 | Registra a auditoria 012 posterior: quatro scopes e três serviços reconhecidos/alinhados, dois scopes não classificados e limites de identificação; encerra o handoff e mantém o diagnóstico read-only do controlador IO como próximo trabalho. |
 | 2.06 | 23/12/2026 | Especifica o coletor 017 de diagnóstico read-only da propagação do controlador IO, com caminhos fixos, leitura nofollow, validação dos pais de unidades catalogadas e relatório agregado; execução host ainda pendente de CI/handoff. |
 | 2.07 | 23/12/2026 | Registra CI #51355310052 aprovada com 439 testes em Python 3.12/3.14, correção do path do teste e publicação do handoff final para a auditoria read-only do controlador IO; coleta host pendente. |
+| 2.08 | 23/12/2026 | Registra o relatório 021: 13 unidades ativas verificadas, controlador IO disponível/habilitado nos ancestrais, mas sem propagação a session-graphical/app-graphical/app-interactive; encerra NEXT.sh e define avaliação separada de IOAccounting via systemd, sem mudança de política. |
 
 **Fim da especificação mestre do projeto setup.**

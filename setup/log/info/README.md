@@ -71,3 +71,18 @@ relatório compara, por categorias fixas, a disponibilidade de controladores
 contagens agregadas dos pais das unidades ativas catalogadas. Não registra
 nomes de unidades, IDs/PIDs, caminhos, dispositivos, conteúdo bruto ou
 ambiente e não altera qualquer controlador, peso, unidade, cgroup ou política.
+
+
+O coletor 017 gerou `log/info/021_diagnosticar_io_controller_20261223T142753_036337Z.txt` em 23/12/2026 às 11:27:53
+(America/Sao_Paulo). As leituras de `cgroup.controllers` e
+`cgroup.subtree_control` passaram nos nove destinos. O controlador IO
+estava disponível/habilitado nos ancestrais até `user@UID.service` e em
+`app.slice`. A propagação para os filhos estava desabilitada em
+`session.slice`, `app-graphical.slice` e `app-interactive.slice`;
+consequentemente, 13 unidades ativas não recebiam interfaces IO próprias.
+Quatro scopes e nove serviços ativos tiveram seus pais imediatos verificados,
+sem falhas de consulta. O resultado global PASS significa coleta completa,
+não que IO esteja habilitado em todos os níveis. Nenhum estado de cgroup,
+unidade, peso, configuração ou política foi alterado. O handoff NEXT.sh foi
+consumido e removido após revisão. CI do commit de sincronização:
+[#51356118627](https://github.com/RedHatDarrow/lixeira/actions/runs/51356118627).

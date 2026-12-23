@@ -37,10 +37,14 @@ O handoff corrigido do coletor 015 foi executado. O relatório 019 registrou ins
 - `017_diagnosticar_io_controller_readonly.py`: diagnóstico read-only da propagação do controlador IO. Lê somente `cgroup.controllers` e `cgroup.subtree_control` em uma hierarquia fixa, com descritores nofollow e limite de tamanho. Consulta scopes/serviços somente pelo user manager e pelo matcher de produção da fase 08; valida o pai imediato no `ControlGroup` e preserva apenas contagens por categoria fixa. Não grava nomes, IDs/PIDs, caminhos, dispositivos, conteúdo bruto ou ambiente. Não escreve/ativa controladores, não muda IOWeight, não altera cgroups/unidades/políticas e não inicia workloads. Gera `021_diagnosticar_io_controller_<timestamp>.txt`.
 
 
-O handoff do coletor 017 é publicado pelo `NEXT.sh` da raiz,
-que valida execução como usuário normal, o symlink canônico
-`PROJETO -> setup/` e o arquivo do coletor antes de executá-lo.
-Não usar sudo. Após o relatório
-`021_diagnosticar_io_controller_<timestamp>.txt` ser sincronizado,
-revisar seus agregados antes de qualquer nova ação; não habilitar o
-controlador IO nem alterar IOWeight nesta auditoria.
+O relatório
+`log/info/021_diagnosticar_io_controller_20261223T142753_036337Z.txt` foi revisado e o handoff 017 foi encerrado; o `NEXT.sh`
+consumido foi removido. As leituras de `cgroup.controllers` e
+`cgroup.subtree_control` passaram em nove destinos. O resultado identificou
+`io` habilitado até `app.slice`, mas não propagado por
+`app-graphical.slice` e `app-interactive.slice`; no ramo session a
+propagação é interrompida em `session.slice`. As 13 unidades ativas
+tiveram seus pais verificados. Nenhum controlador, IOWeight, unidade,
+cgroup, catálogo ou política foi alterado. A avaliação de `IOAccounting=`
+pelo systemd fica como próxima etapa separada; não escrever diretamente em
+`cgroup.subtree_control`.
