@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.10  
+**Versão:** 2.11  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1366,6 +1366,15 @@ O coletor 018 gera
 host são registrados em status separados; a execução host ainda depende
 de `NEXT.sh` publicado como último commit do handoff.
 
+Uma particularidade do Btrfs foi tratada explicitamente: o major/minor
+em mountinfo pode não identificar individualmente todos os dispositivos
+membros. Quando há Btrfs montado, sua lista de dispositivos é obtida pela
+consulta `btrfs filesystem show --raw --mounted`; se a contagem não
+corresponder às entradas de dispositivos válidas, a topologia permanece
+INCOMPLETE e a capacidade agregada é UNKNOWN. Os testes validam os links
+`/sys/dev/block` de cada dispositivo final e a renderização real do
+relatório sanitizado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2301,5 +2310,6 @@ oomctl --no-pager dump
 | 2.08 | 23/12/2026 | Registra o relatório 021: 13 unidades ativas verificadas, controlador IO disponível/habilitado nos ancestrais, mas sem propagação a session-graphical/app-graphical/app-interactive; encerra NEXT.sh e define avaliação separada de IOAccounting via systemd, sem mudança de política. |
 | 2.09 | 23/12/2026 | Conclui a revisão de IOAccounting/BFQ/IOCost, separa contabilidade de enforcement e registra que IOWeight=300 permanece como intenção portátil; define detecção read-only de capacidade por dispositivo e teste separado do alcance/overhead de IOAccounting. |
 | 2.10 | 23/12/2026 | Implementa o coletor read-only 018 para capacidade por dispositivo de backing, incluindo BFQ/IOCost, volumes empilhados e Btrfs multidispositivo, com estados conservadores e relatório sanitizado; execução host e CI/handoff separados. |
+| 2.11 | 23/12/2026 | Corrige os links sysfs dos dispositivos finais nos testes, delega a enumeração Btrfs à lista de membros e valida o relatório real sanitizado; CI e handoff host ainda pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

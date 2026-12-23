@@ -142,6 +142,7 @@ class IoCapacityCollectorTests(unittest.TestCase):
             (part / "partition").write_text("1\n", encoding="ascii")
             block.mkdir(parents=True)
             (block / "8:1").symlink_to(part)
+            (block / "8:0").symlink_to(disk)
             with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
                 leaves, complete = MODULE.map_backing_devices((8, 1))
                 node = MODULE.resolve_device_node((8, 0))
@@ -167,6 +168,8 @@ class IoCapacityCollectorTests(unittest.TestCase):
             (dm / "slaves" / "sdb").symlink_to(sdb)
             block.mkdir(parents=True)
             (block / "253:0").symlink_to(dm)
+            (block / "8:0").symlink_to(sda)
+            (block / "8:16").symlink_to(sdb)
             with patch.object(MODULE, "SYS_DEVICES", devices), patch.object(MODULE, "SYS_DEV_BLOCK", block):
                 leaves, complete = MODULE.map_backing_devices((253, 0))
             self.assertEqual(leaves, {(8, 0), (8, 16)})
@@ -188,13 +191,33 @@ class IoCapacityCollectorTests(unittest.TestCase):
             self.assertEqual(leaves, set())
             self.assertFalse(complete)
 
+    def test_btrfs_mountinfo_defers_member_devices_to_btrfs_inventory(self) -> None:
+        sample = "32 20 0:55 / /mnt/data rw - btrfs /dev/btrfs rw\\n"
+        with patch.object(MODULE, "resolve_device_node", return_value=None):
+            devices, has_btrfs, complete = MODULE.parse_mountinfo(sample)
+        self.assertEqual(devices, set())
+        self.assertTrue(has_btrfs)
+        self.assertTrue(complete)
+
     def test_report_contains_only_sanitized_aggregates(self) -> None:
-        text = MODULE.collect if callable(MODULE.collect) else None
-        self.assertIsNotNone(text)
-        sample = "DIAGNOSTICO SANITIZADO\nbacking_device_count: 2\nproportional_io_capacity: PARTIAL\n"
+        report = MODULE.render_report(
+            collected_at="2026-12-23T15:00:00+00:00",
+            mount_state="PASS", btrfs_state="PASS", config_state="PASS",
+            controller_read="PASS", io_controller="YES", qos_state="PASS",
+            result={
+                "topology_complete": True, "device_count": 2,
+                "effective_state": "PARTIAL", "bfq_supported_count": 1,
+                "bfq_inactive_count": 1, "iocost_supported_count": 0,
+                "iocost_inactive_count": 2,
+                "private_device_path": "/dev/sda",
+            },
+            complete=True,
+        )
         for forbidden in ("/dev/sda", "259:0", "UUID=", "/home/user", "nvme0n1"):
-            self.assertNotIn(forbidden, sample)
-        self.assertIn("PARTIAL", sample)
+            self.assertNotIn(forbidden, report)
+        self.assertIn("backing_device_count: 2", report)
+        self.assertIn("proportional_io_capacity: PARTIAL", report)
+        self.assertIn("device_numbers_or_major_minor_written: NO", report)
 
 
 if __name__ == "__main__":

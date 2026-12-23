@@ -299,6 +299,10 @@ def parse_mountinfo(content: str) -> tuple[set[tuple[int, int]], bool, bool]:
             continue
         device = (int(match.group(1)), int(match.group(2)))
         if resolve_device_node(device) is None:
+            # Btrfs may expose a filesystem-level/synthetic dev_t in
+            # mountinfo. Its member devices are enumerated separately.
+            if filesystem == "btrfs":
+                continue
             # A non-pseudo, non-remote mount with no sysfs block mapping may
             # be an overlay/FUSE/virtual backing path; do not assume it is safe.
             complete = False
@@ -499,6 +503,81 @@ def inspect_devices(
     }
 
 
+def render_report(
+    *,
+    collected_at: str,
+    mount_state: str,
+    btrfs_state: str,
+    config_state: str,
+    controller_read: str,
+    io_controller: str,
+    qos_state: str,
+    result: dict[str, Any],
+    complete: bool,
+) -> str:
+    status = result.get("effective_state", "UNKNOWN")
+    if status not in STATES:
+        status = "UNKNOWN"
+    topology = "COMPLETE" if result.get("topology_complete") is True else "INCOMPLETE"
+    keys = (
+        "device_count", "bfq_supported_count", "bfq_inactive_count",
+        "iocost_supported_count", "iocost_inactive_count",
+    )
+    counts: dict[str, int] = {}
+    for key in keys:
+        value = result.get(key, 0)
+        counts[key] = value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+    return "\\n".join([
+        "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO",
+        f"Coletado em UTC: {collected_at}",
+        "Escopo: dispositivos de backing de filesystems montados; leitura somente.",
+        "",
+        "PRE-CONDICOES E DESCOBERTA",
+        f"mountinfo_read: {mount_state}",
+        f"btrfs_device_scan: {btrfs_state}",
+        f"kernel_config_read: {config_state}",
+        f"cgroup_root_controller_read: {controller_read}",
+        f"io_controller_available_at_root: {io_controller}",
+        f"iocost_qos_read: {qos_state}",
+        f"backing_topology: {topology}",
+        "",
+        "CAPACIDADE AGREGADA",
+        f"backing_device_count: {counts['device_count']}",
+        f"proportional_io_capacity: {status}",
+        f"bfq_supported_device_count: {counts['bfq_supported_count']}",
+        f"bfq_available_inactive_device_count: {counts['bfq_inactive_count']}",
+        f"iocost_enabled_device_count: {counts['iocost_supported_count']}",
+        f"iocost_available_inactive_device_count: {counts['iocost_inactive_count']}",
+        "",
+        "PRIVACIDADE E LIMITES",
+        "device_names_written: NO",
+        "device_numbers_or_major_minor_written: NO",
+        "mount_paths_or_mount_sources_written: NO",
+        "filesystem_labels_or_uuids_written: NO",
+        "kernel_config_content_written: NO",
+        "raw_sysfs_or_cgroup_content_written: NO",
+        "raw_command_output_written: NO",
+        "environment_values_written: NO",
+        "scheduler_changed: NO",
+        "iocost_enabled_or_configured: NO",
+        "cgroup_or_unit_modified: NO",
+        "policy_or_io_weight_changed: NO",
+        "workload_started: NO",
+        "",
+        "RESULTADO_GLOBAL: " + ("PASS" if complete else "REVIEW_REQUIRED"),
+        "",
+        "INTERPRETACAO",
+        "- SUPPORTED exige BFQ ativo com suporte hierarquico ou IOCost habilitado no dispositivo.",
+        "- AVAILABLE_INACTIVE indica mecanismo compativel conhecido, mas nao ativo para aquele dispositivo ou controlador io indisponivel na raiz.",
+        "- UNSUPPORTED exige evidencias positivas de que os mecanismos avaliados nao estao disponiveis.",
+        "- UNKNOWN e usado quando configuracao, leitura ou mapeamento do backing nao permite conclusao segura.",
+        "- PARTIAL indica dispositivos de backing com estados conhecidos diferentes.",
+        "- O diagnostico nao comprova que o peso esteja propagado ate cada unidade; isso depende tambem da hierarquia cgroup observada separadamente.",
+        "- RESULTADO_GLOBAL PASS indica coleta estrutural completa, nao disponibilidade de enforcement.",
+        "",
+    ])
+
+
 def collect() -> str:
     if os.getuid() == 0 or os.geteuid() == 0:
         raise RuntimeError("regular user required")
@@ -539,61 +618,22 @@ def collect() -> str:
     complete = (
         mount_state == "PASS"
         and result["topology_complete"]
-        and config_state in {"PASS", "PARTIAL"}
+        and config_state == "PASS"
         and controller_read == "PASS"
         and io_controller in {"YES", "NO"}
         and (not has_btrfs or btrfs_state == "PASS")
     )
-    lines = [
-        "DIAGNOSTICO SANITIZADO — CAPACIDADE DE CONTROLE PROPORCIONAL DE IO",
-        f"Coletado em UTC: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
-        "Escopo: dispositivos de backing de filesystems montados; leitura somente.",
-        "",
-        "PRE-CONDICOES E DESCOBERTA",
-        f"mountinfo_read: {mount_state}",
-        f"btrfs_device_scan: {btrfs_state}",
-        f"kernel_config_read: {config_state}",
-        f"cgroup_root_controller_read: {controller_read}",
-        f"io_controller_available_at_root: {io_controller}",
-        f"iocost_qos_read: {qos_state}",
-        f"backing_topology: {'COMPLETE' if result['topology_complete'] else 'INCOMPLETE'}",
-        "",
-        "CAPACIDADE AGREGADA",
-        f"backing_device_count: {result['device_count']}",
-        f"proportional_io_capacity: {result['effective_state']}",
-        f"bfq_supported_device_count: {result['bfq_supported_count']}",
-        f"bfq_available_inactive_device_count: {result['bfq_inactive_count']}",
-        f"iocost_enabled_device_count: {result['iocost_supported_count']}",
-        f"iocost_available_inactive_device_count: {result['iocost_inactive_count']}",
-        "",
-        "PRIVACIDADE E LIMITES",
-        "device_names_written: NO",
-        "device_numbers_or_major_minor_written: NO",
-        "mount_paths_or_mount_sources_written: NO",
-        "filesystem_labels_or_uuids_written: NO",
-        "kernel_config_content_written: NO",
-        "raw_sysfs_or_cgroup_content_written: NO",
-        "raw_command_output_written: NO",
-        "environment_values_written: NO",
-        "scheduler_changed: NO",
-        "iocost_enabled_or_configured: NO",
-        "cgroup_or_unit_modified: NO",
-        "policy_or_io_weight_changed: NO",
-        "workload_started: NO",
-        "",
-        "RESULTADO_GLOBAL: " + ("PASS" if complete else "REVIEW_REQUIRED"),
-        "",
-        "INTERPRETACAO",
-        "- SUPPORTED exige BFQ ativo com suporte hierarquico ou IOCost habilitado no dispositivo.",
-        "- AVAILABLE_INACTIVE indica mecanismo compativel conhecido, mas nao ativo para o caminho avaliado ou controlador io indisponivel na raiz.",
-        "- UNSUPPORTED exige evidencias positivas de que os mecanismos avaliados nao estao disponiveis.",
-        "- UNKNOWN e usado quando configuracao, leitura ou mapeamento do backing nao permite conclusao segura.",
-        "- PARTIAL indica dispositivos de backing com estados conhecidos diferentes.",
-        "- O diagnostico nao comprova que o peso esteja propagado ate cada unidade; isso depende tambem da hierarquia cgroup observada separadamente.",
-        "- RESULTADO_GLOBAL PASS indica coleta estrutural completa, nao disponibilidade de enforcement.",
-        "",
-    ]
-    return "\n".join(lines)
+    return render_report(
+        collected_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        mount_state=mount_state,
+        btrfs_state=btrfs_state,
+        config_state=config_state,
+        controller_read=controller_read,
+        io_controller=io_controller,
+        qos_state=qos_state,
+        result=result,
+        complete=complete,
+    )
 
 
 def write_report(content: str) -> Path:
