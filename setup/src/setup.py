@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,9 +41,9 @@ class Step:
         return ROOT / self.filename
 
 
-# This allowlist contains installation phases only. Tools, the dangerous
-# Btrfs swapfile operation, the retired Bash runner, and the duplicate legacy
-# Bash implementation of phase 06 are deliberately excluded.
+# This allowlist contains Python installation phases only. Standalone tools,
+# the dangerous Btrfs swapfile operation, and retired Bash compatibility
+# entrypoints are deliberately excluded.
 #
 # Calling setup.py manually starts this sequence. Each phase has its own
 # confirmation prompt; declining one phase does not prevent unrelated phases
@@ -114,8 +113,8 @@ def validate_registry() -> None:
         raise InstallerError("Duplicate setup-step entry in the registry.")
     earlier_steps: set[str] = set()
     for step in STEP_REGISTRY:
-        if Path(step.filename).name != step.filename or Path(step.filename).suffix not in {".py", ".sh"}:
-            raise InstallerError(f"Setup steps must be direct-child Python or Bash files: {step.filename!r}")
+        if Path(step.filename).name != step.filename or Path(step.filename).suffix != ".py":
+            raise InstallerError(f"Setup steps must be direct-child Python files: {step.filename!r}")
         if not step.path.is_file() or step.path.is_symlink():
             raise InstallerError(f"Registered setup step is missing or unsafe: {step.path}")
         if len(set(step.support_files)) != len(step.support_files):
@@ -244,13 +243,7 @@ def run_child(step: Step, mode: Mode, logger) -> None:
         logger.info("Skipping %s: this phase has no safe %s mode.", step.filename, mode.value)
         return
 
-    if step.path.suffix == ".sh":
-        bash = shutil.which("bash")
-        if bash is None:
-            raise InstallerError("Bash is required to run registered legacy shell phases.")
-        command = [bash, str(step.path), *arguments]
-    else:
-        command = [sys.executable, str(step.path), *arguments]
+    command = [sys.executable, str(step.path), *arguments]
 
     logger.info("Running %s: %s", step.filename, " ".join(arguments) if arguments else "(no arguments)")
     try:

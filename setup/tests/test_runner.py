@@ -66,6 +66,24 @@ class RunnerCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("no longer executes setup steps", result.stdout)
 
+    def test_legacy_phase06_shell_installer_fails_closed_without_or_with_install(self) -> None:
+        for arguments in ((), ("--install",)):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["bash", str(SRC / "06_oomd_tuning.sh"), *arguments],
+                    cwd=PROJECT,
+                    text=True,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("aposentado", result.stderr)
+                self.assertIn("nenhuma ação foi executada", result.stderr)
+                self.assertIn("src/06_oomd_tuning.py", result.stderr)
+
     def test_legacy_phase01_shell_installer_is_non_executing_stub(self) -> None:
         result = subprocess.run(
             ["bash", str(SRC / "01_session_slice.sh"), "--install"],
@@ -116,9 +134,18 @@ class RunnerCliTests(unittest.TestCase):
             "08_app_policy.py",
         ]
         self.assertEqual([step.filename for step in RUNNER.STEP_REGISTRY], expected)
+        self.assertTrue(all(Path(step.filename).suffix == ".py" for step in RUNNER.STEP_REGISTRY))
         self.assertTrue(all(step.path.is_file() for step in RUNNER.STEP_REGISTRY))
         self.assertFalse(any("dangerous" in step.filename for step in RUNNER.STEP_REGISTRY))
         self.assertNotIn("06_oomd_tuning.sh", [step.filename for step in RUNNER.STEP_REGISTRY])
+
+    def test_registry_rejects_legacy_shell_steps(self) -> None:
+        from unittest.mock import patch
+
+        invalid_step = RUNNER.Step(filename="legacy.sh")
+        with patch.object(RUNNER, "STEP_REGISTRY", (invalid_step,)):
+            with self.assertRaisesRegex(RUNNER.InstallerError, "direct-child Python files"):
+                RUNNER.validate_registry()
 
     def test_registry_uses_fixed_install_arguments_for_each_phase(self) -> None:
         steps = {step.filename: step for step in RUNNER.STEP_REGISTRY}

@@ -39,10 +39,10 @@ deliberately stricter: `--auto-install` only validates when every target is
 already exact; any CREATE plan is rejected before Polkit or file changes.
 
 This component-level contract does not make the central runner unattended:
-`src/setup.py` deliberately does not expose `--auto-install`. Legacy Bash
-phases keep their existing command-line interfaces; the central runner passes
-their fixed installation arguments from the allowlist rather than assuming
-that every script has the same default mode.
+`src/setup.py` deliberately does not expose `--auto-install`. The runner's
+allowlist and execution path are Python-only; every registered phase is a
+`.py` file launched through `sys.executable`. Retired `.sh` entrypoints remain
+as inert compatibility stubs and are never dispatched by the runner.
 
 ## Shared library
 
@@ -486,6 +486,28 @@ recorded in
 That report records 23 focused phase-02 tests, 66 tests in the full suite,
 compileall, `--status` and `--dry-run` all passing. No install,
 auto-install or rollback mode was run on the host.
+
+## Retired shell entrypoints and retained Bash tools
+
+The old installation paths in `src/setup.sh` and
+`src/01_session_slice.sh`, `src/02_session_memory_low.sh`,
+`src/04_zram_memory_tuning.sh`, `src/05_memory_sysctl.sh`,
+`src/06_oomd_tuning.sh` and `src/07_app_memory_slices.sh` are
+non-installing compatibility stubs. The phase-06 stub fails with a non-zero
+exit code for every invocation, including no arguments and `--install`, so
+the retired Bash implementation cannot silently install policy.
+
+The central runner rejects `.sh` registry entries and always dispatches
+registered phases through Python. The compatibility stubs stay at their
+original paths to make old call-sites fail with a clear message. Their former
+implementations remain in Git history, not as executable copies in the
+working tree.
+
+Bash is still used by the isolated, manual
+`src/dangerous/03_btrfs_swapfile.sh` operation and by standalone diagnostic
+tools (`tools/15_io_weight_diagnostics.sh`, `tools/16_confirm-rofi-unit.sh`
+and `tools/rofi_test.sh`). These are not installation phases and are
+intentionally excluded from the runner.
 
 ## Tests
 

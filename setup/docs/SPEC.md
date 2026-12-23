@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 1.94  
+**Versão:** 1.95  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1006,7 +1006,7 @@ O zram configurado é a única camada de swap deliberadamente mantida no caminho
 
 ### 10.1 Princípios
 
-A migração para Python é gradual. Python é a linguagem preferida para lógica complexa, estado, validação, transações, logging, manifesto, recuperação e integração com systemd. Bash pode permanecer temporariamente para scripts pequenos/legados até sua migração, mas não deve receber novas camadas de lógica transacional complexa quando Python for mais apropriado.
+A migração das fases do runner para Python foi concluída. Python é a única linguagem aceita para etapas de instalação registradas, incluindo lógica, estado, validação, transações, logging, manifesto, recuperação e integração com systemd. Bash permanece somente em ferramentas operacionais/diagnósticas independentes e na operação Btrfs isolada; esses scripts não são fases do runner.
 
 O novo sistema usa:
 - um núcleo compartilhado em src/setup_core/;
@@ -1017,7 +1017,7 @@ O novo sistema usa:
 - transações com manifestos e rollback;
 - privilégios mínimos e helpers fixos para operações administrativas.
 
-Não usar descoberta dinâmica de scripts como arquitetura do runner. O registry deve enumerar explicitamente as etapas aprovadas, que podem ser scripts Bash ainda não migrados ou componentes Python. O runner nunca inicia sozinho: ele só entra no fluxo de instalação quando o usuário o chama manualmente. Durante essa chamada, executa as etapas registradas em sequência, após confirmação explícita para cada uma.
+Não usar descoberta dinâmica de scripts como arquitetura do runner. O registry enumera explicitamente somente arquivos Python aprovados; qualquer entrada `.sh` é inválida. O runner nunca inicia sozinho: ele só entra no fluxo de instalação quando o usuário o chama manualmente. Durante essa chamada, executa as etapas registradas em sequência, após confirmação explícita para cada uma.
 
 ### 10.2 Contrato CLI universal
 
@@ -1046,7 +1046,7 @@ Regras de auto-install:
 
 Modos somente leitura também usam stdin fechado. Comandos externos devem ser chamados com vetor de argumentos e shell=False.
 
-O contrato deve ser aplicado a cada componente Python. Scripts Bash legados que ainda tenham instalação como padrão são exceções transitórias e devem ser migrados ou claramente impedidos de entrar no runner.
+O contrato deve ser aplicado a cada componente Python. Não há exceções Bash para instalação: os antigos pontos de entrada shell foram neutralizados como stubs de compatibilidade, e o runner rejeita qualquer etapa que não seja `.py`.
 
 ### 10.3 Runner central: instalação manual e sequencial
 
@@ -1055,7 +1055,7 @@ Arquivo: src/setup.py.
 O runner:
 - é iniciado exclusivamente por uma chamada explícita do usuário; não deve ser adicionado ao autostart do Hyprland/UWSM;
 - usa um registry allowlist explícito, sem varrer o filesystem nem executar arquivos por prefixo/extensão;
-- aceita etapas Bash legadas e componentes Python, executados respectivamente por Bash e pelo interpretador Python, sempre com vetor argv e shell=False;
+- aceita e executa exclusivamente etapas Python registradas, por meio de `sys.executable`, sempre com vetor argv e shell=False; arquivos `.sh` são rejeitados pela validação do registry;
 - sem argumentos, inicia a sequência de instalação interativa; --install faz o mesmo;
 - exige stdin e stdout em terminal interativo antes de qualquer etapa de instalação;
 - apresenta uma confirmação individual para cada etapa; somente resposta afirmativa executa; Enter/n pula e q interrompe a sequência;
@@ -1079,7 +1079,7 @@ Registry de instalação atual, na ordem de execução:
 
 As fases 05, 07 e 08 têm dependências declaradas no registry. Uma fase que falha bloqueia as fases dependentes e interrompe a sequência para evitar efeitos adicionais em estado incerto. Uma fase que o usuário pula não é declarada concluída; o preflight da própria fase dependente ainda precisa comprovar as pré-condições reais.
 
-O runner executa a fase 01 por src/01_session_slice.py, com modos explícitos de instalação, status e dry-run. O Bash src/01_session_slice.sh foi substituído por stub não-executável. A fase 01 usa o drop-in persistente como fonte da verdade, transação compartilhada e verificação de MemorySwapMax/CPUWeight também nos arquivos cgroup v2; não cria um override separado via set-property --runtime. O runner executa a fase 02 por src/02_session_memory_low.py e inclui src/02_session_memory_low_helper.py no fingerprint dessa etapa, sem registrar o helper como fase independente. O Bash src/02_session_memory_low.sh foi substituído por stub não-executável. A fase 04 é executada por src/04_zram_memory_tuning.py; seu helper root é incluído no fingerprint e o Bash antigo é stub. A fase 05 é executada por src/05_memory_sysctl.py; seu helper root fixo/autenticado é incluído no fingerprint, e src/05_memory_sysctl.sh é stub não-executável. A fase 06 continua sendo executada exclusivamente por src/06_oomd_tuning.py; a implementação Bash duplicada fica fora do registry. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
+O runner executa a fase 01 por src/01_session_slice.py, com modos explícitos de instalação, status e dry-run. O Bash src/01_session_slice.sh foi substituído por stub não-executável. A fase 01 usa o drop-in persistente como fonte da verdade, transação compartilhada e verificação de MemorySwapMax/CPUWeight também nos arquivos cgroup v2; não cria um override separado via set-property --runtime. O runner executa a fase 02 por src/02_session_memory_low.py e inclui src/02_session_memory_low_helper.py no fingerprint dessa etapa, sem registrar o helper como fase independente. O Bash src/02_session_memory_low.sh foi substituído por stub não-executável. A fase 04 é executada por src/04_zram_memory_tuning.py; seu helper root é incluído no fingerprint e o Bash antigo é stub. A fase 05 é executada por src/05_memory_sysctl.py; seu helper root fixo/autenticado é incluído no fingerprint, e src/05_memory_sysctl.sh é stub não-executável. A fase 06 é executada exclusivamente por src/06_oomd_tuning.py; src/06_oomd_tuning.sh agora é um stub fail-closed que retorna erro sem executar ações. A implementação Bash duplicada foi removida do working tree e permanece apenas no histórico Git. A operação perigosa dangerous/03_btrfs_swapfile.sh, o runner Bash antigo, ferramentas de diagnóstico, coletores, bibliotecas e helpers também ficam fora do registry. A fase 08 continua tendo seu CLI completo de catálogo/CRUD/sync/status/rollback; somente o subcomando sync --install é chamado pelo runner.
 
 Comandos, a partir da raiz setup/:
 
@@ -1096,13 +1096,22 @@ Não existe execução baseada em autostart, descoberta dinâmica ou flag autom�
 
 O rollback global somente poderá ser implementado quando existir um coordenador/journal capaz de controlar todas as etapas registradas como uma transação coerente. Não oferecer um rollback global falso ou parcial.
 
-### 10.4 Runner Bash legado: desativado
+### 10.4 Entradas Bash de instalação legadas: retiradas
 
-Arquivo: src/setup.sh.
+Arquivo histórico principal: src/setup.sh.
 
-O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento é incompatível com o novo fluxo porque ignora as confirmações centralizadas por etapa.
+O antigo runner Bash (versão 3) descobria dinamicamente arquivos .sh e .py, aplicava ordenação lexical, consultava marcadores manuais e mantinha stamps por machine-id/hash. Esse comportamento foi substituído pelo runner Python explícito da seção 10.3.
 
-**Estado atual:** src/setup.sh foi substituído por um stub de compatibilidade. O mesmo vale para src/02_session_memory_low.sh, agora um stub que não instala nem remove os drop-ins. Esses arquivos não enumeram ou executam etapas e não alteram configurações. A chamada externa de autostart não é controlada pelo repositório; o usuário decidiu removê-la manualmente. O relatório do coletor não examinou o caminho symlink ~/.config/hypr, portanto não serve como prova de ausência de chamada.
+**Estado atual:** os caminhos src/setup.sh, src/01_session_slice.sh, src/02_session_memory_low.sh, src/04_zram_memory_tuning.sh, src/05_memory_sysctl.sh, src/06_oomd_tuning.sh e src/07_app_memory_slices.sh são stubs de compatibilidade, não instaladores. Eles permanecem nos caminhos antigos para que chamadas externas recebam uma orientação previsível, mas não instalam, removem, recarregam ou fazem rollback de configurações. O stub da fase 06 retorna código de erro também quando chamado sem argumentos ou com --install, evitando o falso sucesso do antigo modo default install.
+
+Não mover esses stubs para uma pasta legacy: preservar os caminhos evita quebrar call-sites existentes. O histórico Git mantém as implementações anteriores; não é necessário manter cópias Bash executáveis no working tree. O runner Python rejeita entradas .sh e despacha somente scripts .py.
+
+Os scripts Bash que continuam no projeto têm responsabilidades diferentes e não são fases de instalação:
+- src/dangerous/03_btrfs_swapfile.sh: operação manual Btrfs, potencialmente destrutiva, isolada e fora do registry; não foi migrada nem deve ser chamada automaticamente.
+- tools/15_io_weight_diagnostics.sh e tools/16_confirm-rofi-unit.sh: ferramentas de diagnóstico independentes.
+- tools/rofi_test.sh: pequeno diagnóstico legado, mantido fora do runner até revisão específica de sua necessidade.
+
+A chamada externa de autostart não é controlada pelo repositório; o usuário decidiu removê-la manualmente. O relatório do coletor não examinou o caminho symlink ~/.config/hypr, portanto não serve como prova de ausência de chamada.
 
 ### 10.5 Biblioteca compartilhada src/setup_core/
 
@@ -1168,7 +1177,7 @@ A existência de um script não significa que o runner Python o execute. Também
 | 03 — swapfile Btrfs | src/dangerous/03_btrfs_swapfile.sh | operação adiada; não presumir instalada | isolado/manual/perigoso |
 | 04 — zram | src/04_zram_memory_tuning.py + src/04_zram_memory_tuning_helper.py (+ Bash stub) | configuração persistente de 8 GiB máx., LZO-RLE, prioridade 100, discard=pages; efeito no próximo boot | Python com helper root transacional, CLI status/dry-run/install/rollback, no-replace e journal por identidade; CI e validação somente leitura no CachyOS aprovadas (106 testes, status/dry-run PASS) |
 | 05 — sysctl/Udev | src/05_memory_sysctl.py + src/05_memory_sysctl_helper.py (+ Bash stub) | 7 sysctls persistentes, regra Udev de swappiness no evento zram0, vm.vfs_cache_pressure=50 preservado | Python com helper root fixo/autenticado; reconhece journal Bash formato 2 em leitura/instalação no-op, sem conversão; rollback legado bloqueado por ausência de inode; host read-only aguardando reteste |
-| 06 — OOMD Bash | src/06_oomd_tuning.sh | legado; não usar como implementação principal | substituído pelo Python |
+| 06 — OOMD Bash | src/06_oomd_tuning.sh (stub fail-closed) | entrada antiga bloqueada; retorna erro sem alterar o host | implementação Bash removida do working tree; histórico preservado no Git |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI PASS (209 testes em Python 3.12 e 3.14); coleta host somente leitura pendente |
 | 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; quatro padrões de scope adicionados após auditoria; manifesto identity-v3 COMMITTED | CLI especializado; CI dos mapeamentos pendente; validação host dry-run e posterior instalação ainda pendentes |
@@ -1398,7 +1407,7 @@ reinicialização foi executado.
 
 O componente Python usa run_installer e setup_core. Faz dry-run por padrão, oferece status/install/auto-install/rollback individual e recusa auto-install por ser uma etapa explicitamente manual. Não necessita de root. A política gerenciada são os três drop-ins definidos na seção 7. A instalação do host foi confirmada anteriormente e os relatórios de 19/12 confirmaram status e dry-run com exit 0.
 
-Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada.
+Não reinstalar sem necessidade. A migração não deve alterar limites, duração, escopo do monitor ou topologia aprovada. O antigo src/06_oomd_tuning.sh foi substituído por stub fail-closed; chamadas sem argumentos ou com --install retornam erro, sem executar a instalação Bash.
 
 ### 11.6 Fase 07 — app subtree (Python; transação por identidade; CI e coleta host somente leitura aprovadas)
 
@@ -1880,5 +1889,6 @@ oomctl --no-pager dump
 | 1.92 | 23/12/2026 | Registra a falha TypeError do primeiro handoff 015, identifica o argumento manager_connection_state ausente antes do bloco de instalação, corrige o gate e adiciona regressão que prova que gate bloqueado não chama sync --install. CI e novo handoff pendentes. |
 | 1.93 | 23/12/2026 | Registra a CI #142 aprovada da correção do gate: 403 testes em Python 3.12 e 3.14; a regressão confirma que um gate BLOCKED não chama sync --install. Novo NEXT.sh será publicado separadamente como último commit. |
 | 1.94 | 23/12/2026 | Registra a instalação host concluída da fase 09: sync --install único com exit 0, daemon-reload confirmado, journal COMMITTED, 13 drop-ins EXACT, snapshots PASS e zero avisos de reinício; remove o NEXT.sh consumido. |
+| 1.95 | 23/12/2026 | Aposenta as implementações Bash das fases de instalação: fase 06 vira stub fail-closed; runner aceita somente Python; preserva stubs nos caminhos antigos e mantém operação Btrfs/ferramentas Bash independentes fora do registry. Atualiza testes, CI e inventário documental. |
 
 **Fim da especificação mestre do projeto setup.**
