@@ -11,7 +11,7 @@ Run the commands below from the `setup/` directory.
 - `tests/`: automated tests.
 - `tools/migration/`: migration and validation collectors.
 - `tools/info/`: numbered, privacy-restricted host information collectors.
-- `docs/`: normative specification, implementation guide and the single consolidated project-status document in `docs/stats/001_estado_consolidado_setup.md`.
+- `docs/`: normative specification, implementation guide, the consolidated baseline `docs/stats/001_estado_consolidado_setup.md`, and sequential incremental stage records `docs/stats/002_*.md`, `003_*.md`, etc.
 - `log/migration/`: migration/validation execution reports.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
@@ -352,11 +352,15 @@ workflow #90 with 321 tests in both Python 3.12 and Python 3.14. Do not change
 ownership or permissions until the next sanitized report identifies the
 mismatch.
 
-The updated repository protocol keeps one living consolidated state file:
-`docs/stats/001_estado_consolidado_setup.md`. Read it completely on every
-project step and update it in place after material changes. Do not create
-`002+` status files; Git history preserves earlier versions, while original
-host reports remain in `log/`.
+The repository uses a periodic history-compaction cycle. Read the consolidated
+baseline `docs/stats/001_estado_consolidado_setup.md` completely, followed by
+all existing incremental `002+` records in numeric order. After each material
+step, create the next numbered incremental record; do not overwrite previous
+incrementals or routinely rewrite 001. When their volume or redundancy makes
+context costly, compact the cycle by merging all still-relevant information
+from 001 and the incrementals into 001, removing the absorbed incrementals
+from the current tree, and restarting the sequence at 002. Git retains the
+previous files and versions; original host reports remain in `log/`.
 
 The second host collection is preserved in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
 

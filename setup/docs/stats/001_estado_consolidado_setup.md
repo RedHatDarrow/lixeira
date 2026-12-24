@@ -1,14 +1,14 @@
 # Estado consolidado do projeto setup
 
-**Referência:** 24/12/2026 (America/Sao_Paulo). **Branch:** `main`. **HEAD-base:** `24bac8eeaf179b439eaf1e8e859079ca69d2b30e`. **Projeto:** `setup/` (symlink `PROJETO`).
+**Referência:** 24/12/2026 (America/Sao_Paulo). **Branch:** `main`. **HEAD-base:** `199656621c7b1ecdf4d2f5d6f4efb09165f73952`. **Projeto:** `setup/` (symlink `PROJETO`).
 
-> Este é o único arquivo de estado em `docs/stats/`. Condensa os registros antigos 001–082, removendo repetições de handoffs, CIs e tentativas intermediárias superadas. Os fatos, decisões de segurança, evidências, limitações e pendências necessários à continuidade permanecem aqui. Commits/diffs antigos continuam no histórico Git; relatórios em `log/` permanecem separados e intactos.
+> Este é a consolidação-base do ciclo atual de compactação. Incorpora os registros antigos 001–082, removendo repetições de handoffs, CIs e tentativas intermediárias superadas. Após esta consolidação, novas etapas materiais voltam a gerar registros incrementais 002, 003 etc. Os fatos, decisões de segurança, evidências, limitações e pendências necessários à continuidade permanecem aqui. Commits/diffs antigos continuam no histórico Git; relatórios em `log/` permanecem separados e intactos.
 
 ## 1. Autoridade e retomada
 
 O `README.md` da raiz é o protocolo obrigatório e deve ser lido a cada etapa. A SPEC define o contrato normativo; `data/app-policy.toml` é a fonte da verdade do mapeamento de aplicações; o código em `src/`, `src/setup_core/`, `tests/` e `tools/` revela o comportamento implementado; este arquivo é o estado operacional condensado; `log/migration/` e `log/info/` guardam evidências datadas, não especificações.
 
-Leia integralmente este arquivo, a SPEC e os READMEs antes de retomar. A pasta `docs/stats/` deve conter apenas este documento. Atualize-o in-place no commit de cada etapa material; não crie 002+. O histórico granular das antigas versões fica no Git. Não reescreva relatórios de log.
+Leia integralmente este arquivo, a SPEC e os READMEs antes de retomar; leia também todos os registros incrementais 002+ presentes, em ordem numérica. Este 001 é a consolidação-base, não o único arquivo permanente. Cada etapa material posterior gera o próximo registro incremental sem sobrescrever os anteriores. Quando o conjunto crescer ou acumular redundância, faça nova compactação: incorpore no 001 as informações ainda relevantes e remova da árvore corrente os incrementais absorvidos. A sequência recomeça em 002; o Git preserva o histórico granular. Não reescreva relatórios de log.
 
 ## 2. Objetivo e arquitetura
 
@@ -163,16 +163,18 @@ Todos os commits em `main`. Escritas GitHub por volta do segundo zero de cada mi
 
 ## 10. Validação e estado do repositório
 
-CI #216 do HEAD-base `24bac8eeaf179b439eaf1e8e859079ca69d2b30e` passou nos jobs Python 3.12 e 3.14, suíte completa, compileall e sintaxe Bash. [Execução #216](https://github.com/RedHatDarrow/lixeira/actions/runs/51680126484).
+A consolidação do ciclo anterior foi publicada no commit `199656621c7b1ecdf4d2f5d6f4efb09165f73952` em `main`. A CI #217 passou nos jobs Python 3.12 e 3.14, com suíte completa, `compileall` e sintaxe Bash: [execução #217](https://github.com/RedHatDarrow/lixeira/actions/runs/51684794170).
 
-No início desta consolidação: `main` em 24bac8e; `PROJETO` resolvia para `setup/`; `NEXT.sh` ausente; TOML versão 1; logs preservados. Esta tarefa não requer coleta nem alteração do host.
+Neste baseline: `PROJETO` resolvia para `setup/`; `NEXT.sh` estava ausente; TOML versão 1; logs originais preservados. A consolidação não exigiu coleta nem alteração do host.
 
-## 11. Convenção do diário único
+## 11. Ciclo periódico de compactação do histórico
 
-- `docs/stats/` contém exatamente este arquivo: `001_estado_consolidado_setup.md`.
-- A cada etapa material, atualize este documento in-place. Preserve estado, decisões, evidências, riscos e próximo passo.
-- Remova duplicações, tentativas superadas, handoffs consumidos e CI repetida. Preserve lições de segurança, resultados host relevantes e limitações.
-- O histórico detalhado 001–082 permanece no Git; use log/diffs para reconstruir tentativas específicas. Não ressuscitar arquivos antigos em `docs/stats/`.
-- SPEC é a referência normativa e deve ser atualizada no mesmo commit quando uma decisão de especificação/procedimento mudar. Logs continuam imutáveis.
+- Este arquivo `001_estado_consolidado_setup.md` é a consolidação-base do ciclo atual; ele não impede a existência de registros incrementais posteriores.
+- Depois da compactação, cada etapa material gera um novo arquivo `002_nome.md`, `003_nome.md` etc. Use sequência numérica crescente e preserve os registros anteriores durante o ciclo.
+- Na retomada, leia o 001 e todos os incrementais 002+ existentes em ordem numérica.
+- Não atualize o 001 em cada etapa. Atualize-o somente quando uma nova compactação for necessária, incorporando as informações ainda relevantes do 001 anterior e dos incrementais.
+- Após verificar que decisões, evidências, limitações, riscos e pendências foram incorporados, remova da árvore atual os registros incrementais absorvidos e reinicie a numeração em 002.
+- O Git preserva os documentos e versões anteriores. Relatórios em `log/` permanecem separados e imutáveis.
+- Não há quantidade fixa de arquivos ou periodicidade obrigatória; compacte quando volume, extensão ou redundância prejudicar a continuidade/contexto.
 
 **Fim do estado consolidado.**

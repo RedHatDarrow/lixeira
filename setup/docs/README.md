@@ -4,6 +4,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 
 - [SPEC.md](SPEC.md): especificação normativa vigente — políticas, arquitetura, contratos, salvaguardas e plano de continuidade.
 - [README-python-setup.md](README-python-setup.md): mapa da implementação, runner, transações e validação.
-- [stats/001_estado_consolidado_setup.md](stats/001_estado_consolidado_setup.md): único documento vivo de estado; condensa os registros antigos 001–082 sem substituir os relatórios originais de `log/`. Atualize-o in-place a cada etapa material. O histórico granular anterior continua no Git.
+- [stats/001_estado_consolidado_setup.md](stats/001_estado_consolidado_setup.md): consolidação-base do ciclo atual; reúne o contexto duradouro após a compactação.
+- `stats/002_*.md`, `003_*.md` etc.: registros incrementais de cada etapa material posterior à última compactação, lidos em ordem numérica e preservados até o próximo ciclo.
 
-Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos. A pasta `stats/` deve conter exatamente o único documento 001 acima.
+A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.

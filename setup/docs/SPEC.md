@@ -1,12 +1,12 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.36  
+**Versão:** 2.37  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
 
-> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. A pasta `docs/stats/` contém o diário histórico consolidado `001_sintese_consolidada_estado_projeto_2026-12-20.md` e arquivos de status numerados a partir de 002, um por etapa material. **Leia todos em ordem numérica e nunca sobrescreva um status anterior.**
+> Este é o documento normativo de referência para qualquer nova instância de IA, pessoa desenvolvedora ou manutenção futura do projeto. Leia-o integralmente antes de propor ou alterar código. A pasta `docs/stats/` segue um **ciclo periódico de compactação do histórico**: `001_estado_consolidado_setup.md` é a consolidação-base do ciclo atual e os arquivos `002+` registram, em ordem numérica, as etapas materiais ocorridas depois dela. **Leia o 001 e todos os incrementais presentes; nunca sobrescreva um registro incremental anterior.**
 
 ---
 
@@ -104,77 +104,8 @@ setup/
 │   ├── README-python-setup.md
 │   ├── SPEC.md
 │   └── stats/
-│       ├── 001_sintese_consolidada_estado_projeto_2026-12-20.md (diário histórico consolidado)
-│       ├── 002_status_fase08_preflight_2026-12-22.md (primeiro preflight host)
-│       ├── 003_status_handoff_coleta_fase08_2026-12-22.md (segundo handoff host)
-│       ├── 004_status_metadados_fase08_2026-12-22.md (segundo resultado host e diagnóstico seguinte)
-│       ├── 005_status_snapshot_coletor_2026-12-22.md (revisão da janela de snapshot do coletor 011)
-│       ├── 006_status_handoff_metadados_fase08_2026-12-22.md (handoff da coleta de metadados privados)
-│       ├── 007_status_modo_privado_fase08_2026-12-22.md (resultado da inspeção e correção delimitada)
-│       ├── 008_status_parser_legado_fase08_2026-12-22.md (normalização de OK legado no coletor 010)
-│       ├── 009_status_fixture_parser_2026-12-22.md (correção da fixture do teste de OK legado)
-│       ├── 010_status_handoff_correcao_fase08_2026-12-22.md (handoff final da correção de modo e auditoria)
-│       ├── 011_status_fase08_validacao_host_2026-12-22.md (resultado da manutenção restrita e auditoria somente leitura no CachyOS)
-│       ├── 012_status_preparacao_auditoria_scopes_2026-12-22.md (contrato e testes do coletor de scopes transitórios; coleta host pendente)
-│       ├── 013_status_ci_auditoria_scopes_2026-12-22.md (CI #105 aprovada em Python 3.12/3.14; handoff host pronto)
-│       ├── 014_status_handoff_auditoria_scopes_2026-12-22.md (handoff final com NEXT.sh para coleta host read-only)
-│       ├── 015_status_resultado_auditoria_scopes_2026-12-22.md (fotografia host de scopes/serviços e bloqueio de transição do estado legado)
-│       ├── 016_status_preparacao_migracao_legacy_identity_2026-12-22.md (implementação opt-in da transição legacy→identity-v3; CI pendente e sem execução host)
-│       ├── 017_status_handoff_migracao_legacy_identity_2026-12-22.md (CI #110 PASS; handoff final para migração opt-in e verificação read-only)
-│       ├── 018_status_diagnostico_falha_migracao_legacy_2026-12-22.md (primeira tentativa host malsucedida; causa não preservada)
-│       ├── 019_status_correcao_coletor_013_2026-12-22.md (correção da coleta diagnóstica)
-│       ├── 020_status_correcao_preflight_coletor_013_2026-12-22.md (correção do agregador do preflight legado)
-│       ├── 021_status_handoff_transicao_legacy_identity_2026-12-22.md (handoff TTY para migração e pós-verificação)
-│       ├── 022_status_consolidacao_transicao_identity_v3_2026-12-22.md (resultado do relatório 017 e consolidação)
-│       ├── 023_status_ci_consolidacao_identity_v3_2026-12-22.md (CI #125 aprovada)
-│       ├── 024_status_identificacao_variantes_scopes_2026-12-22.md
-│       ├── 025_status_ci_e_handoff_auditoria_scopes_2026-12-22.md
-│       ├── 026_status_auditoria_e_mapeamento_scopes_2026-12-22.md
-│       ├── 027_status_correcao_teste_catalogo_scopes_2026-12-22.md
-│       ├── 028_status_ci_correcao_e_preflight_scopes_2026-12-22.md
-│       ├── 029_status_contagem_dropins_preflight_scopes_2026-12-22.md
-│       ├── 030_status_ci_preflight_scopes_2026-12-22.md
-│       ├── 031_status_preparacao_instalacao_scopes_2026-12-22.md
-│       ├── 032_status_ci_instalador_scopes_2026-12-22.md
-│       ├── 033_status_correcao_typeerror_instalador_scopes_2026-12-23.md
-│       ├── 034_status_ci_correcao_gate_instalador_scopes_2026-12-23.md
-│       ├── 035_status_resultado_instalacao_scopes_2026-12-23.md
-│       ├── 036_status_aposentadoria_instaladores_bash_2026-12-23.md
-│       ├── 037_status_ci_aposentadoria_bash_2026-12-23.md
-│       ├── 038_status_preparacao_auditoria_runtime_politica_2026-12-23.md
-│       ├── 039_status_correcao_coletor_runtime_2026-12-23.md
-│       ├── 040_status_correcao_consultas_system_manager_runtime_2026-12-23.md
-│       ├── 041_status_correcao_fixture_system_manager_runtime_2026-12-23.md
-│       ├── 042_status_ci_e_handoff_auditoria_runtime_2026-12-23.md
-│       ├── 043_status_resultado_auditoria_runtime_politica_2026-12-23.md
-│       ├── 044_status_atualizacao_spec_2026-12-23.md
-│       ├── 045_status_melhoria_telemetria_runtime_2026-12-23.md
-│       ├── 046_status_ci_telemetria_runtime_2026-12-23.md
-│       ├── 047_status_handoff_coleta_runtime_2026-12-23.md
-│       ├── 048_status_resultado_coleta_telemetria_runtime_2026-12-23.md
-│       ├── 049_status_ci_resultado_telemetria_2026-12-23.md
-│       ├── 050_status_handoff_auditoria_scopes_2026-12-23.md
-│       ├── 051_status_resultado_auditoria_scopes_2026-12-23.md
-│       ├── 052_status_implementacao_diagnostico_io_2026-12-23.md
-│       ├── 053_status_correcao_path_teste_coletor_io_2026-12-23.md
-│       ├── 054_status_ci_e_handoff_diagnostico_io_2026-12-23.md
-│       ├── 055_status_resultado_diagnostico_io_2026-12-23.md
-│       ├── 056_status_avaliacao_accounting_e_capacidade_io_2026-12-23.md
-│       ├── 057_status_implementacao_diagnostico_capacidade_io_2026-12-23.md
-│       ├── 058_status_correcao_topologia_diagnostico_io_2026-12-23.md
-│       ├── 059_status_ci_e_handoff_diagnostico_capacidade_io_2026-12-23.md
-│       ├── 060_status_resultado_primeira_coleta_capacidade_io_2026-12-23.md
-│       ├── 061_status_ci_e_segundo_handoff_diagnostico_capacidade_io_2026-12-23.md
-│       ├── 062_status_diagnostico_motivos_topologia_capacidade_io_2026-12-23.md
-│       ├── 063_status_correcao_inicializador_contadores_io_2026-12-23.md
-│       ├── 064_status_ci_e_handoff_coleta_capacidade_io_2026-12-23.md
-│       ├── 065_status_correlacao_sysfs_btrfs_e_classificacao_mountinfo_2026-12-23.md
-│       ├── 066_status_correcao_fixture_dispositivos_btrfs_distintos_2026-12-23.md
-│       ├── 067_status_ci_btrfs_sysfs_aprovada_preparo_handoff_2026-12-23.md
-│       ├── 068_status_classificacao_allowlist_mountinfo_coleta_022_2026-12-23.md
-│       ├── 069_status_ci_handoff_quarta_coleta_capacidade_io_2026-12-23.md
-│       ├── 070_status_catalogo_nodev_mountinfo_quinta_coleta_022_2026-12-23.md
-│       └── 071_ci_nodev_e_quinto_handoff_coleta_io_2026-12-23.md
+│       ├── 001_estado_consolidado_setup.md (consolidação-base do ciclo atual)
+│       └── 002+_*.md (registros incrementais das etapas posteriores, em sequência numérica)
 ├── log/
 │   ├── info/
 │   │   └── README.md
@@ -304,36 +235,43 @@ O diretório docs/ contém a especificação, o guia da implementação e um ún
 
 Os documentos têm papéis complementares; nenhum deles elimina a obrigação de ler os demais.
 
-1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Exige a leitura integral de todos os arquivos numerados em `docs/stats/`, na sequência. Essa instrução de processo não pode ser ignorada.
+1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Em `docs/stats/`, exige ler primeiro a consolidação-base `001_estado_consolidado_setup.md` e depois todos os registros incrementais `002+` existentes, em ordem numérica.
 2. **Este arquivo SPEC.md** define o contrato normativo vigente do projeto: objetivos, escopo, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
 3. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
-4. **`docs/stats/001_estado_consolidado_setup.md`** é o único documento vivo de estado. Condensa os registros anteriores 001–082 e preserva o contexto necessário à continuidade. Deve ser lido integralmente e atualizado in-place a cada etapa material. Os registros separados anteriores não permanecem como arquivos atuais; suas versões continuam recuperáveis pelo histórico Git.
-5. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
-6. **log/migration/** contém relatórios operacionais de migração/validação; **log/info/** contém relatórios sanitizados do host produzidos por tools/info/. Ambos são evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
+4. **`docs/stats/001_estado_consolidado_setup.md`** é a consolidação-base do ciclo atual de compactação. Reúne o contexto duradouro necessário à continuidade: decisões vigentes, marcos relevantes, evidências importantes, limitações, riscos e pendências. Não é o único arquivo da pasta e não deve ser reescrito a cada etapa material.
+5. **Registros incrementais `docs/stats/002_*.md`, `003_*.md` etc.** documentam cada etapa material posterior à consolidação, com mudanças, decisões, testes, resultados e próximos passos. São cumulativos dentro do ciclo e devem ser lidos após o 001, em ordem numérica.
+6. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
+7. **log/migration/** contém relatórios operacionais de migração/validação; **log/info/** contém relatórios sanitizados do host produzidos por tools/info/. Ambos são evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
 
-Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; o estado consolidado preserva decisões, marcos, evidências, limitações e próximo passo; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
+Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; o 001 consolida o contexto de longo prazo do ciclo; os registros 002+ descrevem as etapas posteriores à consolidação; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
 
 ### 4.2 Natureza e organização obrigatória de docs/stats/
 
-- `docs/stats/001_estado_consolidado_setup.md` é o único documento de estado em `docs/stats/`.
-- O arquivo é vivo: atualizar seu conteúdo in-place após cada etapa material, mantendo estado corrente, decisões, evidências, falhas relevantes, limitações, riscos e próximo passo.
-- Não criar arquivos `002+`, não numerar atualizações sucessivas e não manter cópias de handoffs/CI já consumidos.
-- O histórico detalhado dos antigos registros 001–082 está preservado no histórico Git; use commits e diffs quando precisar reconstruir uma tentativa específica.
-- Não criar subpastas de registros. Relatórios em `log/migration/` e `log/info/` continuam separados, datados e não devem ser editados.
-- Toda retomada deve ler integralmente este único arquivo, além da SPEC, READMEs e implementação relevante.
+A pasta `docs/stats/` funciona por um **ciclo periódico de compactação do histórico**, e não como um diário único permanente.
 
-### 4.3 Conteúdo mínimo do diário consolidado
+- `001_estado_consolidado_setup.md` é a consolidação-base do ciclo atual. Registra o estado duradouro do projeto e incorpora as informações relevantes acumuladas até a compactação anterior. Ele permanece como ponto de partida para a continuidade, mas não é o único arquivo da pasta.
+- Depois de uma consolidação, cada nova etapa material gera um registro incremental próprio: `002_nome.md`, `003_nome.md`, `004_nome.md` e assim sucessivamente. Use o próximo número disponível, sem lacunas intencionais.
+- Os registros incrementais são preservados durante o ciclo. Não sobrescreva nem reescreva um registro anterior para incorporar acontecimentos posteriores; crie um novo arquivo para a nova etapa.
+- Quando a quantidade, o tamanho ou a redundância dos registros tornar a retomada/contexto excessivamente onerosa, realize uma nova compactação periódica. Não há um limite numérico fixo: a decisão deve considerar a legibilidade e a utilidade do conjunto.
+- Na compactação, atualize `001_estado_consolidado_setup.md` para incorporar o estado e todas as informações ainda relevantes do 001 anterior e dos incrementais existentes. Depois de conferir que decisões, evidências, limitações, riscos e pendências importantes foram preservados, remova da árvore atual os registros incrementais absorvidos. A numeração incremental recomeça em `002`.
+- As versões antigas do 001 e os registros incrementais removidos continuam recuperáveis pelo histórico Git. Essa compactação não autoriza apagar ou reescrever relatórios operacionais de `log/migration/` ou `log/info/`.
+- Não confunda os registros de andamento em `docs/stats/` com os relatórios originais datados em `log/`: cada conjunto tem finalidade própria.
 
-O arquivo único deve registrar, quando aplicável: data/objetivo; branch e HEAD; commits/arquivos envolvidos; decisões e motivos; testes e versões Python; IDs/contagens de CI; evidência host e seus limites; falhas/correções relevantes; riscos; estado resultante; próximo passo e ações proibidas. Separar implementação, teste local/mock, CI, coleta host e instalação real. Não reproduzir cada handoff ou aprovação idêntica quando o resultado final já estiver documentado.
+### 4.3 Conteúdo mínimo dos registros
 
-### 4.4 Regra obrigatória de atualização a cada passo
+A consolidação `001` deve preservar, quando aplicável: objetivo e data de referência; branch/HEAD-base; arquitetura e decisões ainda vigentes; marcos que explicam o estado atual; evidências host e seus limites; testes/versões Python e CI relevantes; falhas cuja causa ou correção ainda importe; riscos, restrições, ações proibidas, estado resultante e próximo passo. Deve remover repetições e detalhes intermediários que já não ajudem a continuidade.
 
-- Ler integralmente a SPEC, os READMEs, o único documento `docs/stats/001_estado_consolidado_setup.md` e a implementação relevante.
-- Toda etapa material atualiza esse mesmo arquivo no commit correspondente; não criar outro arquivo de stats.
-- Preservar fatos históricos relevantes, mas remover repetição de estados superados, handoffs consumidos e CI duplicada. O Git preserva as versões anteriores.
-- Atualizar SPEC e READMEs no mesmo commit quando a estrutura ou regra documental mudar.
-- Verificar que o resumo descreve o diff e diferencia fatos, hipóteses e pendências.
-- Não alterar relatórios em `log/`; resultados novos divergentes recebem relatório novo e são resumidos no diário único.
+Cada registro incremental deve conter, na medida aplicável: data e objetivo da etapa; base/branch; arquivos e componentes afetados; decisões e motivos; comportamento alterado; testes e versões Python; CI; evidência host e seus limites; falhas/correções relevantes; riscos; estado resultante e próximo passo. Identifique claramente o que foi implementado, testado localmente, aprovado em CI, coletado no host ou efetivamente instalado. Não repetir blocos de contexto que já estejam cobertos pelo 001, salvo quando necessários para entender a etapa.
+
+### 4.4 Regra obrigatória de leitura, registro e compactação
+
+- Em toda retomada, leia integralmente o 001 e, em seguida, todos os registros incrementais 002+ presentes, em ordem numérica. Não pare no 001 quando houver arquivos posteriores.
+- Após cada etapa material, crie o próximo registro incremental numerado; não atualize o 001 por rotina e não altere registros incrementais anteriores.
+- Preserve nos registros incrementais fatos, decisões, resultados e limites necessários para uma futura compactação. Handoffs consumidos, tentativas superadas e CI repetida podem ser resumidos quando não tiverem mais valor explicativo.
+- Faça uma nova compactação quando o volume ou a redundância justificar: integre no 001 tudo que continuar relevante, verifique a cobertura, remova os incrementais absorvidos da árvore atual e reinicie a numeração em 002.
+- O histórico completo de arquivos e versões permanece no Git. A exclusão dos incrementais já absorvidos da árvore corrente faz parte da compactação; não é perda do histórico Git.
+- Atualize SPEC e READMEs no mesmo commit quando a estrutura ou regra documental mudar.
+- Relatórios em `log/` são imutáveis. Resultados novos divergentes recebem relatório novo e são referenciados no registro incremental correspondente.
 
 ### 4.5 Regra de atualização desta especificação
 
@@ -346,7 +284,7 @@ A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - critérios de segurança, teste ou ordem de migração;
 - procedimentos normativos de documentação, continuidade ou governança do projeto.
 
-A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material deve atualizar o único diário de `docs/stats/` in-place, conforme as seções 4.2–4.4. As versões antigas permanecem recuperáveis pelo Git.
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material deve gerar um registro incremental em `docs/stats/`; a consolidação `001` só é atualizada durante uma nova compactação, conforme as seções 4.2–4.4. As versões antigas permanecem recuperáveis pelo Git.
 
 Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
 
@@ -2837,6 +2775,7 @@ oomctl --no-pager dump
 | 2.33 | 24/12/2026 | Melhora a telemetria por unidade do coletor 016: compara contadores cgroup em duas pontas, pareando somente unidades com mesmo ControlGroup e InvocationID; separa unidades novas, encerradas, recriadas e identidades não verificadas, preserva leituras MISSING/INVALID como indisponíveis e mantém a hierarquia de métricas sem somar filhos aos pais. Validação host pendente. |
 | 2.34 | 24/12/2026 | Aprova na CI #213 a melhoria de deltas por unidade e publica handoff somente leitura para validar no host os snapshots pareados por ControlGroup/InvocationID; NEXT.sh é o último commit antes da execução host. |
 | 2.35 | 24/12/2026 | Registra a validação host dos deltas por unidade no relatório 020 de 22:32:52 UTC: 16 unidades pareadas, deltas de memória/CPU 16/16, I/O 4/16 PASS e 12/16 MISSING, sem resets nem mudanças host; corrige os nomes documentados dos campos de varredura, mantém os quatro scopes não classificados sem identidade e encerra o handoff removendo NEXT.sh. CI #215 aprovada para a sincronização do relatório. |
-| 2.36 | 24/12/2026 | A pedido do usuário, condensa os registros 001–082 em um único documento vivo `docs/stats/001_estado_consolidado_setup.md`. Atualiza o protocolo da raiz, SPEC e READMEs para manter apenas esse arquivo em `docs/stats/`, com histórico detalhado preservado no Git. Remove os 82 arquivos antigos depois de fundir decisões, evidências, salvaguardas, limitações e pendências; relatórios em `log/` permanecem intactos. |
+| 2.36 | 24/12/2026 | A pedido do usuário, condensa os registros 001–082 em um documento-base `docs/stats/001_estado_consolidado_setup.md`, preservando o histórico detalhado no Git e os relatórios em `log/`. A regra então adotada de manter apenas o 001 foi posteriormente esclarecida como incorreta e é corrigida na versão 2.37. |
+| 2.37 | 24/12/2026 | Formaliza `docs/stats/` como ciclo periódico de compactação do histórico: 001 é a consolidação-base, 002+ são registros incrementais após cada compactação; uma nova compactação incorpora o que continua relevante no 001, remove os incrementais absorvidos da árvore corrente e reinicia a numeração em 002. Alinha o protocolo raiz, READMEs e o próprio estado consolidado. |
 
 **Fim da especificação mestre do projeto setup.**
