@@ -5,8 +5,8 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
 1. Abra o link 'PROJETO' na raiz do repositório. O link aponta para o diretório que servirá de base para nosso projeto atual.
 2. Vá, então, até o diretório 'docs' e leia todos arquivos dentro dele.
 3. Comece por 'SPEC.md' dentro de 'docs', que contém as especificações do projeto atual.
-4. Vá até o subdiretório 'stats', dentro de 'docs', que contém o status atual do projeto. Aquilo que já foi implementado de suas informações relacionadas.
-5. Leia todos arquivos dentro de 'stats'. Os arquivos são numerados por prefixo. Leia-os na ordem. As informações podem ser incrementais, de modo que uma informação posterior sobrescreve uma anterior.
+4. Vá até 'docs/stats/' e leia o único arquivo '001_estado_consolidado_setup.md'. Ele é o estado vivo consolidado do projeto: decisões, marcos, evidências, riscos, pendências e próximo passo.
+5. Leia integralmente esse único arquivo 001. Não há sequência de status 002+; a cada etapa material ele será atualizado no próprio arquivo. O histórico detalhado das versões anteriores permanece no Git e os relatórios originais continuam em 'log/'.
 6. Volte ao diretório 'PROJETO' e leia todos os arquivos de código fonte dentro do subdiretório 'src'.
 7. Depois do código fonte, leia qualquer outro arquivo dentro do diretório 'src' que ainda não tenha lido.
 8. Agora vá até o diretório 'log' dentro de 'PROJETO' e leia todos os arquivos. Os arquivos são numerados por prefixo. Leia-os na ordem. As informações podem ser incrementais, de modo que uma informação posterior sobrescreve uma anterior.
@@ -28,7 +28,7 @@ Este arquivo serve para apontar para o diretório certo, onde você lerá todos 
   4. Não faço commits posteriores enquanto aguardo sua execução e envio dos resultados.
   5. Se a coleta revelar a necessidade de outra etapa no host, repito o mesmo procedimento.
 20. NÃO ESQUEÇA! Sempre que necessário, atualize o arquio 'SPEC.md' se alguma mudança na especificação do projeto ocorreu, para que uma nova instância de IA leia e consiga implementa/seguir o projeto.
-21. TAMBÉM, ao passo que o projeto, avança, e novas fases/passos são feitos, adicione um arquivo de status em 'docs/stats' especificando o que foi feito, o compasso do projeto, para uma nova instância de IA.
+21. TAMBÉM, ao passo que o projeto avança, atualize o único arquivo 'docs/stats/001_estado_consolidado_setup.md' com o estado, as decisões, validações, evidências, limitações e próximo passo. Não crie novos arquivos 002+; o Git preserva as versões anteriores.
 22. O 'README.md' da raiz é nosso protocolo de trabalho, não uma sugestão de leitura. Execute-o a cada passo que tomar em nosso projeto.
 23. O ato de não seguir o protocolo estabelecido neste arquivo('README.md') significa comprometer a qualidade e a confiabilidade da continuidade do projeto.
 

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.35  
+**Versão:** 2.36  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -284,7 +284,7 @@ setup/
         └── README.md
 ~~~
 
-O diretório docs/ contém especificações e o histórico incremental obrigatório de andamento em docs/stats/. Cada passo relevante acrescenta um novo arquivo numerado; os registros anteriores são preservados e lidos em sequência. O diretório log/ contém relatórios gerados por ferramentas/scripts. O coletor 006 cria `log/info/004_fase04_validacao_somente_leitura_<timestamp>.txt` após executar compilação em memória, testes, `--status` e `--dry-run` da fase 04; ele omite stdout/stderr e dados pessoais. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+O diretório docs/ contém a especificação, o guia da implementação e um único estado consolidado em docs/stats/001_estado_consolidado_setup.md Esse arquivo é atualizado in-place em cada etapa material; o histórico de versões anteriores fica no Git. O diretório log/ contém relatórios gerados por ferramentas/scripts. O coletor 006 cria `log/info/004_fase04_validacao_somente_leitura_<timestamp>.txt` após executar compilação em memória, testes, `--status` e `--dry-run` da fase 04; ele omite stdout/stderr e dados pessoais. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
 
 ### 3.4 Resolução de caminhos
 
@@ -307,34 +307,33 @@ Os documentos têm papéis complementares; nenhum deles elimina a obrigação de
 1. **README.md da raiz do repositório** define o procedimento obrigatório de retomada: aponta para o projeto e determina a ordem de leitura. Exige a leitura integral de todos os arquivos numerados em `docs/stats/`, na sequência. Essa instrução de processo não pode ser ignorada.
 2. **Este arquivo SPEC.md** define o contrato normativo vigente do projeto: objetivos, escopo, arquitetura aprovada, comportamento esperado, salvaguardas e contratos de implementação.
 3. **data/app-policy.toml** é a fonte da verdade para o mapeamento das aplicações às categorias e unidades systemd.
-4. **docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md** é o diário histórico consolidado. Integra evolução, implementação, testes, falhas, evidências host, decisões superadas e riscos dos registros antigos 001–072. Os arquivos `002_status_*.md` e seguintes são fotografias de estado por etapa material. Todos devem ser lidos integralmente em ordem numérica; status anteriores são preservados.
+4. **`docs/stats/001_estado_consolidado_setup.md`** é o único documento vivo de estado. Condensa os registros anteriores 001–082 e preserva o contexto necessário à continuidade. Deve ser lido integralmente e atualizado in-place a cada etapa material. Os registros separados anteriores não permanecem como arquivos atuais; suas versões continuam recuperáveis pelo histórico Git.
 5. **Os arquivos de código** descrevem o comportamento efetivamente implementado. Se o código divergir da SPEC ou dos registros de andamento, não assumir que o código está correto: identificar e documentar a divergência, investigar e propor correção.
 6. **log/migration/** contém relatórios operacionais de migração/validação; **log/info/** contém relatórios sanitizados do host produzidos por tools/info/. Ambos são evidências situadas no tempo, não especificações; não devem ser editados para aparentar um estado diferente.
 
-Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; stats preserva a sequência detalhada do que foi feito e de seu estado de validação; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
+Em caso de aparente conflito: o README da raiz governa o procedimento de trabalho e leitura; a SPEC governa o contrato aprovado; o código mostra o que está efetivamente implementado; o estado consolidado preserva decisões, marcos, evidências, limitações e próximo passo; os logs comprovam apenas as execuções que realmente registraram. Uma divergência deve ser explicitada e resolvida, nunca escondida por uma síntese.
 
 ### 4.2 Natureza e organização obrigatória de docs/stats/
 
-- `docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md` permanece como diário histórico consolidado dos registros antigos 001–072. Não renomear nem reescrever sua cronologia.
-- A partir da adoção deste protocolo, cada etapa material recebe um novo arquivo `NNN_status_<assunto>_<data>.md`, começando em 002. Cada arquivo é uma fotografia de estado independente, com contexto suficiente para uma nova instância retomar o projeto.
-- Os status 002, 003 e seguintes são acrescentados em ordem numérica. Nunca sobrescrever, apagar ou renumerar um status anterior; correções devem ser registradas em status posterior.
-- Não criar subpastas de registros. Todos os documentos de status ficam diretamente em `docs/stats/`.
-- Toda retomada deve ler integralmente o diário 001 e todos os status 002+ na ordem numérica, antes de consultar o código e os logs pertinentes.
-- O histórico Git preserva versões e diffs, mas não substitui os arquivos de status vigentes como ponto de retomada.
-- Logs em `log/migration/` e `log/info/` são evidências separadas; não editar relatórios antigos.
+- `docs/stats/001_estado_consolidado_setup.md` é o único documento de estado em `docs/stats/`.
+- O arquivo é vivo: atualizar seu conteúdo in-place após cada etapa material, mantendo estado corrente, decisões, evidências, falhas relevantes, limitações, riscos e próximo passo.
+- Não criar arquivos `002+`, não numerar atualizações sucessivas e não manter cópias de handoffs/CI já consumidos.
+- O histórico detalhado dos antigos registros 001–082 está preservado no histórico Git; use commits e diffs quando precisar reconstruir uma tentativa específica.
+- Não criar subpastas de registros. Relatórios em `log/migration/` e `log/info/` continuam separados, datados e não devem ser editados.
+- Toda retomada deve ler integralmente este único arquivo, além da SPEC, READMEs e implementação relevante.
 
-### 4.3 Conteúdo mínimo de cada atualização do diário
+### 4.3 Conteúdo mínimo do diário consolidado
 
-Cada novo arquivo de status deve registrar: data/objetivo; branch e HEAD de referência; arquivos/commits envolvidos; decisões e motivos; testes e versões Python; IDs/contagens de CI; evidência host e seus limites; falhas/correções; riscos; estado resultante; próximo passo e ações proibidas. Separar código, teste local/mock, CI, coleta host e instalação real. O diário 001 preserva a consolidação histórica anterior; o status novo é o resumo operacional da etapa atual.
+O arquivo único deve registrar, quando aplicável: data/objetivo; branch e HEAD; commits/arquivos envolvidos; decisões e motivos; testes e versões Python; IDs/contagens de CI; evidência host e seus limites; falhas/correções relevantes; riscos; estado resultante; próximo passo e ações proibidas. Separar implementação, teste local/mock, CI, coleta host e instalação real. Não reproduzir cada handoff ou aprovação idêntica quando o resultado final já estiver documentado.
 
 ### 4.4 Regra obrigatória de atualização a cada passo
 
-- Ler integralmente a SPEC, os READMEs, o diário histórico 001 e todos os status 002+ em ordem numérica, além da implementação relevante.
-- Toda etapa material exige um novo arquivo de status com o próximo prefixo numérico livre, incluído no mesmo commit das alterações que descreve.
-- Nunca sobrescrever ou remover status anteriores; atualizar o estado por novo arquivo posterior.
+- Ler integralmente a SPEC, os READMEs, o único documento `docs/stats/001_estado_consolidado_setup.md` e a implementação relevante.
+- Toda etapa material atualiza esse mesmo arquivo no commit correspondente; não criar outro arquivo de stats.
+- Preservar fatos históricos relevantes, mas remover repetição de estados superados, handoffs consumidos e CI duplicada. O Git preserva as versões anteriores.
 - Atualizar SPEC e READMEs no mesmo commit quando a estrutura ou regra documental mudar.
-- Verificar que o status descreve o diff e diferencia fatos, hipóteses e pendências.
-- Não alterar relatórios em log/; resultados novos divergentes recebem relatório novo e status posterior.
+- Verificar que o resumo descreve o diff e diferencia fatos, hipóteses e pendências.
+- Não alterar relatórios em `log/`; resultados novos divergentes recebem relatório novo e são resumidos no diário único.
 
 ### 4.5 Regra de atualização desta especificação
 
@@ -347,7 +346,7 @@ A SPEC deve ser atualizada sempre que houver mudança aprovada em:
 - critérios de segurança, teste ou ordem de migração;
 - procedimentos normativos de documentação, continuidade ou governança do projeto.
 
-A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material também deve acrescentar um novo arquivo de status numerado em `docs/stats/`, conforme as seções 4.2–4.4; preservar o diário histórico 001 e todos os status anteriores.
+A atualização da SPEC deve fazer parte do mesmo commit da mudança que altera a especificação. Toda etapa material deve atualizar o único diário de `docs/stats/` in-place, conforme as seções 4.2–4.4. As versões antigas permanecem recuperáveis pelo Git.
 
 Quando houver mudança normativa, incrementar a versão deste documento, atualizar a data e registrar brevemente a alteração no histórico de revisões ao final. Não registrar como concluído algo que tenha sido apenas proposto, preparado, simulado ou validado em ambiente temporário.
 
@@ -611,7 +610,7 @@ Cada grupo pode conter aplicações com vários templates, serviços e scopes. U
 
 O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback transacional se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
 
-A transação `IdentityMutationTransaction` v3 cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A transição do estado legado foi concluída e verificada: o relatório 017 registra manifesto `IDENTITY_V3`, journal `COMMITTED` e status/dry-run PASS. Posteriormente, o catálogo atualizado foi sincronizado no host pela fase 09. O relatório 019 registra a chamada única `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT. A auditoria runtime subsequente, relatórios 020, terminou com PASS em duas coletas. A documentação operacional atual está consolidada no status 043.
+A transação `IdentityMutationTransaction` v3 cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A transição do estado legado foi concluída e verificada: o relatório 017 registra manifesto `IDENTITY_V3`, journal `COMMITTED` e status/dry-run PASS. Posteriormente, o catálogo atualizado foi sincronizado no host pela fase 09. O relatório 019 registra a chamada única `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT. A auditoria runtime subsequente, relatórios 020, terminou com PASS em duas coletas. A documentação operacional atual está consolidada no diário único.
 
 ### 8.4 Limites e pendências de scopes
 
@@ -647,9 +646,9 @@ Os launchers devem continuar usando seus mecanismos nativos. O systemd classific
 Não reintroduzir classificadores duplicados em `programs_manager.lua` ou em outro gerenciador de aplicativos. Não alterar o comportamento dos launchers sem evidência de uma divergência concreta de unidade/cgroup.
 ### 8.6 Auditoria inicial do contrato transacional da fase 08
 
-A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. A primeira matriz CI encontrou dois erros de fixture: os padrões de prefixo dos testes estavam sem o sufixo obrigatório `.service`. A correção foi limitada aos dados de teste; nenhuma lógica de produção foi alterada. O ciclo completo de escrita, journal, recovery e rollback continua sem cobertura. A matriz CI `50970112841` aprovou 228 testes em Python 3.12 e 228 em Python 3.14, com `compileall` e sintaxe Bash PASS. As duas falhas da primeira execução foram exclusivamente fixtures sem sufixo `.service` e estão registradas em stats/056.
+A auditoria estática de 22/12/2026 confirmou que `src/08_app_policy.py` preserva um CLI especializado para gerir o catálogo e sincronizar drop-ins. A suíte dedicada `tests/test_phase08.py` foi criada como primeira camada de testes isolados. Ela cobre a leitura do catálogo versionado, padrões de unidades, validação/ambiguidade, precedência, geração das regras desejadas, aplicações pendentes, round-trip TOML, rejeição de symlink/traversal, conflitos de destinos existentes e a regra exata de migração do drop-in legado Kando. A primeira matriz CI encontrou dois erros de fixture: os padrões de prefixo dos testes estavam sem o sufixo obrigatório `.service`. A correção foi limitada aos dados de teste; nenhuma lógica de produção foi alterada. O ciclo completo de escrita, journal, recovery e rollback continua sem cobertura. A matriz CI `50970112841` aprovou 228 testes em Python 3.12 e 228 em Python 3.14, com `compileall` e sintaxe Bash PASS. As duas falhas da primeira execução foram exclusivamente fixtures sem sufixo `.service` e estão registradas em docs/stats/001_estado_consolidado_setup.md.
 
-A revisão encontrou originalmente criação do diretório privado e do lock antes de despachar os modos de leitura. O registro 058 corrige esse comportamento: comandos de leitura usam flock compartilhado no diretório existente do catálogo, comandos de escrita usam flock exclusivo no mesmo diretório, e `sync --status`/`sync --dry-run` não criam diretório de estado nem lock file. O descritor de diretório é aberto com `O_DIRECTORY`/`O_NOFOLLOW`; a coordenação é advisory e cobre invocações que compartilham o mesmo diretório de catálogo. A matriz CI `50972022290` validou esse comportamento com 232 testes em Python 3.12 e 232 em Python 3.14, além de `compileall` e sintaxe Bash PASS. O histórico da primeira falha do harness e sua correção está em stats/059. A primeira CI `50971440033` compilou o código e aprovou o teste de serialização, mas três testes do CLI falharam por ausência do import `unittest.mock.patch`; o harness foi corrigido em stats/059, sem alteração de produção. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
+A revisão encontrou originalmente criação do diretório privado e do lock antes de despachar os modos de leitura. O registro 058 corrige esse comportamento: comandos de leitura usam flock compartilhado no diretório existente do catálogo, comandos de escrita usam flock exclusivo no mesmo diretório, e `sync --status`/`sync --dry-run` não criam diretório de estado nem lock file. O descritor de diretório é aberto com `O_DIRECTORY`/`O_NOFOLLOW`; a coordenação é advisory e cobre invocações que compartilham o mesmo diretório de catálogo. A matriz CI `50972022290` validou esse comportamento com 232 testes em Python 3.12 e 232 em Python 3.14, além de `compileall` e sintaxe Bash PASS. O histórico da primeira falha do harness e sua correção está em docs/stats/001_estado_consolidado_setup.md. A primeira CI `50971440033` compilou o código e aprovou o teste de serialização, mas três testes do CLI falharam por ausência do import `unittest.mock.patch`; o harness foi corrigido em docs/stats/001_estado_consolidado_setup.md, sem alteração de produção. O journal customizado guarda conteúdo anterior/gerado e o rollback compara bytes, sem uma identidade device/inode por objeto para CREATE/UPDATE/REMOVE. A leitura normal após um teste de symlink e a validação incompleta de ancestrais também precisam ser substituídas por uma fronteira uniforme no-follow e resistente a corridas.
 
 A próxima integração deve preservar os comandos de catálogo e implementar suporte transacional completo a CREATE/KEEP/UPDATE/REMOVE, incluindo identidade, snapshots anteriores, rollback condicional e recuperação. `IdentityFileTransaction` sozinha não atende UPDATE/REMOVE. Nenhuma correção da fase 08 ou alteração de política/catalogue está autorizada apenas por esta auditoria. O relatório host 007 mais recente observou o override legado do scope Kando como ausente e os drop-ins service/scope gerados como exatos; não criar ou remover regras com base somente nessa observação.
 
@@ -669,13 +668,13 @@ A implementação proposta é uma terceira abstração, `IdentityMutationTransac
 
 O formato legado da fase 08 não contém inode: leitura/status pode reconhecê-lo estritamente, rollback é recusado e uma nova instalação só pode ser no-op após validação exata de todos os arquivos e do estado efetivo. UPDATE/REMOVE sobre estado legado falha fechado; nenhuma adoção/conversão automática.
 
-A decisão detalhada e a matriz de aceitação estão em stats/061. `renameat2` foi testado somente como primitiva no ambiente Linux de desenvolvimento; nenhuma transação completa foi implementada ou executada no CachyOS. A fase 08 não deve ser instalada/revertida até que a suíte de crash/recovery/rollback esteja aprovada.
+A decisão detalhada e a matriz de aceitação estão em docs/stats/001_estado_consolidado_setup.md. `renameat2` foi testado somente como primitiva no ambiente Linux de desenvolvimento; nenhuma transação completa foi implementada ou executada no CachyOS. A fase 08 não deve ser instalada/revertida até que a suíte de crash/recovery/rollback esteja aprovada.
 
 ### 8.8 Primitivas de filesystem para a transação
 
 A camada de baixo nível está em `src/setup_core/identity_mutation.py`: `DirectoryChain` abre e retém descritores da cadeia de diretórios com `O_DIRECTORY | O_NOFOLLOW`; `MutationObjectIdentity` e `capture_object_at()` registram device/inode, UID/GID, modo, tamanho e SHA-256; os helpers criam stages, promovem hard links no-replace, trocam objetos via `renameat2(RENAME_EXCHANGE)` e movem entradas via `RENAME_NOREPLACE`. A suíte `tests/test_identity_mutation.py` tem 14 casos isolados.
 
-A sequência de CI dessa camada está encerrada: a primeira execução `50974173750` falhou apenas pela expectativa de modo do fixture sob `umask 077`, corrigida em stats/063. A execução `50974647916` encontrou a omissão de `identity_mutation.py` numa árvore intermediária, corrigida em stats/064. A CI final `50975055713` passou com 246 testes em Python 3.12 e 246 em Python 3.14, `compileall` e sintaxe Bash PASS, conforme stats/065. Isso valida as primitivas, não a transação de alto nível.
+A sequência de CI dessa camada está encerrada: a primeira execução `50974173750` falhou apenas pela expectativa de modo do fixture sob `umask 077`, corrigida em docs/stats/001_estado_consolidado_setup.md. A execução `50974647916` encontrou a omissão de `identity_mutation.py` numa árvore intermediária, corrigida em docs/stats/001_estado_consolidado_setup.md. A CI final `50975055713` passou com 246 testes em Python 3.12 e 246 em Python 3.14, `compileall` e sintaxe Bash PASS, conforme docs/stats/001_estado_consolidado_setup.md. Isso valida as primitivas, não a transação de alto nível.
 
 ### 8.9 Primeiro núcleo file-level da transação identity mutation
 
@@ -695,7 +694,7 @@ Diretórios novos não são criados diretamente no nome final. Um stage oculto e
 
 Rollback remove primeiro os objetos de arquivo e depois os diretórios em ordem inversa. Um stage/nome final só é removido por \`rmdir\` depois de confirmar identidade device/inode/owner/mode e somente se estiver vazio. Diretórios preexistentes não entram no journal e nunca são removidos. Se o diretório/stage existir sem identidade persistida, ou tiver sido substituído, o objeto é preservado e a transação fica \`rollback_failed\`. Verificações das identidades dos diretórios são repetidas antes e depois dos callbacks de ativação/validação e antes de COMMITTED.
 
-A suíte tem 47 testes locais no harness temporário, ainda com a interface low-level substituída; a CI desta revisão com o módulo real está pendente. A implementação e suas fronteiras estão em stats/067. O formato v1 não é convertido automaticamente; a integração da fase 08 não deve ocorrer antes da CI e da conclusão da rotação de gerações/backups.
+A suíte tem 47 testes locais no harness temporário, ainda com a interface low-level substituída; a CI desta revisão com o módulo real está pendente. A implementação e suas fronteiras estão em docs/stats/001_estado_consolidado_setup.md. O formato v1 não é convertido automaticamente; a integração da fase 08 não deve ocorrer antes da CI e da conclusão da rotação de gerações/backups.
 
 ### 8.11 Handoff e rotação de gerações
 
@@ -707,7 +706,7 @@ Depois da limpeza, a geração atual mantém seus próprios backups e é o únic
 
 Na limpeza de geração anterior, diretórios criados por ela não são removidos: podem ainda conter saídas utilizadas pela nova geração. Isso pode deixar diretórios vazios antigos, uma escolha conservadora para não remover diretórios ativos. O rollback da geração atual ainda remove, por identidade e apenas se vazios, os diretórios criados pela própria transação.
 
-A implementação e a matriz de testes estão em stats/068. A CI do commit `527804c` passou no workflow `50990943808`, com jobs Python 3.12 e 3.14, compileall, Bash e suíte completa PASS; o registro de aprovação é stats/069. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
+A implementação e a matriz de testes estão em docs/stats/001_estado_consolidado_setup.md. A CI do commit `527804c` passou no workflow `50990943808`, com jobs Python 3.12 e 3.14, compileall, Bash e suíte completa PASS; o registro de aprovação é docs/stats/001_estado_consolidado_setup.md. A CI v3 precisa passar em Python 3.12/3.14 antes da integração à fase 08. A compatibilidade legada e o fluxo `08_app_policy.py` continuam pendentes; não executar `sync --install` ou `sync --rollback`.
 
 
 ### 8.12 Integração da fase 08 ao transactor identity-v3
@@ -826,7 +825,7 @@ O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py`:
 - descarta os nomes dinâmicos, PIDs, descrições, caminhos de cgroup, argumentos de processos, variáveis de ambiente e nomes de unidades fora da allowlist. Scopes não classificados contribuem somente para uma contagem agregada;
 - não executa status/dry-run da fase 08, não inicia/para/recarrega unidades e não altera catálogo, drop-ins, propriedades ou cgroups.
 
-O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` passou na CI #105 (workflow `51172357858`) e a atualização documental passou na CI #106 (workflow `51173191661`); ambas aprovaram Python 3.12 e 3.14. O handoff host final está registrado em `stats/014`, com `NEXT.sh` como último commit antes da execução.
+O coletor `tools/info/012_auditar_scopes_transitorios_readonly.py` passou na CI #105 (workflow `51172357858`) e a atualização documental passou na CI #106 (workflow `51173191661`); ambas aprovaram Python 3.12 e 3.14. O handoff host final está registrado em `docs/stats/001_estado_consolidado_setup.md`, com `NEXT.sh` como último commit antes da execução.
 
 A partir da raiz do repositório, executar `./NEXT.sh` como usuário normal, na sessão gráfica habitual, sem sudo. O script muda para `setup/` e chama apenas o coletor 012. Ele grava o relatório sanitizado em `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`. Para Ghostty, observar o mesmo caminho via Rofi do registro histórico; não iniciar transferências nem carga artificial. Não alterar `data/app-policy.toml` antes de revisar o relatório 013.
 
@@ -1231,7 +1230,7 @@ A implementação e os testes do coletor 017 passaram na CI
 439 testes em Python 3.12 e 439 em Python 3.14, além de compileall e
 verificações de sintaxe Bash. O teste de importação usa a raiz do projeto
 para localizar o coletor em `tools/info/`; a correção está
-registrada no status 053.
+registrada no diário consolidado.
 
 O handoff host final usa o `NEXT.sh` da raiz, que valida execução
 como usuário normal, o symlink `PROJETO -> setup/`, a existência
@@ -1664,7 +1663,7 @@ estava habilitado para os filhos de `session.slice`,
 unidades ativas catalogadas. A presença do controlador na raiz não
 corrige essa propagação ausente.
 
-A decisão do status 056 permanece: o equipamento/caminho de referência
+A decisão do diário consolidado permanece: o equipamento/caminho de referência
 não tem controle efetivo de carga de I/O em uso. Não ativar BFQ, não
 configurar `io.cost.qos`, não habilitar `IOAccounting` ou controladores,
 não alterar slices, unidades, cgroups, `IOWeight`, catálogo ou políticas.
@@ -1682,7 +1681,7 @@ generalizado para outros hardwares.
 
 O commit documental `4e08c2a6bc485deb59d3db83c7e6187ef2e3de10`
 registrou o resultado da quinta coleta, atualizou a SPEC para 2.25,
-adicionou o status 072 e removeu o `NEXT.sh` consumido.
+adicionou o diário consolidado e removeu o `NEXT.sh` consumido.
 
 A CI #198 (`51426534467`) foi concluída com sucesso:
 - Python 3.12: 470 testes aprovados;
@@ -2609,7 +2608,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 A instalação fase 09 e a auditoria runtime pós-instalação estão concluídas. As pendências seguintes são de cobertura/observabilidade e não justificam reinstalar ou alterar a política atual.
 
 1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
-2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
+2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no diário consolidado.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
 4. [ ] Identificar a finalidade dos scopes não classificados somente se uma coleta puder fazê-lo com metadados estáveis e sanitizados. A auditoria 012 de 11:06:14 encontrou dois; o relatório runtime 016 mais recente (`020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt`) registrou quatro no snapshot posterior. Ambos descartam as identidades, portanto não permitem atribuir os scopes a aplicativos. Não criar padrões genéricos; manter esta investigação adiada até que exista fonte sanitizada e estável.
 5. [x] Validar no host o coletor read-only 019 durante a janela de transferência iniciada pelo usuário. O relatório `023_auditar_kio_dolphin_20261224T221033_089592Z.txt` registrou 61 amostras em 60.003 ms, `proc_scan_state=PASS`, um Dolphin observado em 61/61 amostras e cinco workers KIO externos em 305 observações. Dolphin ficou no bucket `DOLPHIN_SCOPE` e os workers em `DOLPHIN_SERVICE`; ambos permaneceram em `app-interactive.slice`. O template de serviço e o padrão de scope já existentes no catálogo cobrem esses processos, sem lacuna de mapeamento. A relação direta de PPID não foi observada (0/305) e não deve ser inferida; os contadores não devem ser somados. Os deltas de armazenamento do Dolphin foram 7.875.588.096 bytes lidos e 7.867.625.472 escritos; os workers registraram zero bytes de armazenamento nessa janela. Isso é compatível com a transferência observada, mas não identifica a operação nem prova enforcement de IOWeight. Nenhuma política ou configuração do host foi alterada.
@@ -2640,7 +2639,7 @@ As fases de instalação 01, 02, 04, 05, 06 e 07 possuem implementação Python 
 
 A fase 09, entendida como sincronização do catálogo de scopes comprovados, está concluída no host. O preflight 018 aprovou o plano 4 CREATE / 9 KEEP / 1 UPDATE / 0 REMOVE; o relatório 019 confirmou a instalação e 13 drop-ins EXACT. A auditoria runtime posterior terminou com PASS. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste; alterações futuras só devem ocorrer após nova evidência e revisão do plano.
 
-A auditoria read-only Dolphin/KIO foi concluída no status 079. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra no catálogo. A investigação residual de scopes permanece separada: a coleta 012 deixou dois scopes não classificados sem identidade, que não devem ser atribuídos a aplicativos. Ghostty e Firefox continuam sem regras específicas até que padrões reais sejam comprovados.
+A auditoria read-only Dolphin/KIO foi concluída e está resumida no diário consolidado. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra no catálogo. O snapshot runtime mais recente registrou quatro scopes não classificados sem identidade; não atribuí-los a aplicativos. Ghostty e Firefox continuam sem regras específicas até que padrões reais sejam comprovados.
 
 A fase 10 permanece como etapa de integração/validação dos launchers. Não criar um novo instalador nem colocar novas fases no runner antes de definir comportamento, privilégio, testes, estado de rollback e necessidade real. Não reintroduzir classificadores duplicados em Lua ou no gerenciamento de programas.
 
@@ -2664,7 +2663,7 @@ Antes de responder ou alterar código:
 
 1. Ler esta SPEC.md integralmente.
 2. Ler docs/README.md e docs/README-python-setup.md.
-3. Ler integralmente docs/stats/001_sintese_consolidada_estado_projeto_2026-12-20.md e todos os arquivos de status 002+ em ordem numérica. Ler também os relatórios pertinentes em log/.
+3. Ler integralmente `docs/stats/001_estado_consolidado_setup.md` e todos os arquivos de diário consolidado+ em ordem numérica. Ler também os relatórios pertinentes em log/.
 4. Inspecionar a árvore atual e os arquivos efetivos antes de assumir que o código ainda coincide com o último estado descrito.
 5. Verificar o HEAD atual e mudanças posteriores a esta SPEC.
 6. Respeitar que a configuração funcional de fases anteriores está instalada; migrar código sem reinstalar políticas.
@@ -2838,5 +2837,6 @@ oomctl --no-pager dump
 | 2.33 | 24/12/2026 | Melhora a telemetria por unidade do coletor 016: compara contadores cgroup em duas pontas, pareando somente unidades com mesmo ControlGroup e InvocationID; separa unidades novas, encerradas, recriadas e identidades não verificadas, preserva leituras MISSING/INVALID como indisponíveis e mantém a hierarquia de métricas sem somar filhos aos pais. Validação host pendente. |
 | 2.34 | 24/12/2026 | Aprova na CI #213 a melhoria de deltas por unidade e publica handoff somente leitura para validar no host os snapshots pareados por ControlGroup/InvocationID; NEXT.sh é o último commit antes da execução host. |
 | 2.35 | 24/12/2026 | Registra a validação host dos deltas por unidade no relatório 020 de 22:32:52 UTC: 16 unidades pareadas, deltas de memória/CPU 16/16, I/O 4/16 PASS e 12/16 MISSING, sem resets nem mudanças host; corrige os nomes documentados dos campos de varredura, mantém os quatro scopes não classificados sem identidade e encerra o handoff removendo NEXT.sh. CI #215 aprovada para a sincronização do relatório. |
+| 2.36 | 24/12/2026 | A pedido do usuário, condensa os registros 001–082 em um único documento vivo `docs/stats/001_estado_consolidado_setup.md`. Atualiza o protocolo da raiz, SPEC e READMEs para manter apenas esse arquivo em `docs/stats/`, com histórico detalhado preservado no Git. Remove os 82 arquivos antigos depois de fundir decisões, evidências, salvaguardas, limitações e pendências; relatórios em `log/` permanecem intactos. |
 
 **Fim da especificação mestre do projeto setup.**

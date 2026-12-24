@@ -11,7 +11,7 @@ Run the commands below from the `setup/` directory.
 - `tests/`: automated tests.
 - `tools/migration/`: migration and validation collectors.
 - `tools/info/`: numbered, privacy-restricted host information collectors.
-- `docs/`: normative specification, implementation guide, historical consolidated diary and numbered step-status records.
+- `docs/`: normative specification, implementation guide and the single consolidated project-status document in `docs/stats/001_estado_consolidado_setup.md`.
 - `log/migration/`: migration/validation execution reports.
 - `log/info/`: sanitized host-information reports from `tools/info/`.
 
@@ -352,12 +352,13 @@ workflow #90 with 321 tests in both Python 3.12 and Python 3.14. Do not change
 ownership or permissions until the next sanitized report identifies the
 mismatch.
 
-The updated repository protocol stores the historical consolidated record
-in `docs/stats/001_...` and a separate sequential status document for each
-material step in `docs/stats/002_...`, `003_...`, and onward. Read every
-status file in numeric order; never overwrite an earlier snapshot.
+The updated repository protocol keeps one living consolidated state file:
+`docs/stats/001_estado_consolidado_setup.md`. Read it completely on every
+project step and update it in place after material changes. Do not create
+`002+` status files; Git history preserves earlier versions, while original
+host reports remain in `log/`.
 
-The second host collection is recorded in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt` and `docs/stats/004_status_metadados_fase08_2026-12-22.md`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
+The second host collection is preserved in `log/info/010_fase08_auditoria_somente_leitura_20261222T201643_332196Z.txt`. It verified the expected owner but found a directory mode different from 0700, so phase-08 status and dry-run were not started. The report does not classify the manifest or journal metadata because the directory-mode check returns early.
 
 Collector 011 independently inspects the metadata of the manifest and both journal filenames using `lstat` only. Static review corrected its snapshot window to bracket the full read-only collection and added a regression test for the order. Workflow #95 (`51162193457`) passed 325 tests in Python 3.12 and 325 in Python 3.14 after this correction. The host report then found the manifest and legacy journal metadata PASS, identity-v3 journal ABSENT, expected directory owner, and only the directory mode outside the exact 0700 contract. A guarded maintenance tool now applies fchmod to the directory FD only after rechecking those exact preconditions; it preserves the directory identity and confirms that the metadata of the private files is unchanged. The final handoff runs this maintenance tool and then collector 010, which invokes only `sync --status` and `sync --dry-run`. No install/rollback, systemd, Polkit, sudo, chown, or recursive permission change is included.
 
@@ -373,7 +374,7 @@ At the time of that maintenance preflight, the host was still in the legacy cont
 
 Foi preparada uma operação distinta de instalação: `python src/08_app_policy.py sync --migrate-legacy`. Ela só aceita um estado legado content-only completamente exato e requer terminal interativo. O risco histórico não pode ser eliminado: como o journal antigo não guardava inode, não há prova de que arquivos com bytes idênticos nunca tenham sido substituídos. Depois de ler o aviso, a pessoa precisa digitar exatamente `REANCORAR FASE08 LEGADO`.
 
-A transação limita-se a `KEEP` de todos os drop-ins (sem reescrita), `UPDATE` do manifesto para identity-v3 e `REMOVE` do `last-transaction.json`, cujo objeto fica em backup identity-v3. Não recarrega systemd, não instala novas regras e não altera o TOML. O rollback da geração inicial de migração restaura o manifesto/journal legados; divergência, falta de TTY, arquivo inseguro ou backup alterado abortam sem adoção automática. O mecanismo e os testes temporários estão registrados em stats/016; CI #110 (workflow 51184140972) aprovou Python 3.12 e 3.14.
+A transação limita-se a `KEEP` de todos os drop-ins (sem reescrita), `UPDATE` do manifesto para identity-v3 e `REMOVE` do `last-transaction.json`, cujo objeto fica em backup identity-v3. Não recarrega systemd, não instala novas regras e não altera o TOML. O rollback da geração inicial de migração restaura o manifesto/journal legados; divergência, falta de TTY, arquivo inseguro ou backup alterado abortam sem adoção automática. O mecanismo e os testes temporários estão registrados em docs/stats/001_estado_consolidado_setup.md; CI #110 (workflow 51184140972) aprovou Python 3.12 e 3.14.
 
 O handoff 017 foi executado no host. O relatório log/info/014_fase08_migracao_identity_20261222T231718_452563608Z.txt registra legacy_migration_exit_code=1; phase08_status_exit_code e phase08_dry_run_exit_code ficaram NOT_RUN. Catálogo e drop-ins permaneceram inalterados, sem reload, install, rollback, Polkit ou sudo. Como a CLI não foi registrada, a causa histórica é desconhecida. Não repetir --migrate-legacy antes de revisar o diagnóstico 015.
 
@@ -603,7 +604,7 @@ mean the collector changed policy or configuration.
 
 As coletas `020_auditar_runtime_politica_apps_20261223T063705_298976Z.txt` e `020_auditar_runtime_politica_apps_20261223T073128_636142Z.txt` terminaram com `RESULTADO_GLOBAL: PASS`. A hierarquia MemoryLow, as slices, a topologia OOMD e as unidades reconhecidas pelo catálogo estavam alinhadas. Nenhuma política, configuração persistente, unidade ou cgroup foi alterado.
 
-A revisão não justificou mudanças em `app-policy.toml` nem no código de posicionamento. Permaneceram duas scopes não classificadas, cuja identidade foi descartada, e uma limitação de telemetria por unidade: o agregado `cgroup_read_failed` não identifica qual arquivo cgroup falhou. Consulte o status 043 antes de interpretar métricas individuais de I/O.
+A revisão não justificou mudanças em `app-policy.toml` nem no código de posicionamento. Permaneceram duas scopes não classificadas, cuja identidade foi descartada, e uma limitação de telemetria por unidade: o agregado `cgroup_read_failed` não identifica qual arquivo cgroup falhou. Consulte o estado consolidado antes de interpretar métricas individuais de I/O.
 
 O handoff foi encerrado e o `NEXT.sh` consumido foi removido, pois não há outra ação host pendente nesta etapa. Uma futura avaliação de desempenho deverá usar uma janela maior e carga representativa; não se deve inferir desempenho sustentado a partir das amostras curtas.
 
@@ -616,7 +617,7 @@ a confirmed user-manager daemon reload, and 13 exact managed drop-ins.
 Do not reinstall the catalogue or change the approved memory/OOMD/CPU/I/O
 policy without new evidence.
 
-The normative inventory is `docs/SPEC.md` version 2.08. Status 048 analyses
+The normative inventory is `docs/SPEC.md` version 2.08. estado consolidado analyses
 the latest host report:
 `log/info/020_auditar_runtime_politica_apps_20261223T135454_224563Z.txt`.
 The collection returned global PASS for policy/topology: all six slices and
@@ -696,7 +697,7 @@ foram aprovados; o NEXT.sh foi consumido e removido após a revisão.
 
 O coletor 017 passou na CI #51355310052: 439 testes em Python 3.12 e 439
 em Python 3.14, compileall e sintaxe Bash PASS. A correção de importação do
-teste está documentada no status 053. O handoff final na raiz executa
+teste está documentada no estado consolidado. O handoff final na raiz executa
 somente o coletor 017 e grava
 `log/info/021_diagnosticar_io_controller_<timestamp>.txt`.
 
@@ -787,7 +788,7 @@ separada (coletor 017).
 O coletor `tools/info/018_diagnosticar_capacidade_io_readonly.py` passou
 na CI #51372319615: 456 testes em Python 3.12 e 456 em Python 3.14,
 `compileall` e sintaxe Bash PASS. A primeira CI encontrou dois fixtures
-sysfs incompletos; a correção está documentada no status 058.
+sysfs incompletos; a correção está documentada no estado consolidado.
 
 O `NEXT.sh` da raiz valida `PROJETO -> setup/` e executa somente o
 coletor 018 com Python 3, como usuário normal. Atualize a branch `main`
