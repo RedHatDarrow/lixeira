@@ -198,3 +198,11 @@ foi aprovado pela CI #198 (`51426534467`): 470 testes em Python 3.12,
 O `NEXT.sh` foi removido após o quinto handoff e permanece ausente;
 nenhuma nova ação host está pendente.
 
+A próxima versão do coletor runtime 016 usa janela-alvo de 60 segundos
+entre snapshots cgroup. O relatório registra `sample_target_seconds` e
+`sample_window_ms`. Deltas de CPU/I/O/eventos/reclaim/refault cobrem os
+extremos; memória corrente, swap e médias PSI são fotografias. Unidades e
+OOMD são consultados depois da janela. Executar durante uso representativo
+normal, sem carga artificial. A mudança é somente leitura e a coleta host
+ainda depende de CI e handoff.
+

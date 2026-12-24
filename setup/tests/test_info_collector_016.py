@@ -19,6 +19,9 @@ SPEC.loader.exec_module(MODULE)
 
 
 class RuntimePolicyCollectorTests(unittest.TestCase):
+    def test_runtime_sample_target_is_one_minute(self) -> None:
+        self.assertEqual(MODULE.SAMPLE_TARGET_SECONDS, 60)
+
     def test_commands_are_read_only_and_unit_argument_is_delimited(self) -> None:
         show = MODULE.show_argv("app-example-123.scope", MODULE.UNIT_PROPERTIES)
         listing = MODULE.list_argv("scope")
@@ -351,12 +354,14 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             environment="READY", catalogue_state="PASS", cgroup_state="READY",
             root_state="READY", slices=slices, system_ancestors=system_ancestors,
             before=snapshots, after=snapshots,
-            sample_window_ms=3000,
+            sample_window_ms=60_000, sample_target_seconds=60,
             oomd={"state": "PASS", "topology": "EXPECTED", "memory_count": 1, "swap_count": 0},
             unit_scan_states={"scope": "PASS", "service": "PASS"},
             unit_counts=counts, unclassified_scopes=2,
         )
         self.assertIn("RESULTADO_GLOBAL:", report)
+        self.assertIn("sample_target_seconds: 60", report)
+        self.assertIn("sample_window_ms: 60000", report)
         self.assertIn("scope_unclassified_total: 2", report)
         self.assertNotIn("/user.slice", report)
         self.assertNotIn("app-menu.kando", report)

@@ -27,7 +27,7 @@ MAX_OUTPUT_BYTES = 512 * 1024
 MAX_CGROUP_FILE_BYTES = 16 * 1024
 MAX_LIST_LINES = 4096
 MAX_MATCHED_UNITS = 128
-SAMPLE_DELAY_SECONDS = 3
+SAMPLE_TARGET_SECONDS = 60
 
 UNIT_PROPERTIES = ("Id", "LoadState", "ActiveState", "Slice", "ManagedOOMPreference", "ControlGroup")
 SLICE_PROPERTIES = (
@@ -879,6 +879,7 @@ def render_report(
     before: dict[str, dict[str, Any]],
     after: dict[str, dict[str, Any]],
     sample_window_ms: int,
+    sample_target_seconds: int,
     oomd: dict[str, Any],
     unit_scan_states: dict[str, str],
     unit_counts: dict[str, dict[str, int]],
@@ -894,6 +895,7 @@ def render_report(
         f"catalogue_validation: {catalogue_state}",
         f"cgroup_v2: {cgroup_state}",
         f"user_cgroup_root: {root_state}",
+        f"sample_target_seconds: {sample_target_seconds}",
         f"sample_window_ms: {sample_window_ms}",
         "",
         "SLICE POLICY — PROPRIEDADES EFETIVAS",
@@ -1096,6 +1098,7 @@ def collect() -> str:
     unit_counts = empty_unit_counts()
     unclassified_scopes = 0
     sample_window_ms = 0
+    sample_target_seconds = 0
 
     if environment == "READY" and catalogue_state == "PASS" and cgroup_state == "READY":
         system_ancestors = query_system_ancestors(os.getuid(), env=env)
@@ -1105,6 +1108,7 @@ def collect() -> str:
         if safe_control_group(root_cgroup) is not None:
             root_state = "READY"
             validate_slice_paths(slices, root_cgroup)
+            sample_target_seconds = SAMPLE_TARGET_SECONDS
             start = time.monotonic()
             sample_targets = {
                 **system_ancestors,
@@ -1118,7 +1122,7 @@ def collect() -> str:
                 for code, item in sample_targets.items()
                 if item.get("query_state") == "PASS"
             }
-            time.sleep(SAMPLE_DELAY_SECONDS)
+            time.sleep(SAMPLE_TARGET_SECONDS)
             after = {
                 code: cgroup_snapshot(
                     item["control_group"],
@@ -1153,6 +1157,7 @@ def collect() -> str:
         before=before,
         after=after,
         sample_window_ms=sample_window_ms,
+        sample_target_seconds=sample_target_seconds,
         oomd=oomd,
         unit_scan_states=scan_states,
         unit_counts=unit_counts,

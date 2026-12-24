@@ -839,3 +839,17 @@ agregadas que permitem localizar a classe de falha sem expor dados do
 dispositivo. Não altere scheduler, IOCost, accounting, cgroups, unidades,
 IOWeight, catálogo ou política. Após sincronizar o relatório, aguarde a
 revisão antes de novos commits.
+
+## Janela ampliada do coletor runtime (2026-12-24)
+
+O coletor `tools/info/016_auditar_runtime_politica_apps_readonly.py` usa
+uma janela-alvo fixa de 60 segundos entre snapshots cgroup. O relatório
+registra `sample_target_seconds` e `sample_window_ms` (duração efetiva,
+incluindo leitura dos snapshots). Os deltas de CPU, I/O, eventos de memória
+e reclaim/refault cobrem a janela; memória corrente, swap corrente e
+médias PSI são fotografias nos extremos. A consulta de unidades e OOMD
+ocorre depois da janela e não é contínua. A coleta deve ocorrer durante uso
+normal do desktop, sem carga artificial; continua sendo observação, não
+benchmark nem prova de desempenho sustentado. A validação host desta versão
+ainda está pendente de CI e handoff.
+

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.26  
+**Versão:** 2.27  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1699,6 +1699,33 @@ para avaliação em equipamentos compatíveis. Qualquer nova investigação
 deve partir de uma necessidade distinta e permanecer read-only até que
 uma decisão explícita autorize outra ação.
 
+### 8.61 Janela ampliada de amostragem runtime do coletor 016
+
+A auditoria runtime 016 deixa de usar a janela curta fixa de 3 segundos e
+passa a aguardar 60 segundos entre os snapshots inicial e final dos arquivos
+cgroup allowlisted. O relatório registra `sample_target_seconds` e a duração
+efetiva `sample_window_ms`; a duração efetiva também inclui o tempo de leitura
+dos snapshots. Quando a amostragem não é iniciada, o alvo reportado é zero.
+
+A janela cobre deltas cumulativos de `cpu.stat`, `io.stat`,
+`memory.events`, `memory.events.local` e os contadores allowlisted de
+`memory.stat`. `memory.current`, swap corrente e médias PSI continuam sendo
+fotografias nos dois extremos; deltas de gauges são diferenças entre os
+snapshots, não séries temporais. O total PSI é cumulativo e pode ser comparado
+entre os extremos.
+
+O inventário de unidades/scopes e a consulta OOMD são executados depois da
+janela e permanecem fotografias posteriores; não são monitoramento contínuo
+durante os 60 segundos. A amostragem é observacional, não um benchmark, não
+mede latência percebida e não prova desempenho sustentado. O usuário deve
+executar o coletor durante uso normal e representativo do desktop, sem criar
+workloads artificiais nem iniciar operações apenas para produzir atividade.
+
+A alteração modifica somente o coletor read-only 016, testes e documentação.
+Não altera catálogo, drop-ins, slices, controladores, pesos, unidades,
+cgroups ou políticas. O resultado host desta janela ampliada ainda depende
+de CI aprovada, handoff isolado via `NEXT.sh` e revisão do novo relatório.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2445,7 +2472,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
 13. [ ] Executar a terceira coleta read-only do coletor 018 após a CI #185 aprovada (466 testes em Python 3.12 e 3.14, compileall e sintaxe Bash). O relatório anterior classificou a montagem local como DEVICE_ENTRY_MISSING e o caminho Btrfs como PATH_MISSING. A versão 2.18 agora cruza `btrfs filesystem show` com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`; só recupera o backing se links, identidades, contagem e flags `missing`/`in_fs_metadata` forem coerentes. Também classifica o tipo de filesystem não resolvido por allowlist. O novo relatório deve esclarecer se o kernel ainda conhece o dispositivo Btrfs ou se a topologia permanece UNKNOWN.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
-15. [ ] Realizar amostragem mais longa durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; não inferir desempenho sustentado de janelas curtas.
+15. [ ] Validar no host a nova janela-alvo de 60 segundos do coletor 016 durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; a janela ainda não é benchmark nem prova desempenho sustentado.
 16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
@@ -2650,5 +2677,6 @@ oomctl --no-pager dump
 | 2.24 | 23/12/2026 | Registra CI #193 com falha exclusiva da fixture do parser nodev (separadores de linha escapados incorretamente), corrige o teste e registra CI #194 aprovada com 470 testes por versão Python, compileall e Bash; prepara novo handoff read-only via NEXT.sh isolado. |
 | 2.25 | 23/12/2026 | Registra a quinta coleta 022: catálogo nodev válido, topologia COMPLETE, um dispositivo de backing e capacidade AVAILABLE_INACTIVE; esclarece que PASS é estrutural, não enforcement, correlaciona a propagação cgroup pendente e encerra o handoff removendo NEXT.sh. CI do registro pendente. |
 | 2.26 | 23/12/2026 | Registra CI #198 aprovada para o fechamento da quinta coleta: 470 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; confirma NEXT.sh ausente e nenhuma ação host pendente. |
+| 2.27 | 24/12/2026 | Amplia a janela-alvo de amostragem do coletor runtime 016 de 3 para 60 segundos; registra alvo e duração efetiva no relatório, esclarece a semântica temporal dos contadores/fotografias e prepara validação read-only no host. CI e coleta host pendentes. |
 
 **Fim da especificação mestre do projeto setup.**
