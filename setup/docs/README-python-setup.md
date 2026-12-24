@@ -851,5 +851,5 @@ médias PSI são fotografias nos extremos. A consulta de unidades e OOMD
 ocorre depois da janela e não é contínua. A coleta deve ocorrer durante uso
 normal do desktop, sem carga artificial; continua sendo observação, não
 benchmark nem prova de desempenho sustentado. A validação host desta versão
-ainda está pendente de CI e handoff.
+passou na CI #200 (471 testes em Python 3.12 e 3.14); a validação host depende do próximo handoff.
 

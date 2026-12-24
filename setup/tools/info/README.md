@@ -120,3 +120,5 @@ fixture agora monta linhas reais e tem teste para a contagem delas.
 O próximo `NEXT.sh` executará somente o coletor 018, como usuário normal,
 sem sudo. Não alterará scheduler, IOCost, IOAccounting, controladores,
 cgroups, unidades, IOWeight ou políticas.
+
+A janela ampliada do coletor 016 foi aprovada na CI #200 (`51626649142`): 471 testes em Python 3.12 e 471 em Python 3.14, `compileall` e sintaxe Bash PASS. O próximo handoff executará somente a auditoria runtime 016 com janela-alvo de 60 segundos. A coleta host ainda está pendente.

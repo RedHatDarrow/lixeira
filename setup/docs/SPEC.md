@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.27  
+**Versão:** 2.28  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1726,6 +1726,25 @@ Não altera catálogo, drop-ins, slices, controladores, pesos, unidades,
 cgroups ou políticas. O resultado host desta janela ampliada ainda depende
 de CI aprovada, handoff isolado via `NEXT.sh` e revisão do novo relatório.
 
+### 8.62 CI #200 aprovada para a janela ampliada de runtime
+
+A revisão do coletor 016 com janela-alvo de 60 segundos foi aprovada
+pela CI #200 (`51626649142`), associada ao commit
+`08b16d19e545dc4125709966ed3d45c232fffce8`:
+- Python 3.12: 471 testes aprovados;
+- Python 3.14: 471 testes aprovados;
+- `compileall`: PASS;
+- sintaxe dos scripts Bash mantidos e validação condicional do
+  `NEXT.sh`: PASS.
+
+A validação cobre a constante de 60 segundos e a presença do alvo e da
+duração efetiva no relatório renderizado. Nenhuma coleta host foi executada.
+O próximo handoff adicionará `NEXT.sh` em commit isolado para executar
+somente o coletor 016 como usuário normal. Durante essa coleta, usar o
+desktop normalmente; não iniciar workloads artificiais nem operações
+somente para produzir métricas. A listagem de unidades e OOMD continua
+sendo feita depois da janela de snapshots cgroup.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2678,5 +2697,6 @@ oomctl --no-pager dump
 | 2.25 | 23/12/2026 | Registra a quinta coleta 022: catálogo nodev válido, topologia COMPLETE, um dispositivo de backing e capacidade AVAILABLE_INACTIVE; esclarece que PASS é estrutural, não enforcement, correlaciona a propagação cgroup pendente e encerra o handoff removendo NEXT.sh. CI do registro pendente. |
 | 2.26 | 23/12/2026 | Registra CI #198 aprovada para o fechamento da quinta coleta: 470 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; confirma NEXT.sh ausente e nenhuma ação host pendente. |
 | 2.27 | 24/12/2026 | Amplia a janela-alvo de amostragem do coletor runtime 016 de 3 para 60 segundos; registra alvo e duração efetiva no relatório, esclarece a semântica temporal dos contadores/fotografias e prepara validação read-only no host. CI e coleta host pendentes. |
+| 2.28 | 24/12/2026 | Registra CI #200 aprovada para a janela de 60 segundos do coletor runtime 016: 471 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only. |
 
 **Fim da especificação mestre do projeto setup.**
