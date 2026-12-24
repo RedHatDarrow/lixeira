@@ -151,3 +151,16 @@ A documentação da auditoria KIO/Dolphin passou na CI #208
 O handoff seguinte executará somente o coletor 019 e deverá ocorrer durante
 transferência real já iniciada pelo usuário.
 
+A coleta host do coletor 019 foi revisada em
+`log/info/023_auditar_kio_dolphin_20261224T221033_089592Z.txt`.
+Durante 60.003 ms, foram observados um Dolphin (61 amostras) e cinco
+workers KIO externos (305 observações). O Dolphin foi classificado no
+bucket de scope Dolphin e os workers no bucket de serviço Dolphin; ambos
+ficaram em `app-interactive.slice` em todas as amostras. Os padrões
+já presentes no catálogo cobrem essas unidades. A relação direta de PPID
+não apareceu e não é usada como prova de vínculo; os contadores por papel
+não devem ser somados. Os deltas de armazenamento foram reportados
+separadamente. Nenhuma unidade, cgroup, política ou configuração foi
+alterada. O handoff foi consumido; sem outra coleta host pendente,
+`NEXT.sh` foi removido.
+

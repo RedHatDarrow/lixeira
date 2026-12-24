@@ -233,3 +233,15 @@ A documentação da auditoria KIO/Dolphin passou na CI #208
 O handoff seguinte executará somente o coletor 019 e deverá ocorrer durante
 transferência real já iniciada pelo usuário.
 
+O relatório
+`023_auditar_kio_dolphin_20261224T221033_089592Z.txt` registra a auditoria
+read-only Dolphin/KIO de 60.003 ms. Um processo Dolphin esteve presente em
+61/61 amostras e cinco workers externos totalizaram 305 observações. Ambos
+foram classificados em `app-interactive.slice`; o Dolphin ficou no bucket
+de scope e os workers no bucket do template de serviço Dolphin já cadastrado.
+Os deltas de armazenamento foram 7.875.588.096 bytes lidos e
+7.867.625.472 bytes escritos para Dolphin, e zero para os workers nessa
+janela. A relação direta de PPID ficou em 0/305; isso não prova ausência de
+relação funcional. Os contadores pai/filho não devem ser somados. O resultado
+não comprova enforcement de IOWeight e nenhuma configuração foi alterada.
+
