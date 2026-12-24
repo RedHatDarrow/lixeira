@@ -1,0 +1,114 @@
+AUDITORIA SANITIZADA — DOLPHIN / KIO DURANTE TRANSFERÊNCIA
+Coletado em UTC: 2026-12-24T22:10:33+00:00
+Escopo: leitura somente de /proc para processos allowlisted do usuário atual.
+
+JANELA DE AMOSTRAGEM
+sample_target_seconds: 60
+sample_window_ms: 60003
+sample_count: 61
+proc_scan_state: PASS
+proc_root_read_failed_total: 0
+proc_entries_seen_total: 25085
+proc_entry_limit_exceeded_total: 0
+
+QUALIDADE DA LEITURA — CONTADORES AGREGADOS
+proc_process_directory_open_failed_total: 3
+proc_current_uid_comm_read_failed_total: 0
+proc_target_processes_identified_total: 366
+proc_target_stat_read_failed_total: 0
+proc_target_stat_invalid_total: 0
+proc_target_cgroup_read_failed_total: 0
+proc_target_cgroup_invalid_total: 0
+proc_target_io_read_failed_total: 0
+proc_target_io_invalid_total: 0
+proc_target_identity_changed_total: 0
+
+PROCESS ROLE — DOLPHIN
+dolphin_process_observations_total: 61
+dolphin_unique_processes_total: 1
+dolphin_peak_concurrent_processes: 1
+dolphin_io_file_read_pass_samples: 61
+dolphin_io_file_read_failed_samples: 0
+dolphin_io_counter_reset_total: 0
+dolphin_cgroup_app_interactive_samples: 61
+dolphin_cgroup_app_graphical_samples: 0
+dolphin_cgroup_session_graphical_samples: 0
+dolphin_cgroup_session_samples: 0
+dolphin_cgroup_app_samples: 0
+dolphin_cgroup_other_user_tree_samples: 0
+dolphin_cgroup_outside_user_tree_samples: 0
+dolphin_cgroup_unavailable_samples: 0
+dolphin_unit_dolphin_service_samples: 0
+dolphin_unit_dolphin_scope_samples: 61
+dolphin_unit_other_service_samples: 0
+dolphin_unit_other_scope_samples: 0
+dolphin_unit_direct_no_unit_samples: 0
+dolphin_unit_outside_user_tree_samples: 0
+dolphin_unit_unavailable_samples: 0
+dolphin_io_rchar_delta_bytes: 7865558029
+dolphin_io_wchar_delta_bytes: 7865551539
+dolphin_io_syscr_delta: 3397
+dolphin_io_syscw_delta: 4659
+dolphin_io_read_bytes_delta_bytes: 7875588096
+dolphin_io_write_bytes_delta_bytes: 7867625472
+dolphin_io_cancelled_write_bytes_delta_bytes: 0
+
+PROCESS ROLE — EXTERNAL_KIO_WORKER
+kio_worker_process_observations_total: 305
+kio_worker_unique_processes_total: 5
+kio_worker_peak_concurrent_processes: 5
+kio_worker_io_file_read_pass_samples: 305
+kio_worker_io_file_read_failed_samples: 0
+kio_worker_io_counter_reset_total: 0
+kio_worker_cgroup_app_interactive_samples: 305
+kio_worker_cgroup_app_graphical_samples: 0
+kio_worker_cgroup_session_graphical_samples: 0
+kio_worker_cgroup_session_samples: 0
+kio_worker_cgroup_app_samples: 0
+kio_worker_cgroup_other_user_tree_samples: 0
+kio_worker_cgroup_outside_user_tree_samples: 0
+kio_worker_cgroup_unavailable_samples: 0
+kio_worker_unit_dolphin_service_samples: 305
+kio_worker_unit_dolphin_scope_samples: 0
+kio_worker_unit_other_service_samples: 0
+kio_worker_unit_other_scope_samples: 0
+kio_worker_unit_direct_no_unit_samples: 0
+kio_worker_unit_outside_user_tree_samples: 0
+kio_worker_unit_unavailable_samples: 0
+kio_worker_io_rchar_delta_bytes: 1243
+kio_worker_io_wchar_delta_bytes: 124
+kio_worker_io_syscr_delta: 1
+kio_worker_io_syscw_delta: 5
+kio_worker_io_read_bytes_delta_bytes: 0
+kio_worker_io_write_bytes_delta_bytes: 0
+kio_worker_io_cancelled_write_bytes_delta_bytes: 0
+
+RELAÇÃO PAI/FILHO OBSERVADA
+kio_worker_parent_dolphin_samples_total: 0
+kio_worker_parent_other_or_unobserved_samples_total: 305
+dolphin_process_seen_during_window: YES
+external_kio_worker_seen_during_window: YES
+local_file_protocol_worker_visibility: IN_PROCESS_NOT_SEPARATELY_ENUMERATED
+
+PRIVACIDADE E LIMITES
+process_names_or_executable_paths_written: NO
+pids_ppids_or_starttimes_written: NO
+command_lines_or_environment_written: NO
+cgroup_paths_or_unit_names_written: NO
+transfer_source_or_destination_paths_written: NO
+raw_proc_contents_written: NO
+systemd_commands_invoked: NO
+configuration_or_runtime_state_changed: NO
+workload_started_stopped_or_controlled: NO
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- Dolphin e workers são observados separadamente; não somar seus contadores.
+- /proc/PID/io pode incluir filhos já aguardados pelo processo; os totais por papel podem se sobrepor.
+- rchar/wchar medem bytes de chamadas de leitura/escrita; read_bytes/write_bytes medem bytes enviados ao armazenamento.
+- Deltas são calculados por identidade interna (PID + starttime); identidade nova começa com baseline.
+- Ausência de kioworker separado não significa ausência de trabalho KIO: operações locais file:// podem executar no próprio Dolphin.
+- Nenhum processo-alvo observado significa somente ausência durante esta janela, não ausência histórica nem prova de transferência ativa.
+- PASS indica leitura de /proc completa dentro dos limites, não que uma transferência foi detectada.
+- Execute durante uma transferência normal já iniciada pelo usuário; o coletor não inicia, pausa ou controla a operação.
