@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 import stat
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ SPEC = importlib.util.spec_from_file_location("kio_dolphin_readonly", COLLECTOR_
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("Unable to load KIO/Dolphin collector")
 MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 
@@ -195,7 +197,7 @@ class KioDolphinCollectorTests(unittest.TestCase):
         self.assertIn("external_kio_worker_seen_during_window: NO", report)
         self.assertIn("dolphin_cgroup_app_interactive_samples: 1", report)
         self.assertIn("local_file_protocol_worker_visibility: IN_PROCESS_NOT_SEPARATELY_ENUMERATED", report)
-        self.assertIn("do not sum", report.lower())
+        self.assertIn("não somar", report.lower())
         for private in ("987654", "private-instance", "app-Hyprland-dolphin", "user.slice", "/user-", "dolphin-helper"):
             self.assertNotIn(private, report)
 
