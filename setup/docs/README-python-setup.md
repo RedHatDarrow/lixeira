@@ -898,3 +898,9 @@ iniciada pelo usuário. PASS global valida a enumeração de `/proc`, não
 prova que uma transferência foi detectada nem que todos os contadores
 foram lidos. A coleta host ainda depende de handoff separado.
 
+A documentação da auditoria KIO/Dolphin passou na CI #208
+(`51635307981`): 486 testes em Python 3.12 e 486 em Python 3.14,
+`compileall` e sintaxe Bash PASS. Nenhuma coleta foi feita no host.
+O handoff seguinte executará somente o coletor 019 e deverá ocorrer durante
+transferência real já iniciada pelo usuário.
+

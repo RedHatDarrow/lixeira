@@ -227,3 +227,9 @@ unidades, ambiente, command lines e conteúdo bruto de /proc não são escritos.
 A ausência de um worker externo não exclui trabalho KIO local `file://`.
 Os contadores Dolphin/worker podem se sobrepor e não devem ser somados.
 
+A documentação da auditoria KIO/Dolphin passou na CI #208
+(`51635307981`): 486 testes em Python 3.12 e 486 em Python 3.14,
+`compileall` e sintaxe Bash PASS. Nenhuma coleta foi feita no host.
+O handoff seguinte executará somente o coletor 019 e deverá ocorrer durante
+transferência real já iniciada pelo usuário.
+

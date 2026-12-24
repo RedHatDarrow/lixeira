@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.30  
+**Versão:** 2.31  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1860,6 +1860,22 @@ etapa. O catálogo TOML, drop-ins, unidades, slices, controladores, IOWeight
 e políticas permanecem inalterados. O handoff host será publicado em
 commit isolado somente depois da CI documental.
 
+### 8.65 CI #208 aprovada para a implementação KIO/Dolphin
+
+A CI #208 (`51635307981`), associada ao commit documental
+`728ee082558ce2803f0dbc3ab72ca2b235400278`, foi concluída com sucesso:
+- Python 3.12: 486 testes aprovados;
+- Python 3.14: 486 testes aprovados;
+- `compileall`: PASS;
+- sintaxe dos scripts Bash e validação condicional do `NEXT.sh`: PASS.
+
+Esta CI valida a documentação da auditoria read-only 019; a CI #207 já
+havia validado seu código e testes. Nenhuma coleta foi executada no host.
+O handoff seguinte executará exclusivamente o coletor 019. Ele deve ser
+iniciado pelo usuário durante uma transferência real já em andamento;
+não iniciar nem controlar a transferência pelo script. `NEXT.sh` será
+publicado em commit isolado depois deste status.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2815,5 +2831,6 @@ oomctl --no-pager dump
 | 2.28 | 24/12/2026 | Registra CI #200 aprovada para a janela de 60 segundos do coletor runtime 016: 471 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only. |
 | 2.29 | 24/12/2026 | Registra a coleta host da janela runtime de 60 segundos: 60.014 ms, propriedades/slices/OOMD alinhadas, sem OOM; identifica reclaim/refault e 18/18 io.stat MISSING nas unidades. Registra scope FAILED não identificado, preserva política e encerra NEXT.sh consumido. CI #203 aprovada. |
 | 2.30 | 24/12/2026 | Implementa o coletor read-only 019 para observar Dolphin e workers externos KIO por /proc, com buckets fixos, janela de 60 s, deltas por PID+starttime interno e relatório sem nomes/IDs/caminhos. Documenta a semântica de file:// e a sobreposição dos contadores pai/filho. CI #207 aprovada; coleta host pendente. |
+| 2.31 | 24/12/2026 | Registra CI #208 aprovada para a documentação da auditoria KIO/Dolphin: 486 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only dependente de transferência iniciada pelo usuário. |
 
 **Fim da especificação mestre do projeto setup.**
