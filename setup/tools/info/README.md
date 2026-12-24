@@ -171,18 +171,21 @@ corrente por unidade em duas varreduras ao redor da janela runtime. O
 pareamento exige a mesma identidade de execução (`InvocationID`) e o mesmo
 `ControlGroup`; unidades novas, encerradas, recriadas e identidades não
 verificadas têm contadores separados. O relatório inclui
-`unit_baseline_scan`, `unit_scan`, `unit_sample_window_ms` e
-`unit_metric_interval_state`. Leituras ausentes ou inválidas continuam
+`scope_baseline_scan`, `service_baseline_scan`, `scope_scan`,
+`service_scan`, `unit_sample_window_ms` e `unit_metric_interval_state`. Leituras ausentes ou inválidas continuam
 indisponíveis e não são convertidas em zero. Deltas hierárquicos por unidade
 não devem ser somados às métricas de slices/ancestrais. A alteração não
 muda qualquer configuração do host.
 
-A melhoria de deltas por unidade do coletor 016 passou na CI #213
-(Python 3.12 e 3.14, compileall e sintaxe Bash). O handoff publicado em
-`NEXT.sh` executa somente
-`tools/info/016_auditar_runtime_politica_apps_readonly.py`, como usuário
-normal. Execute durante uso habitual do desktop, sem carga artificial e sem
-sudo. A coleta mantém a janela-alvo de 60 segundos e gera um novo relatório
-`log/info/020_auditar_runtime_politica_apps_<timestamp>.txt`. Não faça
-outros commits enquanto aguarda o relatório desse handoff.
+A validação host da melhoria de deltas foi concluída no relatório
+`log/info/020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt`:
+janela efetiva de 60.011 ms e envelope das varreduras de unidade de
+60.262 ms. As varreduras de início/fim e `unit_metric_interval_state`
+passaram; 16 unidades ativas foram pareadas pela mesma identidade e pelo
+mesmo ControlGroup, sem entradas/saídas/recriações não pareadas. `memory.current`
+e uso de CPU tiveram deltas em 16/16; `io.stat` foi legível em 4/16 e
+MISSING em 12/16, sem transformar ausência em zero. Não houve resets nem
+alteração da configuração host. As CI #214 (handoff) e #215 (sincronização
+do relatório) passaram. O handoff foi consumido e `NEXT.sh` foi removido
+no commit de encerramento.
 

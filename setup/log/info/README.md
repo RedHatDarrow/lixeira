@@ -257,15 +257,22 @@ de `io.stat` permanecem MISSING/indisponíveis; o valor delta não é escrito
 como zero quando a leitura falha. Não somar deltas de unidade com deltas de
 slices ou ancestrais, pois cgroups pais podem incluir descendentes.
 
-A próxima coleta do coletor 016 mantém o prefixo
-`020_auditar_runtime_politica_apps_<timestamp>.txt` e acrescenta
-`unit_baseline_scope_scan`, `unit_baseline_service_scan`,
-`unit_metric_interval_state` e `unit_sample_window_ms`. Os agregados por
-grupo incluem deltas de `memory.current`, CPU/throttling e I/O somente para
-unidades pareadas pela mesma identidade de execução e pelo mesmo
-`ControlGroup`. Unidades novas, encerradas, recriadas e identidades não
-verificadas são classificadas separadamente. Os deltas continuam ausentes
-quando uma das leituras falha; `MISSING` não é convertido em zero. Nenhum
-nome de unidade, PID, InvocationID, caminho, dispositivo ou conteúdo bruto
-é escrito no relatório.
+A coleta seguinte do coletor 016 foi sincronizada em
+`020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt`:
+janela-alvo de 60 s, duração efetiva de 60.011 ms e envelope das varreduras
+por unidade de 60.262 ms. `scope_baseline_scan`, `service_baseline_scan`,
+`scope_scan`, `service_scan` e `unit_metric_interval_state` retornaram PASS.
+Dezesseis unidades ativas (quatro scopes e doze serviços) foram pareadas;
+não houve unidade nova, encerrada, recriada, com mudança de grupo ou
+identidade não verificada. `memory.current` e uso de CPU tiveram deltas em
+16/16 unidades. `io.stat` esteve disponível em 4/16 e MISSING em 12/16;
+throttling de CPU esteve disponível em 4/16 e indisponível em 12/16. Ausências
+não foram convertidas em zero e não houve resets. O resultado global foi
+PASS, com políticas alinhadas e OOMD EXPECTED. O relatório preservou a
+privacidade: nomes/IDs dinâmicos, processos, caminhos, dispositivos e
+conteúdo bruto não foram escritos. Nenhuma configuração host foi alterada.
+As CI #214 (handoff) e #215 (sincronização do relatório) passaram; `NEXT.sh`
+foi removido no commit de encerramento. Os nomes reais dos campos de
+varredura são os listados acima; os prefixos alternativos citados em
+descrições anteriores não correspondem ao schema emitido pelo coletor.
 
