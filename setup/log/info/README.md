@@ -245,3 +245,14 @@ janela. A relação direta de PPID ficou em 0/305; isso não prova ausência de
 relação funcional. Os contadores pai/filho não devem ser somados. O resultado
 não comprova enforcement de IOWeight e nenhuma configuração foi alterada.
 
+
+
+A versão atualizada do coletor 016 preserva os campos cumulativos anteriores
+e acrescenta deltas por unidade entre duas varreduras. O pareamento requer
+nome interno igual, `ControlGroup` igual e `InvocationID` igual; unidades
+novas, encerradas ou recriadas e identidades não verificadas recebem buckets
+numéricos separados. O relatório registra também os estados das varreduras
+de início/fim e a duração-envelope `unit_sample_window_ms`. As ausências
+de `io.stat` permanecem MISSING/indisponíveis; o valor delta não é escrito
+como zero quando a leitura falha. Não somar deltas de unidade com deltas de
+slices ou ancestrais, pois cgroups pais podem incluir descendentes.

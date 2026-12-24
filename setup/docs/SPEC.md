@@ -2623,7 +2623,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 13. [x] Concluir o diagnóstico read-only de capacidade de I/O após as correções de topologia e classificação `nodev`. A quinta coleta `022_capacidade_controle_io_20261223T195905_484795Z.txt` registrou topologia `COMPLETE`, um dispositivo de backing e capacidade `AVAILABLE_INACTIVE`; o inventário Btrfs foi validado por sysfs e uma montagem `nodev` foi classificada sem backing de bloco. BFQ/IOCost estavam disponíveis, porém inativos. A coleta não habilitou mecanismos nem alterou scheduler, controlador, cgroup, IOWeight ou política. CI #198 aprovada.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
 15. [x] Validar no host a janela-alvo de 60 segundos do coletor 016 durante uso representativo: relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`, alvo 60 s e duração efetiva 60.014 ms, RESULTADO_GLOBAL PASS e CI #203 aprovada. A amostra continua sendo observação, não benchmark nem prova de desempenho sustentado.
-16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+16. [ ] Validar no host a nova telemetria de intervalos por unidade do coletor 016 após a CI: comparar deltas apenas para a mesma unidade ativa com `ControlGroup` e `InvocationID` estáveis, verificando contagens de unidades novas/encerradas/recriadas e mantendo ausências de `io.stat` como indisponíveis, nunca zero.
+17. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2653,6 +2654,7 @@ A auditoria runtime atual valida propriedades e topologia; não é benchmark. A 
 - observar `memory.events`, reclaim/refault e swap, distinguindo contadores cumulativos de fotografias;
 - confirmar a localização efetiva dos processos relevantes por unidade/cgroup;
 - manter a auditoria Dolphin/KIO como evidência de localização e atividade dos processos; qualquer conclusão sobre enforcement de IOWeight exige mecanismo ativo e medição específica, não apenas a presença do processo em `app-interactive.slice`;
+- comparar deltas de CPU/I/O por unidade somente entre a mesma `InvocationID` e o mesmo `ControlGroup`; unidades iniciadas, encerradas ou recriadas durante a janela devem ser classificadas separadamente, e deltas ausentes nunca devem ser tratados como zero;
 - avaliar responsividade durante uso simultâneo de aplicativos comuns e interativos;
 - comparar o comportamento observado com a experiência do usuário, sem inferir que valores isolados de `memory.current` equivalem ao heap de um processo: file/page cache e anon são categorias distintas.
 
@@ -2833,5 +2835,6 @@ oomctl --no-pager dump
 | 2.30 | 24/12/2026 | Implementa o coletor read-only 019 para observar Dolphin e workers externos KIO por /proc, com buckets fixos, janela de 60 s, deltas por PID+starttime interno e relatório sem nomes/IDs/caminhos. Documenta a semântica de file:// e a sobreposição dos contadores pai/filho. CI #207 aprovada; coleta host pendente. |
 | 2.31 | 24/12/2026 | Registra CI #208 aprovada para a documentação da auditoria KIO/Dolphin: 486 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only dependente de transferência iniciada pelo usuário. |
 | 2.32 | 24/12/2026 | Fecha a auditoria KIO/Dolphin no host: Dolphin e workers externos aparecem nas unidades já cobertas pelo catálogo e em app-interactive.slice; registra os deltas separados e seus limites, conclui a coleta de capacidade I/O e mantém sem alterações as políticas/controle do host. |
+| 2.33 | 24/12/2026 | Melhora a telemetria por unidade do coletor 016: compara contadores cgroup em duas pontas, pareando somente unidades com mesmo ControlGroup e InvocationID; separa unidades novas, encerradas, recriadas e identidades não verificadas, preserva leituras MISSING/INVALID como indisponíveis e mantém a hierarquia de métricas sem somar filhos aos pais. Validação host pendente. |
 
 **Fim da especificação mestre do projeto setup.**

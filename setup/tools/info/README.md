@@ -164,3 +164,15 @@ separadamente. Nenhuma unidade, cgroup, política ou configuração foi
 alterada. O handoff foi consumido; sem outra coleta host pendente,
 `NEXT.sh` foi removido.
 
+
+
+A revisão seguinte do coletor 016 adiciona deltas de CPU, I/O e memória
+corrente por unidade em duas varreduras ao redor da janela runtime. O
+pareamento exige a mesma identidade de execução (`InvocationID`) e o mesmo
+`ControlGroup`; unidades novas, encerradas, recriadas e identidades não
+verificadas têm contadores separados. O relatório inclui
+`unit_baseline_scan`, `unit_scan`, `unit_sample_window_ms` e
+`unit_metric_interval_state`. Leituras ausentes ou inválidas continuam
+indisponíveis e não são convertidas em zero. Deltas hierárquicos por unidade
+não devem ser somados às métricas de slices/ancestrais. A alteração não
+muda qualquer configuração do host.

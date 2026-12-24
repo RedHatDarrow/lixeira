@@ -904,3 +904,21 @@ A documentação da auditoria KIO/Dolphin passou na CI #208
 O handoff seguinte executará somente o coletor 019 e deverá ocorrer durante
 transferência real já iniciada pelo usuário.
 
+
+
+## Telemetria runtime por unidade — deltas de intervalo
+
+A versão atual do coletor 016 faz duas varreduras de unidades allowlisted,
+uma antes e outra depois da janela runtime. Os contadores cgroup por unidade
+só são subtraídos quando o nome interno da unidade, o `ControlGroup` e o
+`InvocationID` permanecem iguais. Unidades novas, encerradas ou recriadas
+são contadas separadamente; quando a identidade não pode ser confirmada,
+nenhum delta é calculado. O relatório mantém os estados de leitura por métrica
+e nunca converte `MISSING`/falha em zero. `unit_sample_window_ms` registra
+o envelope das duas varreduras, incluindo o custo das consultas; não é uma
+janela perfeitamente simultânea por unidade.
+
+Os deltas por unidade são cumulativos de cgroup e podem incluir descendentes.
+Não devem ser somados aos deltas de slices/ancestrais nem interpretados como
+enforcement de IOWeight. A consulta continua somente leitura e não altera
+unidades, cgroups, controladores, catálogo ou políticas.

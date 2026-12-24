@@ -102,6 +102,24 @@ UNIT_READ_FIELDS = tuple(
     for metric in UNIT_READ_METRICS
     for bucket in READ_STATE_BUCKETS
 )
+UNIT_IDENTITY_PROPERTIES = ("InvocationID",)
+UNIT_INTERVAL_FIELDS = (
+    "interval_units_before", "interval_units_after", "interval_units_matched",
+    "interval_units_paired", "interval_units_new", "interval_units_ended",
+    "interval_units_recreated", "interval_units_identity_unverified",
+    "interval_group_changed", "interval_scan_unavailable",
+    "memory_current_delta_bytes_total", "memory_current_delta_units",
+    "memory_current_delta_unavailable",
+    "cpu_usage_usec_delta_total", "cpu_usage_delta_units",
+    "cpu_usage_delta_unavailable", "cpu_counter_reset",
+    "cpu_nr_throttled_delta_total", "cpu_nr_throttled_delta_units",
+    "cpu_nr_throttled_delta_unavailable",
+    "cpu_throttled_usec_delta_total", "cpu_throttled_usec_delta_units",
+    "cpu_throttled_usec_delta_unavailable",
+    "io_read_bytes_delta_total", "io_write_bytes_delta_total",
+    "io_read_ops_delta_total", "io_write_ops_delta_total",
+    "io_delta_units", "io_delta_unavailable", "io_counter_reset",
+)
 
 
 def minimal_environment(home: Path) -> dict[str, str]:
@@ -504,7 +522,7 @@ def empty_unit_counts() -> dict[str, dict[str, int]]:
         "memory_current_bytes_total", "memory_current_units",
         "cpu_usage_usec_cumulative_total", "io_read_bytes_cumulative_total",
         "io_write_bytes_cumulative_total", "cgroup_read_failed",
-        *UNIT_READ_FIELDS,
+        *UNIT_READ_FIELDS, *UNIT_INTERVAL_FIELDS,
     )
     return {
         f"{unit_type}_{group}": {key: 0 for key in keys}
@@ -537,13 +555,14 @@ def scan_runtime_units(
     catalogue: dict[str, Any],
     patterns: list[tuple[str, str, str]],
     root_cgroup: str,
-) -> tuple[str, dict[str, dict[str, int]], int]:
+) -> tuple[str, dict[str, dict[str, int]], int, dict[str, dict[str, Any]]]:
     state, listing = run_command(list_argv(unit_type), env=env)
     counts = empty_unit_counts()
+    samples: dict[str, dict[str, Any]] = {}
     if state != "PASS":
-        return state, counts, 0
+        return state, counts, 0, samples
     if len(listing.splitlines()) > MAX_LIST_LINES:
-        return "OUTPUT_LIMIT", counts, 0
+        return "OUTPUT_LIMIT", counts, 0, samples
     candidates: list[tuple[str, str, str, str | None]] = []
     unclassified_scopes = 0
     for unit in parse_unit_listing(listing, "." + unit_type):
@@ -556,20 +575,29 @@ def scan_runtime_units(
             continue
         candidates.append((unit, code, group_bucket(group_id), group_id))
     if len(candidates) > MAX_MATCHED_UNITS:
-        return "MATCH_LIMIT", counts, unclassified_scopes
+        return "MATCH_LIMIT", counts, unclassified_scopes, samples
 
     groups = catalogue.get("groups", {})
     for unit, catalogue_code, bucket, group_id in candidates:
         item = counts[f"{unit_type}_{bucket}"]
         item["count"] += 1
-        result_state, raw = run_command(show_argv(unit, UNIT_PROPERTIES), env=env)
+        result_state, raw = run_command(
+            show_argv(unit, (*UNIT_PROPERTIES, *UNIT_IDENTITY_PROPERTIES)), env=env
+        )
         if result_state != "PASS":
             item["query_failed"] += 1
             continue
         props = parse_properties(raw, UNIT_PROPERTIES)
+        identity_props = parse_properties(raw, UNIT_IDENTITY_PROPERTIES)
         if props is None or props.get("Id") != unit:
             item["query_failed"] += 1
             continue
+        invocation_id = (
+            identity_props.get("InvocationID")
+            if identity_props is not None else None
+        )
+        if not isinstance(invocation_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", invocation_id):
+            invocation_id = None
         active = props.get("ActiveState") == "active"
         item["active"] += int(active)
         item["inactive"] += int(props.get("ActiveState") == "inactive")
@@ -601,9 +629,181 @@ def scan_runtime_units(
             if io_state == "PASS":
                 item["io_read_bytes_cumulative_total"] += io["rbytes"]
                 item["io_write_bytes_cumulative_total"] += io["wbytes"]
-    return "PASS", counts, unclassified_scopes
+            samples[unit] = {
+                "group": bucket,
+                "control_group": cg,
+                "invocation_id": invocation_id,
+                "memory_current": memory if memory_state == "PASS" else None,
+                "cpu_stat": cpu if cpu_state == "PASS" else None,
+                "io_stat": io if io_state == "PASS" else None,
+            }
+    return "PASS", counts, unclassified_scopes, samples
 
 
+
+
+
+
+def _accumulate_interval_counter(
+    item: dict[str, int],
+    before: dict[str, Any] | None,
+    after: dict[str, Any] | None,
+    key: str,
+    *,
+    total_field: str,
+    units_field: str,
+    unavailable_field: str,
+    reset_field: str | None = None,
+) -> None:
+    start = before.get(key) if isinstance(before, dict) else None
+    end = after.get(key) if isinstance(after, dict) else None
+    if not isinstance(start, int) or not isinstance(end, int):
+        item[unavailable_field] += 1
+    elif end < start:
+        if reset_field is not None:
+            item[reset_field] += 1
+    else:
+        item[total_field] += end - start
+        item[units_field] += 1
+
+
+def apply_unit_interval_metrics(
+    target: dict[str, dict[str, int]],
+    before_samples: dict[str, dict[str, dict[str, Any]]],
+    after_samples: dict[str, dict[str, dict[str, Any]]],
+    baseline_scan_states: dict[str, str],
+    final_scan_states: dict[str, str],
+) -> None:
+    """Aggregate only deltas from the same active unit invocation and cgroup."""
+    for unit_type in ("scope", "service"):
+        before_map = before_samples.get(unit_type, {})
+        after_map = after_samples.get(unit_type, {})
+
+        def counters(sample: dict[str, Any]) -> dict[str, int]:
+            bucket = sample.get("group")
+            if bucket not in GROUP_BUCKETS:
+                bucket = "OTHER"
+            return target[f"{unit_type}_{bucket}"]
+
+        for sample in before_map.values():
+            counters(sample)["interval_units_before"] += 1
+        for sample in after_map.values():
+            counters(sample)["interval_units_after"] += 1
+
+        if (
+            baseline_scan_states.get(unit_type) != "PASS"
+            or final_scan_states.get(unit_type) != "PASS"
+        ):
+            affected = after_map if final_scan_states.get(unit_type) == "PASS" else before_map
+            for sample in affected.values():
+                counters(sample)["interval_scan_unavailable"] += 1
+            continue
+
+        before_names = set(before_map)
+        after_names = set(after_map)
+        for unit in before_names - after_names:
+            counters(before_map[unit])["interval_units_ended"] += 1
+        for unit in after_names - before_names:
+            counters(after_map[unit])["interval_units_new"] += 1
+
+        for unit in before_names & after_names:
+            before = before_map[unit]
+            after = after_map[unit]
+            item = counters(after)
+            item["interval_units_matched"] += 1
+
+            before_group = before.get("group")
+            after_group = after.get("group")
+            if before_group != after_group:
+                item["interval_group_changed"] += 1
+                continue
+
+            before_invocation = before.get("invocation_id")
+            after_invocation = after.get("invocation_id")
+            if (
+                not isinstance(before_invocation, str)
+                or not isinstance(after_invocation, str)
+                or not re.fullmatch(r"[0-9a-fA-F]{32}", before_invocation)
+                or not re.fullmatch(r"[0-9a-fA-F]{32}", after_invocation)
+            ):
+                item["interval_units_identity_unverified"] += 1
+                continue
+            if (
+                before_invocation != after_invocation
+                or before.get("control_group") != after.get("control_group")
+            ):
+                item["interval_units_recreated"] += 1
+                continue
+
+            item["interval_units_paired"] += 1
+            memory_before = before.get("memory_current")
+            memory_after = after.get("memory_current")
+            if isinstance(memory_before, int) and isinstance(memory_after, int):
+                item["memory_current_delta_bytes_total"] += memory_after - memory_before
+                item["memory_current_delta_units"] += 1
+            else:
+                item["memory_current_delta_unavailable"] += 1
+
+            before_cpu = before.get("cpu_stat")
+            after_cpu = after.get("cpu_stat")
+            _accumulate_interval_counter(
+                item, before_cpu, after_cpu, "usage_usec",
+                total_field="cpu_usage_usec_delta_total",
+                units_field="cpu_usage_delta_units",
+                unavailable_field="cpu_usage_delta_unavailable",
+                reset_field="cpu_counter_reset",
+            )
+            _accumulate_interval_counter(
+                item, before_cpu, after_cpu, "nr_throttled",
+                total_field="cpu_nr_throttled_delta_total",
+                units_field="cpu_nr_throttled_delta_units",
+                unavailable_field="cpu_nr_throttled_delta_unavailable",
+                reset_field="cpu_counter_reset",
+            )
+            _accumulate_interval_counter(
+                item, before_cpu, after_cpu, "throttled_usec",
+                total_field="cpu_throttled_usec_delta_total",
+                units_field="cpu_throttled_usec_delta_units",
+                unavailable_field="cpu_throttled_usec_delta_unavailable",
+                reset_field="cpu_counter_reset",
+            )
+
+            before_io = before.get("io_stat")
+            after_io = after.get("io_stat")
+            io_keys = ("rbytes", "wbytes", "rios", "wios")
+            io_values: dict[str, int] = {}
+            if not isinstance(before_io, dict) or not isinstance(after_io, dict) or any(
+                not isinstance(before_io.get(key), int) or not isinstance(after_io.get(key), int)
+                for key in io_keys
+            ):
+                item["io_delta_unavailable"] += 1
+            elif any(after_io[key] < before_io[key] for key in io_keys):
+                item["io_counter_reset"] += 1
+            else:
+                io_values = {key: after_io[key] - before_io[key] for key in io_keys}
+                item["io_read_bytes_delta_total"] += io_values["rbytes"]
+                item["io_write_bytes_delta_total"] += io_values["wbytes"]
+                item["io_read_ops_delta_total"] += io_values["rios"]
+                item["io_write_ops_delta_total"] += io_values["wios"]
+                item["io_delta_units"] += 1
+
+
+def unit_interval_scan_state(
+    baseline_scan_states: dict[str, str],
+    final_scan_states: dict[str, str],
+) -> str:
+    states = [
+        baseline_scan_states.get(unit_type, "NOT_RUN")
+        for unit_type in ("scope", "service")
+    ] + [
+        final_scan_states.get(unit_type, "NOT_RUN")
+        for unit_type in ("scope", "service")
+    ]
+    if all(state == "PASS" for state in states):
+        return "PASS"
+    if all(state == "NOT_RUN" for state in states):
+        return "NOT_RUN"
+    return "PARTIAL"
 
 
 def system_ancestor_contract(code: str, uid: int) -> tuple[str, str]:
@@ -795,6 +995,7 @@ def render_group_counts(unit_counts: dict[str, dict[str, int]]) -> list[str]:
                 "memory_current_bytes_total", "memory_current_units",
                 "cpu_usage_usec_cumulative_total", "io_read_bytes_cumulative_total",
                 "io_write_bytes_cumulative_total", "cgroup_read_failed",
+                *UNIT_INTERVAL_FIELDS,
             ):
                 lines.append(f"{unit_type}_{group.lower()}_{field}: {item[field]}")
             for metric in UNIT_READ_METRICS:
@@ -880,7 +1081,9 @@ def render_report(
     after: dict[str, dict[str, Any]],
     sample_window_ms: int,
     sample_target_seconds: int,
+    unit_sample_window_ms: int,
     oomd: dict[str, Any],
+    unit_baseline_scan_states: dict[str, str],
     unit_scan_states: dict[str, str],
     unit_counts: dict[str, dict[str, int]],
     unclassified_scopes: int,
@@ -897,6 +1100,7 @@ def render_report(
         f"user_cgroup_root: {root_state}",
         f"sample_target_seconds: {sample_target_seconds}",
         f"sample_window_ms: {sample_window_ms}",
+        f"unit_sample_window_ms: {unit_sample_window_ms}",
         "",
         "SLICE POLICY — PROPRIEDADES EFETIVAS",
     ]
@@ -986,8 +1190,11 @@ def render_report(
         f"oomd_topology: {oomd.get('topology', 'UNVERIFIED')}",
         "",
         "UNIDADES — AGRUPAMENTO PELO CATÁLOGO",
+        f"scope_baseline_scan: {unit_baseline_scan_states.get('scope', 'NOT_RUN')}",
+        f"service_baseline_scan: {unit_baseline_scan_states.get('service', 'NOT_RUN')}",
         f"scope_scan: {unit_scan_states.get('scope', 'NOT_RUN')}",
         f"service_scan: {unit_scan_states.get('service', 'NOT_RUN')}",
+        f"unit_metric_interval_state: {unit_interval_scan_state(unit_baseline_scan_states, unit_scan_states)}",
         f"scope_unclassified_total: {unclassified_scopes}",
         "",
     ])
@@ -1033,7 +1240,10 @@ def render_report(
         "INTERPRETAÇÃO",
         "- memory.current, swap e médias PSI são fotografias; CPU/I/O, memory.events e memory.stat são contadores cumulativos amostrados na janela indicada.",
         "- O relatório separa PASS/MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER para memory.current, cpu.stat e io.stat em cada grupo de unidades, sem nomes dinâmicos.",
-        "- CPU e I/O por unidade são totais cumulativos do cgroup, não taxas; pgscan/pgsteal e workingset_refault são contadores de páginas, não bytes.",
+        "- Os campos cumulativos por unidade são fotografias finais; os campos *_delta_* comparam snapshots da mesma unidade ativa.",
+        "- Um delta por unidade só é aceito quando nome interno, ControlGroup e InvocationID coincidem nas duas pontas; novas, encerradas, reiniciadas e identidades não verificadas são contadas separadamente.",
+        "- unit_sample_window_ms é o envelope das duas varreduras de unidades e inclui o custo das consultas; não é uma janela individual perfeitamente sincronizada por unidade.",
+        "- Deltas por unidade são contadores de cgroup e não devem ser somados aos deltas das slices/ancestrais, que podem incluir descendentes; pgscan/pgsteal e workingset_refault são contadores de páginas, não bytes.",
         "- Os totais por grupo agregam somente unidades que correspondem ao catálogo; identificadores são descartados.",
         "- Unidades não reconhecidas são omitidas individualmente; somente a contagem agregada de scopes não classificados é preservada.",
         "- Divergências entre valores efetivos e catálogo são evidências para revisão, não autorização para editar o TOML.",
@@ -1096,8 +1306,13 @@ def collect() -> str:
     oomd = {"state": "NOT_RUN", "topology": "UNVERIFIED", "memory_count": None, "swap_count": None}
     scan_states = {"scope": "NOT_RUN", "service": "NOT_RUN"}
     unit_counts = empty_unit_counts()
+    unit_baseline_scan_states = {"scope": "NOT_RUN", "service": "NOT_RUN"}
+    unit_baseline_samples: dict[str, dict[str, dict[str, Any]]] = {"scope": {}, "service": {}}
+    unit_scan_states = {"scope": "NOT_RUN", "service": "NOT_RUN"}
+    unit_final_samples: dict[str, dict[str, dict[str, Any]]] = {"scope": {}, "service": {}}
     unclassified_scopes = 0
     sample_window_ms = 0
+    unit_sample_window_ms = 0
     sample_target_seconds = 0
 
     if environment == "READY" and catalogue_state == "PASS" and cgroup_state == "READY":
@@ -1109,6 +1324,17 @@ def collect() -> str:
             root_state = "READY"
             validate_slice_paths(slices, root_cgroup)
             sample_target_seconds = SAMPLE_TARGET_SECONDS
+            unit_sample_started = time.monotonic()
+            for unit_type in ("scope", "service"):
+                (
+                    unit_baseline_scan_states[unit_type],
+                    _baseline_counts,
+                    _baseline_unclassified,
+                    unit_baseline_samples[unit_type],
+                ) = scan_runtime_units(
+                    unit_type, env=env, module=module, catalogue=catalogue,
+                    patterns=patterns, root_cgroup=root_cgroup,
+                )
             start = time.monotonic()
             sample_targets = {
                 **system_ancestors,
@@ -1136,13 +1362,28 @@ def collect() -> str:
             oomd = query_oomd(env, root_cgroup, app_cgroup)
             if module is not None and catalogue is not None:
                 for unit_type in ("scope", "service"):
-                    scan_states[unit_type], scan_counts, unknown = scan_runtime_units(
+                    (
+                        scan_states[unit_type],
+                        scan_counts,
+                        unknown,
+                        unit_final_samples[unit_type],
+                    ) = scan_runtime_units(
                         unit_type, env=env, module=module, catalogue=catalogue,
                         patterns=patterns, root_cgroup=root_cgroup,
                     )
                     merge_unit_counts(unit_counts, scan_counts, unit_type)
                     if unit_type == "scope":
                         unclassified_scopes = unknown
+                apply_unit_interval_metrics(
+                    unit_counts,
+                    unit_baseline_samples,
+                    unit_final_samples,
+                    unit_baseline_scan_states,
+                    scan_states,
+                )
+            unit_sample_window_ms = max(
+                0, round((time.monotonic() - unit_sample_started) * 1000)
+            )
         else:
             root_state = "UNAVAILABLE"
 
@@ -1158,7 +1399,9 @@ def collect() -> str:
         after=after,
         sample_window_ms=sample_window_ms,
         sample_target_seconds=sample_target_seconds,
+        unit_sample_window_ms=unit_sample_window_ms,
         oomd=oomd,
+        unit_baseline_scan_states=unit_baseline_scan_states,
         unit_scan_states=scan_states,
         unit_counts=unit_counts,
         unclassified_scopes=unclassified_scopes,

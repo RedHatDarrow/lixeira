@@ -138,7 +138,7 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             return "PASS", "\n".join((
                 f"Id={unit}", "LoadState=loaded", "ActiveState=active",
                 "Slice=app-interactive.slice", "ManagedOOMPreference=avoid",
-                f"ControlGroup={control_group}",
+                f"ControlGroup={control_group}", "InvocationID=0123456789abcdef0123456789abcdef",
             ))
 
         def fake_read(_control_group, filename, *, expected_root=None):
@@ -155,7 +155,7 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             patch.object(MODULE, "read_cgroup_file", side_effect=fake_read),
             patch.object(MODULE, "catalogue_group", return_value=("EXPLICIT", "interactive")),
         ):
-            state, counts, unclassified = MODULE.scan_runtime_units(
+            state, counts, unclassified, samples = MODULE.scan_runtime_units(
                 "scope", env=env, module=object(), catalogue=catalogue,
                 patterns=[], root_cgroup="/user.slice/user-1000.slice/user@1000.service",
             )
@@ -168,11 +168,147 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertEqual(item["memory_current_bytes_total"], 4096)
         self.assertEqual(item["io_read_bytes_cumulative_total"], 100)
         self.assertEqual(item["io_write_bytes_cumulative_total"], 50)
+        self.assertEqual(
+            samples[unit]["invocation_id"], "0123456789abcdef0123456789abcdef"
+        )
         rendered = "\n".join(MODULE.render_group_counts(counts))
         self.assertIn("scope_interactive_memory_current_read_pass: 1", rendered)
         self.assertIn("scope_interactive_cpu_stat_read_missing: 1", rendered)
         self.assertNotIn(unit, str(counts))
         self.assertNotIn(unit, rendered)
+
+
+
+    def test_unit_interval_deltas_require_the_same_invocation_and_control_group(self) -> None:
+        unit = "app-private.scope"
+        control_group = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-private.scope"
+        invocation = "0123456789abcdef0123456789abcdef"
+
+        def sample(*, invocation_id=invocation, group="INTERACTIVE", memory=4096,
+                   cpu=None, io=None, path=control_group):
+            return {
+                "group": group,
+                "control_group": path,
+                "invocation_id": invocation_id,
+                "memory_current": memory,
+                "cpu_stat": cpu or {
+                    "usage_usec": 1000, "nr_throttled": 2, "throttled_usec": 50,
+                },
+                "io_stat": io or {"rbytes": 300, "wbytes": 200, "rios": 2, "wios": 1},
+            }
+
+        before = {
+            "scope": {
+                unit: sample(),
+                "app-ended.scope": sample(),
+                "app-restarted.scope": sample(),
+                "app-unverified.scope": sample(invocation_id=None),
+            },
+            "service": {},
+        }
+        after = {
+            "scope": {
+                unit: sample(
+                    memory=3072,
+                    cpu={"usage_usec": 1700, "nr_throttled": 4, "throttled_usec": 140},
+                    io={"rbytes": 375, "wbytes": 240, "rios": 5, "wios": 2},
+                ),
+                "app-new.scope": sample(group="INTERACTIVE"),
+                "app-restarted.scope": sample(invocation_id="fedcba9876543210fedcba9876543210"),
+                "app-unverified.scope": sample(invocation_id=None),
+            },
+            "service": {},
+        }
+        counts = MODULE.empty_unit_counts()
+        states = {"scope": "PASS", "service": "PASS"}
+        MODULE.apply_unit_interval_metrics(counts, before, after, states, states)
+        item = counts["scope_INTERACTIVE"]
+
+        self.assertEqual(item["interval_units_before"], 4)
+        self.assertEqual(item["interval_units_after"], 4)
+        self.assertEqual(item["interval_units_matched"], 3)
+        self.assertEqual(item["interval_units_paired"], 1)
+        self.assertEqual(item["interval_units_new"], 1)
+        self.assertEqual(item["interval_units_ended"], 1)
+        self.assertEqual(item["interval_units_recreated"], 1)
+        self.assertEqual(item["interval_units_identity_unverified"], 1)
+        self.assertEqual(item["memory_current_delta_bytes_total"], -1024)
+        self.assertEqual(item["memory_current_delta_units"], 1)
+        self.assertEqual(item["cpu_usage_usec_delta_total"], 700)
+        self.assertEqual(item["cpu_usage_delta_units"], 1)
+        self.assertEqual(item["cpu_nr_throttled_delta_total"], 2)
+        self.assertEqual(item["cpu_throttled_usec_delta_total"], 90)
+        self.assertEqual(item["io_read_bytes_delta_total"], 75)
+        self.assertEqual(item["io_write_bytes_delta_total"], 40)
+        self.assertEqual(item["io_read_ops_delta_total"], 3)
+        self.assertEqual(item["io_write_ops_delta_total"], 1)
+        self.assertEqual(item["io_delta_units"], 1)
+
+        rendered = "\\n".join(MODULE.render_group_counts(counts))
+        self.assertIn("scope_interactive_cpu_usage_usec_delta_total: 700", rendered)
+        self.assertIn("scope_interactive_io_read_bytes_delta_total: 75", rendered)
+        self.assertNotIn(unit, rendered)
+        self.assertNotIn(invocation, rendered)
+
+    def test_unit_interval_metrics_do_not_turn_missing_io_or_counter_resets_into_zero(self) -> None:
+        unit = "app-private.scope"
+        identity = "0123456789abcdef0123456789abcdef"
+        common = {
+            "group": "INTERACTIVE",
+            "control_group": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-private.scope",
+            "invocation_id": identity,
+            "memory_current": 4096,
+            "io_stat": None,
+        }
+        before = {
+            "scope": {
+                unit: {
+                    **common,
+                    "cpu_stat": {"usage_usec": 900, "nr_throttled": 8, "throttled_usec": 40},
+                },
+            },
+            "service": {},
+        }
+        after = {
+            "scope": {
+                unit: {
+                    **common,
+                    "cpu_stat": {"usage_usec": 100, "nr_throttled": 2, "throttled_usec": 10},
+                },
+            },
+            "service": {},
+        }
+        counts = MODULE.empty_unit_counts()
+        states = {"scope": "PASS", "service": "PASS"}
+        MODULE.apply_unit_interval_metrics(counts, before, after, states, states)
+        item = counts["scope_INTERACTIVE"]
+        self.assertEqual(item["cpu_usage_delta_units"], 0)
+        self.assertEqual(item["cpu_counter_reset"], 3)
+        self.assertEqual(item["io_delta_units"], 0)
+        self.assertEqual(item["io_delta_unavailable"], 1)
+        self.assertEqual(item["io_read_bytes_delta_total"], 0)
+        self.assertEqual(item["io_write_bytes_delta_total"], 0)
+
+    def test_unit_interval_scan_failure_is_not_reported_as_new_units(self) -> None:
+        unit_sample = {
+            "group": "INTERACTIVE",
+            "control_group": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-private.scope",
+            "invocation_id": "0123456789abcdef0123456789abcdef",
+            "memory_current": 4096,
+            "cpu_stat": {"usage_usec": 10},
+            "io_stat": None,
+        }
+        counts = MODULE.empty_unit_counts()
+        MODULE.apply_unit_interval_metrics(
+            counts,
+            {"scope": {}, "service": {}},
+            {"scope": {"app-private.scope": unit_sample}, "service": {}},
+            {"scope": "ERROR", "service": "PASS"},
+            {"scope": "PASS", "service": "PASS"},
+        )
+        item = counts["scope_INTERACTIVE"]
+        self.assertEqual(item["interval_units_new"], 0)
+        self.assertEqual(item["interval_scan_unavailable"], 1)
 
     def test_pressure_and_weight_parsers_accept_only_numeric_values(self) -> None:
         psi = MODULE.parse_psi(
@@ -355,13 +491,18 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             root_state="READY", slices=slices, system_ancestors=system_ancestors,
             before=snapshots, after=snapshots,
             sample_window_ms=60_000, sample_target_seconds=60,
+            unit_sample_window_ms=60_125,
             oomd={"state": "PASS", "topology": "EXPECTED", "memory_count": 1, "swap_count": 0},
+            unit_baseline_scan_states={"scope": "PASS", "service": "PASS"},
             unit_scan_states={"scope": "PASS", "service": "PASS"},
             unit_counts=counts, unclassified_scopes=2,
         )
         self.assertIn("RESULTADO_GLOBAL:", report)
         self.assertIn("sample_target_seconds: 60", report)
         self.assertIn("sample_window_ms: 60000", report)
+        self.assertIn("unit_sample_window_ms: 60125", report)
+        self.assertIn("unit_metric_interval_state: PASS", report)
+        self.assertIn("scope_baseline_scan: PASS", report)
         self.assertIn("scope_unclassified_total: 2", report)
         self.assertNotIn("/user.slice", report)
         self.assertNotIn("app-menu.kando", report)
