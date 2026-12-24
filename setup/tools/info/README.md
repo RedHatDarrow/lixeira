@@ -134,3 +134,14 @@ Houve eventos low/reclaim/refault, sem eventos high/max/OOM/oom_kill.
 A coleta não alterou o host. CI #203 passou com 471 testes por versão,
 compileall e Bash syntax. NEXT.sh foi consumido e removido.
 
+- `019_auditar_kio_dolphin_readonly.py`: observa, por janela-alvo de 60 s
+  (intervalo de 1 s), somente processos do usuário atual com `comm` exato
+  `dolphin` ou `kioworker`. Lê `/proc/PID/comm`, `stat`, `cgroup` e
+  `io`, classifica cgroup/unidade em buckets fixos e agrega processos,
+  leituras e deltas de I/O por papel. Não lê `cmdline`, executável,
+  ambiente, caminhos de transferência ou conteúdo bruto; PIDs/PPIDs/
+  starttimes existem apenas em memória. Não controla processos nem invoca
+  systemd. KIO local `file://` pode executar no próprio Dolphin. Os
+  contadores pai/filho podem se sobrepor e não devem ser somados. Gera
+  `023_auditar_kio_dolphin_<timestamp>.txt`.
+

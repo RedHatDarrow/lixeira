@@ -219,3 +219,11 @@ Houve eventos low/reclaim/refault, sem eventos high/max/OOM/oom_kill.
 A coleta não alterou o host. CI #203 passou com 471 testes por versão,
 compileall e Bash syntax. NEXT.sh foi consumido e removido.
 
+O relatório `023_auditar_kio_dolphin_<timestamp>.txt` pertence ao
+coletor read-only 019. Ele observa processos Dolphin e workers KIO externos
+allowlisted durante uma janela-alvo de 60 segundos. Somente buckets fixos,
+contagens e deltas de I/O são preservados. PIDs, PPIDs, nomes, paths,
+unidades, ambiente, command lines e conteúdo bruto de /proc não são escritos.
+A ausência de um worker externo não exclui trabalho KIO local `file://`.
+Os contadores Dolphin/worker podem se sobrepor e não devem ser somados.
+

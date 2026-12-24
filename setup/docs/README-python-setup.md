@@ -875,3 +875,26 @@ catálogo ou configuração host. A CI #203 passou com 471 testes em Python
 3.12 e 471 em Python 3.14, além de `compileall` e sintaxe Bash.
 O `NEXT.sh` consumido foi removido.
 
+## Auditoria read-only de Dolphin/KIO
+
+O coletor `tools/info/019_auditar_kio_dolphin_readonly.py` observa, por
+60 segundos e em intervalos-alvo de um segundo, somente processos do usuário
+atual cujo `/proc/PID/comm` seja exatamente `dolphin` ou `kioworker`.
+Ele lê `comm`, `stat`, `cgroup` e `io`; não lê argumentos de linha de
+comando, executável, ambiente ou caminhos da transferência. O relatório
+`log/info/023_auditar_kio_dolphin_<timestamp>.txt` contém apenas buckets
+fixos e contagens/deltas agregados, nunca PID, PPID, UID, nome de unidade,
+caminho cgroup ou conteúdo bruto de `/proc`.
+
+A ferramenta distingue Dolphin e worker externo, classifica os cgroups e
+as unidades reconhecidas do Dolphin e calcula deltas por identidade interna
+(PID + `starttime`). Não somar contadores dos dois papéis: `/proc/PID/io`
+pode incluir filhos pelos quais o processo já aguardou. `rchar/wchar` são
+bytes de chamadas read/write; `read_bytes/write_bytes` são bytes efetivos
+de armazenamento. KIO local `file://` pode executar dentro do Dolphin e
+não aparecer como worker externo. A ferramenta não inicia/controla
+transferências: deve ser executada durante uma transferência normal já
+iniciada pelo usuário. PASS global valida a enumeração de `/proc`, não
+prova que uma transferência foi detectada nem que todos os contadores
+foram lidos. A coleta host ainda depende de handoff separado.
+

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.29  
+**Versão:** 2.30  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1802,6 +1802,64 @@ não será tratada como ausência de trabalho KIO. Nenhuma alteração de
 catálogo, slices, controlador, IOWeight ou política está autorizada por
 este resultado.
 
+### 8.64 Coletor read-only de processos Dolphin/KIO
+
+Foi implementado `tools/info/019_auditar_kio_dolphin_readonly.py` para
+observar o processo Dolphin e eventuais workers externos KIO durante uma
+transferência real, sem iniciar, pausar, sinalizar ou controlar processos.
+O relatório sanitizado usa o prefixo
+`023_auditar_kio_dolphin_<timestamp>.txt`.
+
+A coleta:
+- percorre somente diretórios numéricos de `/proc` pertencentes ao UID
+  atual e reconhece apenas os nomes exatos de `comm` `dolphin` e
+  `kioworker`;
+- lê somente `comm`, `stat`, `cgroup` e `io` dos processos allowlisted;
+  não lê `cmdline`, executável, ambiente, descrições nem caminhos de origem
+  ou destino da transferência;
+- usa internamente o par PID + `starttime` para distinguir reutilização
+  de PID e só calcula deltas de I/O entre observações consecutivas da mesma
+  identidade;
+- classifica o cgroup e a unidade em buckets fixos, incluindo
+  `APP_INTERACTIVE`, `APP_GRAPHICAL`, `SESSION_GRAPHICAL`,
+  `DOLPHIN_SERVICE` e `DOLPHIN_SCOPE`, sem registrar caminho, nome de
+  unidade, UID ou identificador;
+- amostra por 60 segundos, com intervalo-alvo de um segundo, agregando
+  quantidade de processos únicos, observações, pico concorrente, estados de
+  leitura e deltas de `rchar`, `wchar`, `syscr`, `syscw`,
+  `read_bytes`, `write_bytes` e `cancelled_write_bytes`, separadamente
+  para Dolphin e workers externos;
+- grava o relatório com modo 0600, sem conteúdo bruto de `/proc`.
+
+Os contadores Dolphin e worker **não devem ser somados**: `/proc/PID/io`
+pode incluir I/O de filhos pelos quais o processo já aguardou. `rchar` e
+`wchar` representam bytes retornados por chamadas de leitura/escrita;
+`read_bytes` e `write_bytes` representam bytes efetivamente trazidos do
+armazenamento ou enviados a ele. Os deltas são agregados por papel, mas
+podem se sobrepor.
+
+KIO local `file://` pode executar dentro do próprio processo Dolphin;
+portanto, ausência de `kioworker` externo não significa ausência de trabalho
+KIO. A ferramenta não instrumenta threads nem separa o trabalho local do
+restante do Dolphin. Outros protocolos podem criar workers externos. Os
+resultados descrevem somente processos que tenham sido observados durante a
+janela; zero não prova ausência histórica nem confirma que uma transferência
+estava ativa.
+
+`RESULTADO_GLOBAL: PASS` indica que a enumeração de `/proc` terminou
+dentro dos limites estruturais. Falhas de leitura de processos-alvo e de
+`io` são apresentadas em contadores próprios e precisam ser avaliadas
+separadamente. PASS não significa que Dolphin/worker foi detectado nem que
+houve I/O. A coleta deve ser iniciada pelo usuário durante uma transferência
+normal já em andamento; não gerar carga artificial para produzir métricas.
+
+A implementação, os testes e a documentação passaram na CI #207
+(`51634990025`): 486 testes em Python 3.12 e 486 em Python 3.14,
+`compileall` e sintaxe Bash PASS. Nenhuma coleta host foi executada nesta
+etapa. O catálogo TOML, drop-ins, unidades, slices, controladores, IOWeight
+e políticas permanecem inalterados. O handoff host será publicado em
+commit isolado somente depois da CI documental.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2538,7 +2596,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
 4. [ ] Identificar a finalidade dos scopes não classificados somente se uma coleta puder fazê-lo com metadados estáveis e sanitizados. A auditoria 012 de 11:06:14 encontrou dois; ela descarta suas identidades e, portanto, não os atribui a aplicativos. Não criar padrões genéricos.
-5. [ ] Investigar KIO durante uma transferência real do Dolphin com coletor read-only sanitizado: medir o processo Dolphin e workers externos separadamente, validar cgroup e contadores disponíveis, sem presumir que `file://` crie um processo `kioworker` independente e sem inferir enforcement de IOWeight neste host.
+5. [ ] Validar no host o coletor read-only 019 durante transferência real já iniciada pelo usuário. Analisar separadamente Dolphin e workers externos, buckets de cgroup/unidade, deltas e falhas de leitura; não presumir worker separado para `file://`, não somar contadores de pai/filho e não inferir enforcement de IOWeight neste host.
 6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
@@ -2756,5 +2814,6 @@ oomctl --no-pager dump
 | 2.27 | 24/12/2026 | Amplia a janela-alvo de amostragem do coletor runtime 016 de 3 para 60 segundos; registra alvo e duração efetiva no relatório, esclarece a semântica temporal dos contadores/fotografias e prepara validação read-only no host. CI e coleta host pendentes. |
 | 2.28 | 24/12/2026 | Registra CI #200 aprovada para a janela de 60 segundos do coletor runtime 016: 471 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only. |
 | 2.29 | 24/12/2026 | Registra a coleta host da janela runtime de 60 segundos: 60.014 ms, propriedades/slices/OOMD alinhadas, sem OOM; identifica reclaim/refault e 18/18 io.stat MISSING nas unidades. Registra scope FAILED não identificado, preserva política e encerra NEXT.sh consumido. CI #203 aprovada. |
+| 2.30 | 24/12/2026 | Implementa o coletor read-only 019 para observar Dolphin e workers externos KIO por /proc, com buckets fixos, janela de 60 s, deltas por PID+starttime interno e relatório sem nomes/IDs/caminhos. Documenta a semântica de file:// e a sobreposição dos contadores pai/filho. CI #207 aprovada; coleta host pendente. |
 
 **Fim da especificação mestre do projeto setup.**
