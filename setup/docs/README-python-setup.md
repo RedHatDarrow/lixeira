@@ -853,3 +853,25 @@ normal do desktop, sem carga artificial; continua sendo observação, não
 benchmark nem prova de desempenho sustentado. A validação host desta versão
 passou na CI #200 (471 testes em Python 3.12 e 3.14); a validação host depende do próximo handoff.
 
+## Resultado da coleta runtime com janela de 60 segundos (2026-12-24)
+
+O relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`
+registrou `sample_target_seconds=60` e `sample_window_ms=60014`,
+com `RESULTADO_GLOBAL: PASS`. As seis slices e três ancestrais do
+system manager permaneceram alinhados; OOMD ficou EXPECTED (um monitor de
+memória, nenhum de swap). Quatro scopes reconhecidos estavam ativos e um
+estava em estado FAILED; duas scopes permaneceram não classificadas. O
+relatório sanitizado não identifica nenhum desses três casos.
+
+Nas 18 unidades ativas, `memory.current` e `cpu.stat` passaram;
+`io.stat` ficou MISSING em 18/18, coerente com a propagação IO já
+diagnosticada, sem significar ausência de I/O. Não houve eventos
+`high`, `max`, `oom` ou `oom_kill`. `memory.events.low` e
+contadores de reclaim/refault avançaram; contadores hierárquicos dos pais
+incluem descendentes e não devem ser somados. PSI de memória permaneceu
+em zero nas médias reportadas. Essa amostra não demonstra falha de política,
+não é benchmark e não justifica alterar MemoryLow, IOWeight, controladores,
+catálogo ou configuração host. A CI #203 passou com 471 testes em Python
+3.12 e 471 em Python 3.14, além de `compileall` e sintaxe Bash.
+O `NEXT.sh` consumido foi removido.
+

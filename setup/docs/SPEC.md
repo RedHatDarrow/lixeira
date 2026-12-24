@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.28  
+**Versão:** 2.29  
 **Data:** 23/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -627,7 +627,7 @@ A instalação foi confirmada pelo relatório 019: 13 drop-ins EXACT, nenhum aus
 
 A auditoria anterior de scopes, relatório 013, não encontrou unidades específicas allowlisted de Ghostty ou Firefox naquela fotografia. Isso não prova que esses aplicativos nunca criem scopes: apenas significa que os padrões ainda não foram comprovados por observação. O coletor runtime 016 agrega as unidades por grupo e não preserva identidade por aplicativo. Portanto, a contagem atual de grupos não comprova cobertura individual de Ghostty ou Firefox. Observar esses aplicativos em execução por seus mecanismos reais antes de adicionar regras.
 
-KIO permanece uma lacuna funcional distinta: os coletores de unidades systemd não enumeram os processos/workers de transferência. A política do Dolphin cobre apenas as unidades registradas; ainda não está comprovado que o worker que executa cópia/movimentação receba a mesma slice e os pesos pretendidos. Não afirmar cobertura integral das transferências até observar o worker numa operação real.
+KIO permanece uma lacuna funcional distinta: os coletores de unidades systemd não enumeram os processos/workers de transferência. Além disso, desde KIO Frameworks 5.95, operações locais `file://` podem executar no próprio processo do Dolphin; outros protocolos podem usar workers externos. Portanto, a ausência de um processo `kioworker` separado não prova que o trabalho KIO esteja ausente. A política do Dolphin cobre apenas as unidades registradas; ainda não está comprovado que os processos/threads envolvidos na cópia/movimentação permaneçam no cgroup esperado nem qual accounting fica disponível. Não afirmar cobertura integral das transferências até observar uma operação real, distinguindo o processo Dolphin de workers externos e sem somar contadores hierárquicos duplicados. Referência técnica: https://blogs.kde.org/2026/07/28/making-kio-copy-many-files-fast/.
 
 Na coleta runtime mais recente, o agregador registrou `cgroup_read_failed=16`, uma falha contabilizada por unidade ativa, enquanto `memory_current_units` cobriu as unidades ativas. O coletor atual não informa qual arquivo falhou em cada unidade: `memory.current`, `cpu.stat` ou `io.stat`. Os valores de I/O iguais a zero nesse agregado não comprovam ausência de atividade; a atribuição por unidade permanece inconclusiva. Essa limitação não invalida o PASS das propriedades de política e da topologia, mas precisa ser corrigida antes de usar esses agregados para concluir sobre desempenho individual.
 
@@ -1745,6 +1745,63 @@ desktop normalmente; não iniciar workloads artificiais nem operações
 somente para produzir métricas. A listagem de unidades e OOMD continua
 sendo feita depois da janela de snapshots cgroup.
 
+### 8.63 Resultado da janela runtime ampliada de 60 segundos
+
+O relatório `log/info/020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`
+foi coletado em 24/12/2026 às 16:54:39 UTC. A janela-alvo foi 60 segundos
+e a duração efetiva registrada foi 60.014 ms. User manager, catálogo,
+cgroup v2 e raiz do cgroup do usuário passaram nas pré-condições; o resultado
+global foi PASS. A CI #203 (`51629325760`) do commit que sincronizou o
+relatório passou com 471 testes em Python 3.12 e 471 em Python 3.14,
+`compileall` e verificações Bash.
+
+As seis slices e os três ancestrais do system manager permaneceram alinhados
+às propriedades esperadas; a topologia OOMD foi EXPECTED, com um monitor de
+pressão de memória e nenhum monitor de swap. Não houve falhas nas consultas
+das unidades nem divergências de política. A fotografia de scopes/serviços
+contou quatro scopes ativos reconhecidos e uma scope em estado FAILED, além
+de 14 serviços ativos reconhecidos e cinco inativos. Duas scopes continuaram
+não classificadas. O relatório não permite identificar a scope falha ou as
+duas não classificadas; não inferir sua identidade nem criar regras genéricas.
+
+Durante a janela, `memory.current` e `cpu.stat` passaram em todas as
+unidades ativas consultadas. `io.stat` ficou MISSING em todas as 18 unidades
+ativas (quatro scopes e 14 serviços). Isso é compatível com a interrupção
+conhecida de propagação do controlador IO até os filhos de
+`session.slice`, `app-graphical.slice` e `app-interactive.slice`;
+não significa ausência de I/O. Accounting disponível nas slices não prova
+accounting individual em cada unidade nem enforcement de `IOWeight`.
+
+Os contadores hierárquicos `memory.events.low` aumentaram em 117 no root,
+39 em `session.slice` e 78 em `app.slice`; os valores de pais incluem
+eventos de descendentes e não devem ser somados como eventos independentes.
+O contador local `app-interactive.slice` registrou dez eventos. `high`,
+`max`, `oom` e `oom_kill` não aumentaram. As médias de memória PSI
+reportadas ficaram em zero; a média CPU PSI `some` em root/app foi baixa
+(`avg10=0.19`, `avg60=0.05`). Houve incremento em `pgscan`/`pgsteal`
+e em contadores de refault, sobretudo no ramo `app-graphical`. Esses valores
+são contadores cumulativos de páginas; as contagens hierárquicas também se
+sobrepõem entre pais e filhos. A ocorrência de `memory.events.low` é um
+sinal de reclaim sob pressão apesar do limite low, não prova isolada de
+configuração incorreta nem de perda de responsividade. Não ajustar MemoryLow
+com base apenas nesta amostra.
+
+O relatório preservou as garantias de privacidade e confirmou que não houve
+alteração persistente/runtime, controle de unidades, daemon-reload,
+instalação, rollback ou recovery. `RESULTADO_GLOBAL: PASS` atesta a coleta
+e a correspondência das propriedades consultadas; não significa que todas
+as interfaces opcionais estejam disponíveis, não substitui benchmark e não
+prova desempenho sustentado.
+
+O handoff foi consumido e `NEXT.sh` foi removido no commit que registra
+este resultado. A próxima observação de cobertura é KIO/Dolphin durante
+transferência real, somente leitura. O diagnóstico deverá contemplar que
+KIO local `file://` pode executar dentro do processo Dolphin, enquanto
+outros protocolos podem usar workers separados; ausência de worker externo
+não será tratada como ausência de trabalho KIO. Nenhuma alteração de
+catálogo, slices, controlador, IOWeight ou política está autorizada por
+este resultado.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2481,7 +2538,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no status 043.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
 4. [ ] Identificar a finalidade dos scopes não classificados somente se uma coleta puder fazê-lo com metadados estáveis e sanitizados. A auditoria 012 de 11:06:14 encontrou dois; ela descarta suas identidades e, portanto, não os atribui a aplicativos. Não criar padrões genéricos.
-5. [ ] Investigar o worker KIO durante uma transferência real do Dolphin e determinar se ele vive numa unidade própria ou herda o cgroup do launcher; verificar a aplicação efetiva de slice/IOWeight no trabalho.
+5. [ ] Investigar KIO durante uma transferência real do Dolphin com coletor read-only sanitizado: medir o processo Dolphin e workers externos separadamente, validar cgroup e contadores disponíveis, sem presumir que `file://` crie um processo `kioworker` independente e sem inferir enforcement de IOWeight neste host.
 6. [ ] Observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados. Não adicionar regras enquanto os padrões não forem comprovados.
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
@@ -2491,7 +2548,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 12. [x] Implementar o diagnóstico read-only/sanitizado 018 de capacidade proporcional por dispositivo de backing. O coletor verifica BFQ hierárquico ativo, IOCost habilitado, mecanismos inativos, opções explicitamente ausentes e estado desconhecido; percorre partições/dispositivos empilhados, exige enumeração completa de Btrfs montado e usa PARTIAL apenas para diferenças conhecidas. Não troca scheduler nem habilita IOCost. CI e handoff host seguem em etapas separadas.
 13. [ ] Executar a terceira coleta read-only do coletor 018 após a CI #185 aprovada (466 testes em Python 3.12 e 3.14, compileall e sintaxe Bash). O relatório anterior classificou a montagem local como DEVICE_ENTRY_MISSING e o caminho Btrfs como PATH_MISSING. A versão 2.18 agora cruza `btrfs filesystem show` com `/sys/fs/btrfs/<UUID>/devices` e `devinfo/<DEVID>`; só recupera o backing se links, identidades, contagem e flags `missing`/`in_fs_metadata` forem coerentes. Também classifica o tipo de filesystem não resolvido por allowlist. O novo relatório deve esclarecer se o kernel ainda conhece o dispositivo Btrfs ou se a topologia permanece UNKNOWN.
 14. [ ] Avaliar em etapa separada o alcance real e o overhead de `IOAccounting=` no user manager, em teste controlado e com leitura antes/depois. Só propor configuração persistente/runtime após revisar a abrangência implícita e obter autorização.
-15. [ ] Validar no host a nova janela-alvo de 60 segundos do coletor 016 durante uso representativo do desktop. Distinguir propriedades configuradas, atividade observada e desempenho percebido; a janela ainda não é benchmark nem prova desempenho sustentado.
+15. [x] Validar no host a janela-alvo de 60 segundos do coletor 016 durante uso representativo: relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`, alvo 60 s e duração efetiva 60.014 ms, RESULTADO_GLOBAL PASS e CI #203 aprovada. A amostra continua sendo observação, não benchmark nem prova de desempenho sustentado.
 16. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 
 ### 16.2 Saneamento dos runners e limites externos
@@ -2698,5 +2755,6 @@ oomctl --no-pager dump
 | 2.26 | 23/12/2026 | Registra CI #198 aprovada para o fechamento da quinta coleta: 470 testes em Python 3.12 e 3.14, compileall e sintaxe Bash PASS; confirma NEXT.sh ausente e nenhuma ação host pendente. |
 | 2.27 | 24/12/2026 | Amplia a janela-alvo de amostragem do coletor runtime 016 de 3 para 60 segundos; registra alvo e duração efetiva no relatório, esclarece a semântica temporal dos contadores/fotografias e prepara validação read-only no host. CI e coleta host pendentes. |
 | 2.28 | 24/12/2026 | Registra CI #200 aprovada para a janela de 60 segundos do coletor runtime 016: 471 testes em Python 3.12/3.14, compileall e sintaxe Bash PASS; prepara handoff read-only. |
+| 2.29 | 24/12/2026 | Registra a coleta host da janela runtime de 60 segundos: 60.014 ms, propriedades/slices/OOMD alinhadas, sem OOM; identifica reclaim/refault e 18/18 io.stat MISSING nas unidades. Registra scope FAILED não identificado, preserva política e encerra NEXT.sh consumido. CI #203 aprovada. |
 
 **Fim da especificação mestre do projeto setup.**

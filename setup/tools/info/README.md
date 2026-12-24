@@ -122,3 +122,15 @@ sem sudo. Não alterará scheduler, IOCost, IOAccounting, controladores,
 cgroups, unidades, IOWeight ou políticas.
 
 A janela ampliada do coletor 016 foi aprovada na CI #200 (`51626649142`): 471 testes em Python 3.12 e 471 em Python 3.14, `compileall` e sintaxe Bash PASS. O próximo handoff executará somente a auditoria runtime 016 com janela-alvo de 60 segundos. A coleta host ainda está pendente.
+
+A coleta do coletor 016 com janela de 60 segundos foi sincronizada em
+`020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`:
+alvo 60 s, janela efetiva 60.014 ms e resultado global PASS. Propriedades,
+slices e OOMD permaneceram alinhados. O relatório registrou uma scope FAILED
+e duas não classificadas, sem identidade; não há base para atribuí-las.
+`memory.current` e `cpu.stat` passaram nas 18 unidades ativas;
+`io.stat` ficou MISSING em 18/18, coerente com a propagação IO já conhecida.
+Houve eventos low/reclaim/refault, sem eventos high/max/OOM/oom_kill.
+A coleta não alterou o host. CI #203 passou com 471 testes por versão,
+compileall e Bash syntax. NEXT.sh foi consumido e removido.
+
