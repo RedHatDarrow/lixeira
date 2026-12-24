@@ -256,3 +256,16 @@ de início/fim e a duração-envelope `unit_sample_window_ms`. As ausências
 de `io.stat` permanecem MISSING/indisponíveis; o valor delta não é escrito
 como zero quando a leitura falha. Não somar deltas de unidade com deltas de
 slices ou ancestrais, pois cgroups pais podem incluir descendentes.
+
+A próxima coleta do coletor 016 mantém o prefixo
+`020_auditar_runtime_politica_apps_<timestamp>.txt` e acrescenta
+`unit_baseline_scope_scan`, `unit_baseline_service_scan`,
+`unit_metric_interval_state` e `unit_sample_window_ms`. Os agregados por
+grupo incluem deltas de `memory.current`, CPU/throttling e I/O somente para
+unidades pareadas pela mesma identidade de execução e pelo mesmo
+`ControlGroup`. Unidades novas, encerradas, recriadas e identidades não
+verificadas são classificadas separadamente. Os deltas continuam ausentes
+quando uma das leituras falha; `MISSING` não é convertido em zero. Nenhum
+nome de unidade, PID, InvocationID, caminho, dispositivo ou conteúdo bruto
+é escrito no relatório.
+

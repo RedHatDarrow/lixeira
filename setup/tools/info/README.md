@@ -176,3 +176,13 @@ verificadas têm contadores separados. O relatório inclui
 indisponíveis e não são convertidas em zero. Deltas hierárquicos por unidade
 não devem ser somados às métricas de slices/ancestrais. A alteração não
 muda qualquer configuração do host.
+
+A melhoria de deltas por unidade do coletor 016 passou na CI #213
+(Python 3.12 e 3.14, compileall e sintaxe Bash). O handoff publicado em
+`NEXT.sh` executa somente
+`tools/info/016_auditar_runtime_politica_apps_readonly.py`, como usuário
+normal. Execute durante uso habitual do desktop, sem carga artificial e sem
+sudo. A coleta mantém a janela-alvo de 60 segundos e gera um novo relatório
+`log/info/020_auditar_runtime_politica_apps_<timestamp>.txt`. Não faça
+outros commits enquanto aguarda o relatório desse handoff.
+
