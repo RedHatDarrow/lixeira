@@ -78,9 +78,11 @@ def parse_proc_io(content: str) -> dict[str, int] | None:
     allowed = set(IO_KEYS)
     for line in content.splitlines():
         fields = line.split()
-        if len(fields) != 2:
+        if len(fields) != 2 or not fields[0].endswith(":") or fields[0].count(":") != 1:
             return None
-        key, raw = fields
+        key, raw = fields[0][:-1], fields[1]
+        if not key:
+            return None
         if key not in allowed:
             continue
         number = parse_uint(raw)

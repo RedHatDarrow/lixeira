@@ -52,7 +52,7 @@ def make_process(
     uid = os.getuid()
     group = cgroup or (
         f"/user.slice/user-{uid}.slice/user@{uid}.service/"
-        "app.slice/app-Hyprland-dolphin@main.service"
+        "app.slice/app-interactive.slice/app-Hyprland-dolphin@main.service"
     )
     (directory / "comm").write_text(comm + "\n", encoding="ascii")
     (directory / "stat").write_text(proc_stat_text(pid, comm, ppid, starttime), encoding="ascii")
@@ -75,6 +75,11 @@ class KioDolphinCollectorTests(unittest.TestCase):
         self.assertEqual(parsed["rchar"], 100)
         self.assertEqual(parsed["write_bytes"], 105)
         self.assertNotIn("future_kernel_counter", parsed)
+
+    def test_parse_proc_io_requires_colon_delimited_fields(self) -> None:
+        self.assertIsNotNone(MODULE.parse_proc_io(proc_io_text(1)))
+        self.assertIsNone(MODULE.parse_proc_io("rchar 1\\n"))
+        self.assertIsNone(MODULE.parse_proc_io("rchar:: 1\\n"))
 
     def test_parse_proc_io_rejects_duplicate_missing_and_invalid_values(self) -> None:
         self.assertIsNone(MODULE.parse_proc_io("rchar: 1\nrchar: 2\n"))
@@ -189,7 +194,7 @@ class KioDolphinCollectorTests(unittest.TestCase):
             make_process(
                 root, 987654, "dolphin",
                 cgroup=f"/user.slice/user-{uid}.slice/user@{uid}.service/"
-                       "app.slice/app-Hyprland-dolphin@private-instance.service",
+                       "app.slice/app-interactive.slice/app-Hyprland-dolphin@private-instance.service",
             )
             snapshot = MODULE.collect_window(proc_root=root, uid=uid, target_seconds=0)
         report = MODULE.render_report(snapshot)
