@@ -326,9 +326,19 @@ MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER e não os converte em zero.
 Não há identificação de processo/operação/dispositivo nem alteração host.
 
 
-O handoff de PSI global/slices/unidades está publicado em NEXT.sh. Após
-sincronização, executa somente o coletor 021 por 600 segundos, a cada
-10 segundos, com usuário normal e terminal interativo. O relatório esperado
-é 025_diagnosticar_psi_io_unidades_<timestamp>.txt. Não há coleta host
-nesta etapa; aguardar a execução e o retorno do relatório antes de novos
-commits. Nenhuma alteração de política ou configuração é pretendida.
+
+O handoff de PSI global/slices/unidades foi executado. O relatório
+`025_diagnosticar_psi_io_unidades_20261225T030655_381558Z.txt` registra
+coleta COMPLETE (600.012 ms, 61 ciclos, zero intervalos perdidos), pré e
+pós-política ALIGNED e OOMD EXPECTED. PSI global de I/O teve medianas
+`some avg10=77,37%` e `full avg10=70,18%`; CPU/memória tiveram pressão
+baixa. Em `app-interactive.slice`, as medianas foram 94,03% some e
+93,46% full. Um de três cgroups SERVICE INTERACTIVE apresentou full avg10
+>=90% em todos os ciclos. Uma quarta unidade INTERACTIVE apareceu apenas
+na varredura final e não foi amostrada na janela. O relatório não guarda
+identidades; não permite atribuir o cgroup à IA local informada pelo usuário
+nem identificar dispositivo/operação. Nenhum marcador subjetivo foi
+registrado e nenhuma configuração/política host foi alterada. A CI #230
+foi concluída com sucesso. A análise e os limites estão em
+`docs/stats/011_analise_025_pressao_io_durante_carregamento_ia_local.md`;
+o NEXT.sh consumido é removido no encerramento.

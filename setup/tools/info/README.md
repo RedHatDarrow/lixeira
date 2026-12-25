@@ -254,10 +254,20 @@ antes da execução; aguardar relatório antes de novas escritas no repositório
   025_diagnosticar_psi_io_unidades_<timestamp>.txt.
 
 
+
 A CI #228 aprovou o coletor 021: 513 testes em Python 3.12, 513 em
-Python 3.14, compileall e sintaxe Bash PASS. NEXT.sh executa somente esse
-coletor, como usuário normal e com terminal interativo, por 600 s/10 s.
-O relatório esperado é 025_diagnosticar_psi_io_unidades_<timestamp>.txt.
-Os marcadores são opcionais (0–3), q encerra cedo, texto livre não é salvo.
-O NEXT.sh é o último commit antes da execução host; aguardar relatório
-antes de novas escritas no repositório.
+Python 3.14, compileall e sintaxe Bash PASS. O handoff host foi executado e
+o relatório `log/info/025_diagnosticar_psi_io_unidades_20261225T030655_381558Z.txt`
+foi sincronizado no commit `121e73d621aee3248109c2a191689d40652a7f7e`. A CI #230 concluiu com sucesso
+nos jobs Python 3.12 e 3.14.
+
+A coleta terminou COMPLETE em 600.012 ms, com 61 ciclos e nenhum intervalo
+perdido. A PSI global e a slice APP_INTERACTIVE mostraram pressão de I/O
+elevada; a PSI de CPU/memória ficou baixa. Entre três cgroups SERVICE
+INTERACTIVE amostrados, um apresentou full avg10 >=90% em todos os ciclos.
+Uma quarta unidade SERVICE INTERACTIVE apareceu somente na verificação
+final e não entrou na amostragem. Nomes/IDs continuam ausentes do relatório,
+então o serviço responsável ainda não pode ser identificado. Não houve
+marcadores subjetivos nem alterações de host. O handoff foi consumido e
+NEXT.sh será removido no encerramento; sem ação host pendente, não publicar
+outro NEXT.sh até que uma nova etapa esteja preparada e validada.

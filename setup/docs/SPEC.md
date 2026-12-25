@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.43  
-**Data:** 24/12/2026  
+**Versão:** 2.44  
+**Data:** 25/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -1970,30 +1970,50 @@ e o handoff host são etapas separadas; NEXT.sh permanece ausente durante
 a preparação. O diagnóstico não identifica operações/processos nem prova
 latência percebida ou causalidade entre PSI e interface.
 
-### 8.70 Handoff host do diagnóstico de PSI global e por unidade
+### 8.70 Encerramento do handoff host do diagnóstico de PSI global e por unidade
 
-O NEXT.sh da raiz valida que PROJETO resolve para setup/ e executa
-exclusivamente tools/info/021_diagnosticar_psi_io_unidades_readonly.py,
-como usuário normal, sem sudo/pkexec, com terminal interativo. Os argumentos
-desta execução são duração de 600 segundos e intervalo de 10 segundos.
+O handoff publicado em NEXT.sh foi executado pelo usuário como usuário
+normal, em terminal interativo, por 600 segundos e intervalo de 10 segundos.
+O relatório `log/info/025_diagnosticar_psi_io_unidades_20261225T030655_381558Z.txt`
+terminou COMPLETE: 600.012 ms, 61 ciclos e zero intervalos perdidos. As
+pré/pós-condições permaneceram ALIGNED, a raiz cgroup estável e OOMD
+EXPECTED (um monitor de memória, nenhum de swap).
 
-Executar durante uso gráfico habitual e representativo, sem criar carga,
-abrir aplicativos, transferir arquivos ou iniciar benchmarks apenas para
-produzir pressão. O coletor compara PSI global do kernel, seis slices e
-cgroups de unidades ativas catalogadas. Ele não identifica processos,
-operações ou dispositivos; o relatório preserva somente buckets fixos,
-estados e distribuições agregadas.
+O relatório foi sincronizado no commit `121e73d621aee3248109c2a191689d40652a7f7e`; a CI #230 concluiu
+com sucesso em Python 3.12 e 3.14, incluindo a suíte, compileall e sintaxe.
+O handoff está consumido. Como não há ação host pendente, NEXT.sh deve ficar
+ausente após o commit de encerramento.
 
-No terminal, os marcadores voluntários são 0 (normal), 1 (pequeno atraso),
-2 (lentidão perceptível), 3 (travamento severo); q encerra cedo. Cada
-marcador exige Enter e só guarda o código, tempo e índice da amostra.
-Texto livre é descartado. O relatório esperado usa
-025_diagnosticar_psi_io_unidades_<timestamp>.txt em log/info/, modo 0600.
-O usuário deve sincronizar o commit antes da execução e devolver o relatório.
-Enquanto a execução/relatório estiverem pendentes, não publicar novos commits.
-Nenhuma política, cgroup, unidade, propriedade, controlador, peso, scheduler,
-catálogo ou configuração pode ser alterado por este handoff.
+### 8.71 Análise da pressão de I/O durante a janela
 
+A PSI global de I/O teve medianas `some avg10=77,37%` e
+`full avg10=70,18%`; CPU teve `some avg10` máximo de 0,77% e PSI de
+memória máximo de 0,08%. Nas seis slices, APP_INTERACTIVE apresentou
+medianas `some/full avg10=94,03%/93,46%`; SESSION ficou em
+91,03%/89,89%; APP em 65,24%/61,52%. APP_GRAPHICAL e
+SESSION_GRAPHICAL ficaram em zero. Pais/filhos podem se sobrepor e não
+devem ser somados.
+
+Entre três cgroups SERVICE INTERACTIVE baseline, exatamente um apresentou
+`full avg10 >=90%` em todos os 61 ciclos; os outros dois ficaram abaixo
+de 50%. A distribuição do grupo teve P95 de `full avg10` com mediana
+99,49%, P95 99,74% e máximo 99,81%. Os scopes INTERACTIVE e serviços
+GRAPHICAL/SESSION_GRAPHICAL não apresentaram pressão comparável.
+
+A varredura final encontrou uma quarta unidade SERVICE INTERACTIVE, ausente
+do baseline e não amostrada durante a janela. O relatório não conserva nomes,
+InvocationID ou ControlGroup, então não associa o cgroup quente a uma unidade
+específica. O usuário informou que estava carregando uma IA local durante a
+coleta; essa coincidência é contexto compatível com carga de armazenamento,
+mas não prova que a IA gerou a pressão nem que a unidade nova é o cgroup
+quente.
+
+Nenhum marcador subjetivo 0–3 foi registrado. PSI mede tempo de tarefas
+bloqueadas, não bytes, throughput, dispositivo, operação ou latência de
+interface. Portanto, a coleta confirma pressão de I/O e sua concentração
+em um cgroup interativo, mas não demonstra causalidade nem lentidão
+percebida. Nenhuma configuração ou política foi alterada. Ver registro
+incremental 011 para a análise completa e a proposta de próxima etapa.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -2748,7 +2768,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 19. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
 20. [x] Executar e analisar a observação contínua do coletor 020. O relatório 024 registrou 900.014 ms, 91 ciclos, pré/pós-política ALIGNED, OOMD EXPECTED e zero marcadores subjetivos; PSI I/O permaneceu alta em APP_INTERACTIVE/SESSION/APP/ROOT, enquanto PSI CPU/memória ficou baixa. A análise não identifica aplicativo responsável nem comprova lentidão percebida. Registro 008.
 21. [x] Implementar e validar na CI #228 o coletor read-only 021 e seus testes: 513 testes em Python 3.12 e 513 em Python 3.14, compileall e sintaxe Bash PASS. A implementação compara PSI global, slices e cgroups de unidades allowlisted sem expor nomes/IDs/caminhos; nenhuma coleta host foi executada neste commit.
-22. [ ] Executar a coleta host do diagnóstico 021 por 600 s, em uso habitual, com marcadores voluntários quando houver percepção de atraso. Comparar PSI global, slices e unidades, sem inferir causalidade e sem alterar IOWeight, scheduler, BFQ/IOCost, IOAccounting, controladores ou políticas. Handoff publicado em NEXT.sh.
+22. [x] Executar e analisar a coleta host do diagnóstico 021 por 600 s. O relatório 025 registrou 600.012 ms, 61 ciclos, PSI global I/O mediana some/full avg10 de 77,37%/70,18%, CPU/memória baixas e concentração em um de três cgroups SERVICE INTERACTIVE (full avg10 >=90% nos 61 ciclos). Uma unidade nova apareceu somente na varredura final; nenhum marcador subjetivo foi registrado. Atribuição de identidade e causalidade permanecem não demonstradas. Registro 011; NEXT.sh consumido e removido.
+23. [ ] Projetar e testar diagnóstico read-only para mapear localmente, no terminal e com escolha explícita do usuário, o cgroup SERVICE INTERACTIVE sob pressão. Identidades devem permanecer somente em memória; o relatório conserva aliases/buckets sanitizados e a amostragem precisa incluir unidades que apareçam durante a janela. Repetir somente durante carregamento real da IA, com marcadores voluntários; sem alterar políticas, cgroups, controladores, pesos, scheduler ou configuração.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2970,5 +2991,6 @@ oomctl --no-pager dump
 | 2.41 | 24/12/2026 | Publica o handoff read-only de responsividade por NEXT.sh em commit isolado. Documenta execução interativa como usuário comum, janela de 900 s/intervalo de 10 s, marcadores 0–3 e retorno do relatório 024. A validação do script no CI acionado pelo push fica registrada no estado da execução; NEXT.sh é o último commit antes da execução host. |
 | 2.42 | 24/12/2026 | Analisa o relatório 024: 900.014 ms, 91 ciclos, política/OOMD alinhados, PSI de I/O persistente em APP_INTERACTIVE/SESSION/APP/ROOT, PSI CPU/memória baixas e zero marcadores subjetivos. Prepara coletor read-only 021 para comparar PSI global, slices e unidades ativas catalogadas; nenhum ajuste de política é autorizado. CI e handoff pendentes. |
 | 2.43 | 24/12/2026 | Aprova na CI #228 o coletor 021 e publica handoff separado via NEXT.sh: 513 testes em Python 3.12 e 513 em Python 3.14, compileall e sintaxe Bash PASS. A coleta host de PSI global/slices/unidades fica pendente; NEXT.sh é o último commit antes da execução. |
+| 2.44 | 25/12/2026 | Analisa o relatório 025 da janela de 600 s: pressão global de I/O elevada, PSI baixa de CPU/memória e um cgroup SERVICE INTERACTIVE com full avg10 >=90% em todos os 61 ciclos. Uma unidade nova surgiu só na varredura final; nomes foram preservados fora do relatório, nenhum marcador subjetivo foi registrado e a relação com o carregamento de IA não é demonstrada. Registra a próxima lacuna de identificação local e encerra o handoff removendo NEXT.sh. CI #230 aprovada. |
 
 **Fim da especificação mestre do projeto setup.**
