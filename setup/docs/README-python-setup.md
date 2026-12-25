@@ -1083,3 +1083,27 @@ Duração padrão de 600 s e intervalo de 10 s, com limites de 300–900 s
 e 5–30 s. O usuário poderá registrar 0–3 ou q; texto livre não é salvo.
 PSI full de CPU é NOT_APPLICABLE. O coletor não modifica políticas,
 cgroups, unidades, pesos, controladores, scheduler ou workloads.
+
+
+## Handoff host do diagnóstico PSI de I/O
+
+A CI #228 aprovou o coletor 021 e sua suíte: 513 testes em Python 3.12
+e 513 em Python 3.14, compileall e sintaxe Bash PASS. Essa CI valida código
+e testes, não coleta nem mede o estado do host.
+
+O handoff é publicado no NEXT.sh da raiz. Após sincronizar a branch main,
+execute na sessão gráfica normal, em terminal interativo, sem sudo:
+
+    ./NEXT.sh
+
+O script valida o symlink PROJETO e chama somente o coletor
+021_diagnosticar_psi_io_unidades_readonly.py com duração de 600 segundos e
+intervalo de 10 segundos. Use o desktop normalmente; não gere carga
+artificial nem inicie operações apenas para produzir métricas.
+
+Os marcadores opcionais são 0 normal, 1 pequeno atraso, 2 lentidão
+perceptível, 3 travamento severo; q encerra cedo. Digite o código seguido
+de Enter. Texto livre não é preservado. O relatório esperado é
+log/info/025_diagnosticar_psi_io_unidades_<timestamp>.txt. Retorne esse
+arquivo para análise. Enquanto a coleta aguarda execução e retorno, não
+haverá novos commits.

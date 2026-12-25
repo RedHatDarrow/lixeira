@@ -12,5 +12,6 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/007_handoff_coleta_responsividade.md](stats/007_handoff_coleta_responsividade.md): publicação do NEXT.sh e instruções da coleta host interativa.
 - [stats/008_analise_observacao_responsividade_2026-12-24.md](stats/008_analise_observacao_responsividade_2026-12-24.md): análise do relatório 024 e limites da evidência de PSI de I/O.
 - [stats/009_preparacao_diagnostico_psi_io_unidades.md](stats/009_preparacao_diagnostico_psi_io_unidades.md): preparação do diagnóstico global/slices/unidades, sem execução host.
+- [stats/010_handoff_diagnostico_psi_io_unidades.md](stats/010_handoff_diagnostico_psi_io_unidades.md): CI #228 aprovada e handoff host do coletor 021.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.

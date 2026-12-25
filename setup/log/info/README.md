@@ -324,3 +324,11 @@ marcadores 0–3 são voluntários; q encerra cedo. Texto livre não é salvo.
 PSI full de CPU é NOT_APPLICABLE. O relatório preserva estados
 MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER e não os converte em zero.
 Não há identificação de processo/operação/dispositivo nem alteração host.
+
+
+O handoff de PSI global/slices/unidades está publicado em NEXT.sh. Após
+sincronização, executa somente o coletor 021 por 600 segundos, a cada
+10 segundos, com usuário normal e terminal interativo. O relatório esperado
+é 025_diagnosticar_psi_io_unidades_<timestamp>.txt. Não há coleta host
+nesta etapa; aguardar a execução e o retorno do relatório antes de novos
+commits. Nenhuma alteração de política ou configuração é pretendida.

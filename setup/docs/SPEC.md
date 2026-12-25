@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.42  
+**Versão:** 2.43  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1970,6 +1970,31 @@ e o handoff host são etapas separadas; NEXT.sh permanece ausente durante
 a preparação. O diagnóstico não identifica operações/processos nem prova
 latência percebida ou causalidade entre PSI e interface.
 
+### 8.70 Handoff host do diagnóstico de PSI global e por unidade
+
+O NEXT.sh da raiz valida que PROJETO resolve para setup/ e executa
+exclusivamente tools/info/021_diagnosticar_psi_io_unidades_readonly.py,
+como usuário normal, sem sudo/pkexec, com terminal interativo. Os argumentos
+desta execução são duração de 600 segundos e intervalo de 10 segundos.
+
+Executar durante uso gráfico habitual e representativo, sem criar carga,
+abrir aplicativos, transferir arquivos ou iniciar benchmarks apenas para
+produzir pressão. O coletor compara PSI global do kernel, seis slices e
+cgroups de unidades ativas catalogadas. Ele não identifica processos,
+operações ou dispositivos; o relatório preserva somente buckets fixos,
+estados e distribuições agregadas.
+
+No terminal, os marcadores voluntários são 0 (normal), 1 (pequeno atraso),
+2 (lentidão perceptível), 3 (travamento severo); q encerra cedo. Cada
+marcador exige Enter e só guarda o código, tempo e índice da amostra.
+Texto livre é descartado. O relatório esperado usa
+025_diagnosticar_psi_io_unidades_<timestamp>.txt em log/info/, modo 0600.
+O usuário deve sincronizar o commit antes da execução e devolver o relatório.
+Enquanto a execução/relatório estiverem pendentes, não publicar novos commits.
+Nenhuma política, cgroup, unidade, propriedade, controlador, peso, scheduler,
+catálogo ou configuração pode ser alterado por este handoff.
+
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2722,7 +2747,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host concluída e registrada no item 19.
 19. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
 20. [x] Executar e analisar a observação contínua do coletor 020. O relatório 024 registrou 900.014 ms, 91 ciclos, pré/pós-política ALIGNED, OOMD EXPECTED e zero marcadores subjetivos; PSI I/O permaneceu alta em APP_INTERACTIVE/SESSION/APP/ROOT, enquanto PSI CPU/memória ficou baixa. A análise não identifica aplicativo responsável nem comprova lentidão percebida. Registro 008.
-21. [ ] Localizar a pressão de I/O com o coletor read-only 021, comparando PSI global /proc/pressure, seis slices e unidades ativas catalogadas, sem nomes/IDs/caminhos no relatório. Validar via CI e handoff separado; não alterar IOWeight, scheduler, BFQ/IOCost, IOAccounting, controladores ou políticas com base apenas nessa correlação.
+21. [x] Implementar e validar na CI #228 o coletor read-only 021 e seus testes: 513 testes em Python 3.12 e 513 em Python 3.14, compileall e sintaxe Bash PASS. A implementação compara PSI global, slices e cgroups de unidades allowlisted sem expor nomes/IDs/caminhos; nenhuma coleta host foi executada neste commit.
+22. [ ] Executar a coleta host do diagnóstico 021 por 600 s, em uso habitual, com marcadores voluntários quando houver percepção de atraso. Comparar PSI global, slices e unidades, sem inferir causalidade e sem alterar IOWeight, scheduler, BFQ/IOCost, IOAccounting, controladores ou políticas. Handoff publicado em NEXT.sh.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2943,5 +2969,6 @@ oomctl --no-pager dump
 | 2.40 | 24/12/2026 | Registra CI #224 aprovada para o coletor read-only 020 e extensão da allowlist io.pressure: 501 testes em Python 3.12 e 501 em Python 3.14, compileall e Bash PASS. Corrige a referência à validação host 016 já concluída e mantém NEXT.sh ausente até o handoff. |
 | 2.41 | 24/12/2026 | Publica o handoff read-only de responsividade por NEXT.sh em commit isolado. Documenta execução interativa como usuário comum, janela de 900 s/intervalo de 10 s, marcadores 0–3 e retorno do relatório 024. A validação do script no CI acionado pelo push fica registrada no estado da execução; NEXT.sh é o último commit antes da execução host. |
 | 2.42 | 24/12/2026 | Analisa o relatório 024: 900.014 ms, 91 ciclos, política/OOMD alinhados, PSI de I/O persistente em APP_INTERACTIVE/SESSION/APP/ROOT, PSI CPU/memória baixas e zero marcadores subjetivos. Prepara coletor read-only 021 para comparar PSI global, slices e unidades ativas catalogadas; nenhum ajuste de política é autorizado. CI e handoff pendentes. |
+| 2.43 | 24/12/2026 | Aprova na CI #228 o coletor 021 e publica handoff separado via NEXT.sh: 513 testes em Python 3.12 e 513 em Python 3.14, compileall e sintaxe Bash PASS. A coleta host de PSI global/slices/unidades fica pendente; NEXT.sh é o último commit antes da execução. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -252,3 +252,12 @@ antes da execução; aguardar relatório antes de novas escritas no repositório
   caminhos. Janela padrão 600 s, intervalo 10 s; só leitura e sem alteração
   de política, configuração, unidades ou controladores. Gera
   025_diagnosticar_psi_io_unidades_<timestamp>.txt.
+
+
+A CI #228 aprovou o coletor 021: 513 testes em Python 3.12, 513 em
+Python 3.14, compileall e sintaxe Bash PASS. NEXT.sh executa somente esse
+coletor, como usuário normal e com terminal interativo, por 600 s/10 s.
+O relatório esperado é 025_diagnosticar_psi_io_unidades_<timestamp>.txt.
+Os marcadores são opcionais (0–3), q encerra cedo, texto livre não é salvo.
+O NEXT.sh é o último commit antes da execução host; aguardar relatório
+antes de novas escritas no repositório.
