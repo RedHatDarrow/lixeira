@@ -1054,3 +1054,32 @@ O resultado será gravado em log/info/ com prefixo
 024_observar_responsividade_. O resultado parcial será identificado como
 STOPPED_EARLY. Retorne o arquivo 024 para revisão. O handoff aguarda a
 execução; não há alterações de política nem configuração no host.
+
+
+## Análise do relatório 024 e próxima localização de PSI I/O
+
+O relatório 024, coletado por 900.014 ms com 91 ciclos e 546 linhas,
+terminou COMPLETE. Pré/pós-política ficaram ALIGNED e OOMD EXPECTED.
+Nenhum marcador subjetivo foi registrado. As medianas de io.pressure
+avg10 foram 95,13% some/full em app-interactive, 92,49%/91,51% em
+session, 85,58%/81,72% na raiz e 81,14%/77,72% em app.slice.
+app-graphical e session-graphical ficaram próximas de zero. PSI CPU e
+memória foram pequenas; eventos high/max/OOM/oom_kill não avançaram.
+Isso sinaliza espera de I/O nos escopos amostrados, mas não identifica
+processo, operação, dispositivo nem prova atraso percebido, pois não houve
+marcador subjetivo.
+
+O próximo diagnóstico é o coletor
+tools/info/021_diagnosticar_psi_io_unidades_readonly.py. Ele compara PSI
+global em /proc/pressure, PSI de I/O nas seis slices e PSI de I/O nos
+cgroups das unidades ativas já catalogadas. O relatório agrega por
+SERVICE/SCOPE e grupo fixo, com contagens, medianas, P95, máximos e
+disponibilidade. Nomes de unidade, InvocationID e ControlGroup só existem
+em memória para validação/pareamento; não aparecem no relatório. Cgroups
+duplicados por aliases são deduplicados por tipo e conflitos de grupo vão
+para OTHER. Métricas hierárquicas ou sobrepostas não devem ser somadas.
+
+Duração padrão de 600 s e intervalo de 10 s, com limites de 300–900 s
+e 5–30 s. O usuário poderá registrar 0–3 ou q; texto livre não é salvo.
+PSI full de CPU é NOT_APPLICABLE. O coletor não modifica políticas,
+cgroups, unidades, pesos, controladores, scheduler ou workloads.

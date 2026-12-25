@@ -240,3 +240,15 @@ segundos. Marcadores 0–3 são opcionais e q encerra cedo; apenas categoria
 numérica, tempo e amostra são preservados. O relatório esperado é
 024_observar_responsividade_<timestamp>.txt. NEXT.sh é o último commit
 antes da execução; aguardar relatório antes de novas escritas no repositório.
+
+
+- 021_diagnosticar_psi_io_unidades_readonly.py: compara PSI global em
+  /proc/pressure/{cpu,memory,io}, PSI io.pressure nas seis slices e nos
+  cgroups de unidades ativas reconhecidas pelo catálogo. Agrega por tipo
+  SERVICE/SCOPE e grupo fixo, com mediana/P95/máximo e contagens. Nomes,
+  InvocationID e ControlGroup são usados somente em memória; cgroups
+  duplicados são deduplicados por tipo e conflitos de grupo vão para OTHER.
+  Não lê processos/command lines, não identifica dispositivos nem grava
+  caminhos. Janela padrão 600 s, intervalo 10 s; só leitura e sem alteração
+  de política, configuração, unidades ou controladores. Gera
+  025_diagnosticar_psi_io_unidades_<timestamp>.txt.

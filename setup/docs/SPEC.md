@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.41  
+**Versão:** 2.42  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1928,6 +1928,48 @@ commits. A coleta não deve alterar unidades, propriedades, cgroups,
 controladores, pesos, catálogo, drop-ins ou políticas.
 
 
+### 8.69 Diagnóstico read-only de PSI de I/O global e por unidade
+
+A coleta 024 registrou pressão de I/O persistentemente alta em
+app-interactive.slice, session.slice, app.slice e na raiz do user manager,
+enquanto app-graphical.slice e session-graphical.slice permaneceram próximas
+de zero. CPU e memória PSI ficaram baixas, sem eventos high/max/OOM/OOM kill.
+Nenhum marcador subjetivo foi inserido; portanto, a coleta não estabelece
+que o usuário percebeu lentidão nem identifica uma causa.
+
+Foi preparado
+tools/info/021_diagnosticar_psi_io_unidades_readonly.py para comparar:
+- PSI global do kernel em /proc/pressure/cpu, memory e io;
+- PSI io.pressure nas seis categorias fixas de slice do user manager;
+- PSI io.pressure nos cgroups de unidades ativas reconhecidas pelo matcher
+  de produção e pelo catálogo TOML.
+
+A varredura de unidades usa somente scopes e serviços ativos já allowlisted.
+Nomes, InvocationID e ControlGroup permanecem em memória para pareamento e
+validação nofollow; não são escritos. O relatório preserva distribuições
+por tipo fixo (SERVICE/SCOPE) e grupo (GRAPHICAL/INTERACTIVE/
+SESSION_GRAPHICAL/OTHER), contagens de leitura, mediana, P95, máximo e
+contagem de unidades acima de limiares fixos. Se unidades diferentes
+apontarem para o mesmo cgroup, ele é contado uma vez dentro do tipo; aliases
+são contados. Conflitos de grupo tornam o destino OTHER, sem atribuição
+forçada. Estatísticas entre cgroups sobrepostos não são somáveis nem
+representam unidades independentes.
+
+A coleta padrão dura 600 segundos com intervalo de 10 segundos; os limites
+são 300–900 segundos e 5–30 segundos, respectivamente. O usuário pode
+registrar voluntariamente 0–3 no terminal ou encerrar com q; somente o
+código, tempo e índice de amostra são preservados. Texto livre é descartado.
+PSI full de CPU é NOT_APPLICABLE, não indisponível.
+
+O relatório esperado usa o prefixo
+025_diagnosticar_psi_io_unidades_<timestamp>.txt. Os estados MISSING,
+UNAVAILABLE, INVALID, UNSAFE e OTHER permanecem distintos. Esta é uma
+coleta somente leitura: não altera configuração, política, unidades,
+propriedades, cgroups, pesos, controladores, scheduler ou workloads. A CI
+e o handoff host são etapas separadas; NEXT.sh permanece ausente durante
+a preparação. O diagnóstico não identifica operações/processos nem prova
+latência percebida ou causalidade entre PSI e interface.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2679,7 +2721,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 17. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host concluída e registrada no item 19.
 19. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
-20. [ ] Executar a observação contínua do coletor 020 durante uso habitual do desktop, com marcadores subjetivos numéricos voluntários. Correlacionar PSI, reclaim/refault, swap, CPU e I/O com os intervalos anotados; não inferir causalidade nem alterar políticas sem evidência convergente. O handoff está publicado em NEXT.sh; execução host e análise do relatório 024 pendentes.
+20. [x] Executar e analisar a observação contínua do coletor 020. O relatório 024 registrou 900.014 ms, 91 ciclos, pré/pós-política ALIGNED, OOMD EXPECTED e zero marcadores subjetivos; PSI I/O permaneceu alta em APP_INTERACTIVE/SESSION/APP/ROOT, enquanto PSI CPU/memória ficou baixa. A análise não identifica aplicativo responsável nem comprova lentidão percebida. Registro 008.
+21. [ ] Localizar a pressão de I/O com o coletor read-only 021, comparando PSI global /proc/pressure, seis slices e unidades ativas catalogadas, sem nomes/IDs/caminhos no relatório. Validar via CI e handoff separado; não alterar IOWeight, scheduler, BFQ/IOCost, IOAccounting, controladores ou políticas com base apenas nessa correlação.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2899,5 +2942,6 @@ oomctl --no-pager dump
 | 2.39 | 24/12/2026 | Valida a janela padrão de cinco minutos do coletor 016 no host (registro 004) e prepara o coletor read-only 020 para observação contínua de responsividade por slice, com PSI CPU/memória/I/O, reclaim/refault, swap, deltas entre amostras e marcadores subjetivos numéricos sem texto livre. CI e handoff host pendentes nesta revisão. |
 | 2.40 | 24/12/2026 | Registra CI #224 aprovada para o coletor read-only 020 e extensão da allowlist io.pressure: 501 testes em Python 3.12 e 501 em Python 3.14, compileall e Bash PASS. Corrige a referência à validação host 016 já concluída e mantém NEXT.sh ausente até o handoff. |
 | 2.41 | 24/12/2026 | Publica o handoff read-only de responsividade por NEXT.sh em commit isolado. Documenta execução interativa como usuário comum, janela de 900 s/intervalo de 10 s, marcadores 0–3 e retorno do relatório 024. A validação do script no CI acionado pelo push fica registrada no estado da execução; NEXT.sh é o último commit antes da execução host. |
+| 2.42 | 24/12/2026 | Analisa o relatório 024: 900.014 ms, 91 ciclos, política/OOMD alinhados, PSI de I/O persistente em APP_INTERACTIVE/SESSION/APP/ROOT, PSI CPU/memória baixas e zero marcadores subjetivos. Prepara coletor read-only 021 para comparar PSI global, slices e unidades ativas catalogadas; nenhum ajuste de política é autorizado. CI e handoff pendentes. |
 
 **Fim da especificação mestre do projeto setup.**

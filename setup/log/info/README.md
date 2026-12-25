@@ -307,3 +307,20 @@ terminal interativo. O relatório esperado é
 024_observar_responsividade_<timestamp>.txt. A execução host ainda está
 pendente; não há relatório 024 disponível. Aguardar sincronização,
 execução e envio do relatório antes de novas alterações no repositório.
+
+
+O coletor 021 gera 025_diagnosticar_psi_io_unidades_<timestamp>.txt.
+Compara PSI global de CPU/memória/I/O, PSI I/O das seis slices e PSI I/O
+de cgroups de unidades ativas catalogadas. A série global/slices tem uma
+linha por recurso/grupo; a série de unidades agrega distribuições por
+SERVICE/SCOPE e grupo fixo (GRAPHICAL/INTERACTIVE/SESSION_GRAPHICAL/OTHER).
+Nomes dinâmicos, IDs, InvocationID e ControlGroup não são gravados.
+Cgroups duplicados por aliases são deduplicados por tipo; conflitos de
+classificação recebem bucket OTHER. Não somar PSI entre pais/filhos ou
+cgroups sobrepostos.
+
+A coleta padrão dura 600 segundos, em intervalos de 10 segundos. Os
+marcadores 0–3 são voluntários; q encerra cedo. Texto livre não é salvo.
+PSI full de CPU é NOT_APPLICABLE. O relatório preserva estados
+MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER e não os converte em zero.
+Não há identificação de processo/operação/dispositivo nem alteração host.
