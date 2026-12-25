@@ -6,5 +6,6 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [README-python-setup.md](README-python-setup.md): mapa da implementação, runner, transações e validação.
 - [stats/001_estado_consolidado_setup.md](stats/001_estado_consolidado_setup.md): consolidação-base do ciclo atual; reúne o contexto duradouro após a compactação.
 - `stats/002_*.md`, `003_*.md` etc.: registros incrementais de cada etapa material posterior à última compactação, lidos em ordem numérica e preservados até o próximo ciclo.
+- [stats/004_resultado_coleta_runtime_5min_2026-12-24.md](stats/004_resultado_coleta_runtime_5min_2026-12-24.md): análise e encerramento da coleta runtime de cinco minutos.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.

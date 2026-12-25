@@ -189,3 +189,26 @@ alteração da configuração host. As CI #214 (handoff) e #215 (sincronização
 do relatório) passaram. O handoff foi consumido e `NEXT.sh` foi removido
 no commit de encerramento.
 
+A coleta do coletor 016 com alvo de 300 segundos foi revisada em
+\`log/info/020_auditar_runtime_politica_apps_20261225T002219_012050Z.txt\`.
+A janela efetiva foi 300.011 ms e o envelope das varreduras de unidades
+300.292 ms; \`RESULTADO_GLOBAL: PASS\`. As seis slices e os três
+ancestrais do system manager ficaram alinhados; OOMD permaneceu EXPECTED,
+com um monitor de memória e nenhum de swap. O user manager registrou
++2.309 em \`memory.events.low\` hierárquico, sem incrementos de
+\`high\`, \`max\`, \`oom\` ou \`oom_kill\`. \`pgscan\` avançou 5.141.764
+páginas, \`pgsteal\` 5.045.527 e \`workingset_refault_file\` 3.366.292;
+são contadores de páginas, não bytes. As médias PSI de memória terminaram
+em 0,0; PSI CPU \`some.avg300\` foi 0,14 no user manager e 0,10 em
+\`app.slice\`, sem PSI \`full.avg300\` observado. Esses dados indicam
+atividade de reclaim/refault, mas não medem latência nem demonstram
+lentidão percebida.
+
+As varreduras baseline/final passaram; 17 unidades foram pareadas por
+\`InvocationID\` e \`ControlGroup\`, uma unidade service nova surgiu no
+bucket graphical e quatro scopes continuaram não classificados. As
+leituras de \`memory.current\` e \`cpu.stat\` passaram em 18/18 unidades
+ativas; \`io.stat\` permaneceu MISSING em 18/18 e não foi interpretado
+como zero. Nenhuma configuração ou política foi alterada. O handoff foi
+consumido, \`NEXT.sh\` foi removido e não há coleta host pendente.
+
