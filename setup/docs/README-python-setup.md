@@ -1034,3 +1034,23 @@ A implementação inicial da observação contínua foi aprovada na CI #224
 501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
 PASS. Esse resultado valida código e testes, não coleta host nem desempenho
 do desktop. O handoff permanece separado e será publicado em commit isolado.
+
+
+## Handoff host da observação de responsividade
+
+O handoff read-only está publicado no NEXT.sh da raiz do repositório.
+Após sincronizar o commit, execute-o a partir de uma sessão gráfica normal
+com terminal interativo, sem sudo:
+
+    ./NEXT.sh
+
+O script valida o symlink PROJETO e chama somente o coletor 020 com janela
+de 900 segundos e intervalo de 10 segundos. Use o desktop como de costume;
+não crie carga artificial. No terminal do coletor, os marcadores são:
+0 normal, 1 pequeno atraso, 2 lentidão perceptível, 3 travamento severo;
+q encerra cedo. Digite o código seguido de Enter. Texto livre não é salvo.
+
+O resultado será gravado em log/info/ com prefixo
+024_observar_responsividade_. O resultado parcial será identificado como
+STOPPED_EARLY. Retorne o arquivo 024 para revisão. O handoff aguarda a
+execução; não há alterações de política nem configuração no host.

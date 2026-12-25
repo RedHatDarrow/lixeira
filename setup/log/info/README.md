@@ -299,3 +299,11 @@ A implementação e os testes do coletor 020 foram aprovados na CI #224:
 501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
 PASS. Nenhum relatório 024 foi coletado nesta etapa; a validação host ainda
 depende do handoff isolado e de execução pelo usuário.
+
+
+O handoff do coletor 020 foi publicado em NEXT.sh, com janela-alvo de
+900 segundos e intervalo de 10 segundos, sem privilégios elevados e com
+terminal interativo. O relatório esperado é
+024_observar_responsividade_<timestamp>.txt. A execução host ainda está
+pendente; não há relatório 024 disponível. Aguardar sincronização,
+execução e envio do relatório antes de novas alterações no repositório.

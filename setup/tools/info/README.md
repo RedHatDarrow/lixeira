@@ -231,3 +231,12 @@ A implementação do coletor 020 foi aprovada na CI #224
 501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
 PASS. Esta CI não representa coleta no host; o NEXT.sh permanece ausente
 até o commit final de handoff.
+
+
+Handoff da observação 020: NEXT.sh na raiz valida o symlink PROJETO e
+executa somente o coletor como usuário comum, sem sudo, em terminal
+interativo. A execução publicada usa 900 segundos e intervalo de 10
+segundos. Marcadores 0–3 são opcionais e q encerra cedo; apenas categoria
+numérica, tempo e amostra são preservados. O relatório esperado é
+024_observar_responsividade_<timestamp>.txt. NEXT.sh é o último commit
+antes da execução; aguardar relatório antes de novas escritas no repositório.
