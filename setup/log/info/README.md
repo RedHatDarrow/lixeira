@@ -293,3 +293,9 @@ texto livre nem captura teclas fora do terminal do coletor. q encerra a
 janela, deixando-a identificada como parcial. O relatório não mede latência
 objetiva, FPS ou frame time e não permite inferir causalidade entre pressão
 e lentidão percebida. A coleta não altera a configuração do host.
+
+
+A implementação e os testes do coletor 020 foram aprovados na CI #224:
+501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
+PASS. Nenhum relatório 024 foi coletado nesta etapa; a validação host ainda
+depende do handoff isolado e de execução pelo usuário.

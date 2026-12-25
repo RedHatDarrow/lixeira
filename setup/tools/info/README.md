@@ -224,3 +224,10 @@ consumido, `NEXT.sh` foi removido e não há coleta host pendente.
   com q; texto livre não é preservado. Gera
   024_observar_responsividade_<timestamp>.txt. Nenhuma configuração,
   unidade, propriedade, cgroup, controlador, peso ou política é alterado.
+
+
+A implementação do coletor 020 foi aprovada na CI #224
+(https://github.com/RedHatDarrow/lixeira/actions/runs/51707217349):
+501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
+PASS. Esta CI não representa coleta no host; o NEXT.sh permanece ausente
+até o commit final de handoff.

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.39  
+**Versão:** 2.40  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1853,8 +1853,7 @@ A alteração modifica apenas o coletor read-only 016, seus testes e
 documentação. Não altera catálogo, drop-ins, slices, controladores, pesos,
 unidades, cgroups ou políticas. A CI #219 (`51692130094`) foi aprovada:
 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash
-PASS. A validação host da janela padrão de 300 segundos continua pendente;
-o handoff read-only é publicado em commit isolado por `NEXT.sh`.
+PASS. A validação host foi concluída em 24/12/2026: a janela efetiva foi 300.011 ms e RESULTADO_GLOBAL retornou PASS, com políticas, slices e OOMD alinhados. O resultado está em docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md; nenhuma configuração do host foi alterada.
 ### 8.67 Observação contínua e anotada de responsividade
 
 Foi implementado tools/info/020_observar_responsividade_readonly.py
@@ -1894,9 +1893,10 @@ sem carga artificial.
 
 A allowlist cgroup do coletor 016 foi estendida para permitir a leitura
 adicional de io.pressure; a coleta 016 existente não passa a ler esse
-arquivo nem altera seu relatório. O handoff host de 020 depende de CI
-aprovada e será publicado em commit isolado como último commit antes da
-execução pelo usuário.
+arquivo nem altera seu relatório. A CI #224 aprovou a implementação e os
+501 testes em Python 3.12 e 501 em Python 3.14, além de compileall e sintaxe
+Bash. Nenhuma coleta host foi executada nesta etapa; NEXT.sh permanece
+ausente até o commit isolado de handoff.
 
 
 ## 9. zram e parâmetros de memória do kernel
@@ -2648,7 +2648,7 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 15. [x] Validar no host a janela-alvo de 60 segundos do coletor 016 durante uso representativo: relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`, alvo 60 s e duração efetiva 60.014 ms, RESULTADO_GLOBAL PASS e CI #203 aprovada. A amostra continua sendo observação, não benchmark nem prova de desempenho sustentado.
 16. [x] Validar no host a nova telemetria de intervalos por unidade do coletor 016. O relatório `020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt` foi coletado com janela-alvo de 60 s (`sample_window_ms=60011`) e envelope das varreduras por unidade de 60.262 ms. As varreduras `scope_baseline_scan`, `service_baseline_scan`, `scope_scan` e `service_scan` e `unit_metric_interval_state` retornaram PASS. Dezesseis unidades ativas allowlisted (quatro scopes e doze serviços) foram pareadas; não houve unidades novas, encerradas, recriadas, com mudança de grupo ou identidade não verificada. `memory.current` e uso de CPU tiveram deltas disponíveis em 16/16; `io.stat` ficou PASS em 4/16 e MISSING em 12/16, sem converter ausência em zero; contadores de throttling de CPU ficaram disponíveis em 4/16 e indisponíveis em 12/16. Não houve resets de contadores. `RESULTADO_GLOBAL: PASS`, topologia OOMD EXPECTED e políticas/alinhamento sem divergência. O relatório não escreveu nomes/IDs/caminhos nem dados de processos e confirma ausência de mudanças host. As CI #214 (handoff) e #215 (sincronização do relatório) passaram; o `NEXT.sh` foi removido no commit de encerramento.
 17. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
-18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host permanece pendente.
+18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host concluída e registrada no item 19.
 19. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
 20. [ ] Executar a observação contínua do coletor 020 durante uso habitual do desktop, com marcadores subjetivos numéricos voluntários. Correlacionar PSI, reclaim/refault, swap, CPU e I/O com os intervalos anotados; não inferir causalidade nem alterar políticas sem evidência convergente.
 
@@ -2868,5 +2868,6 @@ oomctl --no-pager dump
 | 2.37 | 24/12/2026 | Formaliza `docs/stats/` como ciclo periódico de compactação do histórico: 001 é a consolidação-base, 002+ são registros incrementais após cada compactação; uma nova compactação incorpora o que continua relevante no 001, remove os incrementais absorvidos da árvore corrente e reinicia a numeração em 002. Alinha o protocolo raiz, READMEs e o próprio estado consolidado. |
 | 2.38 | 24/12/2026 | Torna configurável a janela do coletor runtime 016, com padrão de cinco minutos, limites de 60–1800 segundos e opção `--duration-seconds`; explicita os campos temporais, preserva os deltas PSI cumulativos existentes e atualiza testes/guias. CI #219 aprovada (489 testes em Python 3.12/3.14, compileall e Bash PASS); validação host pendente. |
 | 2.39 | 24/12/2026 | Valida a janela padrão de cinco minutos do coletor 016 no host (registro 004) e prepara o coletor read-only 020 para observação contínua de responsividade por slice, com PSI CPU/memória/I/O, reclaim/refault, swap, deltas entre amostras e marcadores subjetivos numéricos sem texto livre. CI e handoff host pendentes nesta revisão. |
+| 2.40 | 24/12/2026 | Registra CI #224 aprovada para o coletor read-only 020 e extensão da allowlist io.pressure: 501 testes em Python 3.12 e 501 em Python 3.14, compileall e Bash PASS. Corrige a referência à validação host 016 já concluída e mantém NEXT.sh ausente até o handoff. |
 
 **Fim da especificação mestre do projeto setup.**

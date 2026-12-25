@@ -1027,3 +1027,10 @@ métricas. COMPLETE indica que a janela e as verificações estruturais
 terminaram; não significa que a experiência foi responsiva nem que uma
 coincidência entre pressão e marcador prove causalidade. Nenhuma política,
 catálogo, drop-in, unidade, cgroup, controlador ou peso é modificado.
+
+
+A implementação inicial da observação contínua foi aprovada na CI #224
+(https://github.com/RedHatDarrow/lixeira/actions/runs/51707217349):
+501 testes em Python 3.12 e 501 em Python 3.14, compileall e sintaxe Bash
+PASS. Esse resultado valida código e testes, não coleta host nem desempenho
+do desktop. O handoff permanece separado e será publicado em commit isolado.
