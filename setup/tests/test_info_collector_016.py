@@ -19,8 +19,28 @@ SPEC.loader.exec_module(MODULE)
 
 
 class RuntimePolicyCollectorTests(unittest.TestCase):
-    def test_runtime_sample_target_is_one_minute(self) -> None:
-        self.assertEqual(MODULE.SAMPLE_TARGET_SECONDS, 60)
+    def test_runtime_sample_target_defaults_to_five_minutes_and_is_bounded(self) -> None:
+        self.assertEqual(MODULE.MIN_SAMPLE_TARGET_SECONDS, 60)
+        self.assertEqual(MODULE.DEFAULT_SAMPLE_TARGET_SECONDS, 300)
+        self.assertEqual(MODULE.MAX_SAMPLE_TARGET_SECONDS, 1800)
+
+        parser = MODULE.build_argument_parser()
+        self.assertEqual(parser.parse_args([]).duration_seconds, 300)
+        self.assertEqual(
+            parser.parse_args(["--duration-seconds", "600"]).duration_seconds, 600
+        )
+        self.assertEqual(MODULE.parse_sample_target_argument("60"), 60)
+        self.assertEqual(MODULE.parse_sample_target_argument("1800"), 1800)
+
+        for invalid in (59, 1801, -1, True, False, "300"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    MODULE.validate_sample_target_seconds(invalid)
+
+        with patch.object(MODULE.os, "getuid") as getuid:
+            with self.assertRaises(ValueError):
+                MODULE.collect(sample_target_seconds=1801)
+            getuid.assert_not_called()
 
     def test_commands_are_read_only_and_unit_argument_is_delimited(self) -> None:
         show = MODULE.show_argv("app-example-123.scope", MODULE.UNIT_PROPERTIES)
@@ -510,6 +530,8 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         self.assertNotIn("private", report)
         self.assertIn("raw_cgroup_file_contents_written: NO", report)
         self.assertIn("slice_app_cpu_pressure_some_avg10: 0.4", report)
+        self.assertIn("slice_app_cpu_pressure_some_total_delta_usec: 0", report)
+        self.assertIn("slice_app_memory_pressure_some_total_delta_usec: 0", report)
         self.assertIn("slice_app_memory_events_low_delta: 0", report)
         self.assertIn("slice_app_memory_stat_pgscan_delta_pages: 0", report)
         self.assertNotIn("future_kernel_counter", report)

@@ -2,6 +2,7 @@
 """Sanitized, read-only runtime audit of the installed application policy."""
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
 import pwd
@@ -27,7 +28,9 @@ MAX_OUTPUT_BYTES = 512 * 1024
 MAX_CGROUP_FILE_BYTES = 16 * 1024
 MAX_LIST_LINES = 4096
 MAX_MATCHED_UNITS = 128
-SAMPLE_TARGET_SECONDS = 60
+MIN_SAMPLE_TARGET_SECONDS = 60
+DEFAULT_SAMPLE_TARGET_SECONDS = 300
+MAX_SAMPLE_TARGET_SECONDS = 1800
 
 UNIT_PROPERTIES = ("Id", "LoadState", "ActiveState", "Slice", "ManagedOOMPreference", "ControlGroup")
 SLICE_PROPERTIES = (
@@ -1286,7 +1289,49 @@ def write_report(content: str) -> Path:
     return path
 
 
-def collect() -> str:
+def validate_sample_target_seconds(seconds: int) -> int:
+    if isinstance(seconds, bool) or not isinstance(seconds, int):
+        raise ValueError("duration must be an integer number of seconds")
+    if not MIN_SAMPLE_TARGET_SECONDS <= seconds <= MAX_SAMPLE_TARGET_SECONDS:
+        raise ValueError(
+            f"duration must be between {MIN_SAMPLE_TARGET_SECONDS} and "
+            f"{MAX_SAMPLE_TARGET_SECONDS} seconds"
+        )
+    return seconds
+
+
+def parse_sample_target_argument(value: str) -> int:
+    try:
+        seconds = int(value, 10)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError("duration must be an integer number of seconds") from exc
+    try:
+        return validate_sample_target_seconds(seconds)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def build_argument_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Sanitized, read-only runtime audit of the installed application policy.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--duration-seconds",
+        type=parse_sample_target_argument,
+        default=DEFAULT_SAMPLE_TARGET_SECONDS,
+        metavar="SECONDS",
+        help=(
+            "sampling window in seconds "
+            f"({MIN_SAMPLE_TARGET_SECONDS}..{MAX_SAMPLE_TARGET_SECONDS}; "
+            f"default {DEFAULT_SAMPLE_TARGET_SECONDS})"
+        ),
+    )
+    return parser
+
+
+def collect(*, sample_target_seconds: int = DEFAULT_SAMPLE_TARGET_SECONDS) -> str:
+    target_seconds = validate_sample_target_seconds(sample_target_seconds)
     if os.getuid() == 0 or os.geteuid() == 0:
         raise RuntimeError("regular user required")
     account = pwd.getpwuid(os.getuid())
@@ -1323,7 +1368,7 @@ def collect() -> str:
         if safe_control_group(root_cgroup) is not None:
             root_state = "READY"
             validate_slice_paths(slices, root_cgroup)
-            sample_target_seconds = SAMPLE_TARGET_SECONDS
+            sample_target_seconds = target_seconds
             unit_sample_started = time.monotonic()
             for unit_type in ("scope", "service"):
                 (
@@ -1348,7 +1393,7 @@ def collect() -> str:
                 for code, item in sample_targets.items()
                 if item.get("query_state") == "PASS"
             }
-            time.sleep(SAMPLE_TARGET_SECONDS)
+            time.sleep(target_seconds)
             after = {
                 code: cgroup_snapshot(
                     item["control_group"],
@@ -1408,9 +1453,11 @@ def collect() -> str:
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = build_argument_parser()
+    arguments = parser.parse_args(argv)
     try:
-        report = collect()
+        report = collect(sample_target_seconds=arguments.duration_seconds)
         path = write_report(report)
     except Exception as exc:
         print(f"ERRO: auditoria runtime não concluída ({type(exc).__name__}).", file=sys.stderr)

@@ -927,3 +927,27 @@ Os deltas por unidade são cumulativos de cgroup e podem incluir descendentes.
 Não devem ser somados aos deltas de slices/ancestrais nem interpretados como
 enforcement de IOWeight. A consulta continua somente leitura e não altera
 unidades, cgroups, controladores, catálogo ou políticas.
+
+## Janela configurável do coletor runtime 016 (2026-12-24)
+
+O coletor `tools/info/016_auditar_runtime_politica_apps_readonly.py` aceita
+`--duration-seconds SECONDS`. O padrão passou a 300 segundos (cinco minutos);
+o intervalo aceito é de 60 a 1800 segundos. A duração é validada antes de
+qualquer consulta ao host. Sem argumento, a execução usa o padrão de cinco
+minutos. O handoff deve passar explicitamente `--duration-seconds 300`.
+
+O relatório mantém `sample_target_seconds`, `sample_window_ms` e
+`unit_sample_window_ms`. A janela efetiva inclui o custo de leitura dos
+snapshots cgroup; o envelope por unidade inclui as varreduras inicial/final
+e suas consultas. Os deltas PSI `total_delta_usec` já fazem parte do
+relatório e medem a diferença do contador cumulativo entre os extremos;
+médias PSI continuam fotografias das médias móveis disponíveis no momento
+de cada snapshot.
+
+A coleta continua sendo uma comparação de dois extremos, não amostragem
+contínua nem benchmark. As unidades e OOMD são consultados depois da janela.
+Executar como usuário normal, durante uso comum e representativo do desktop;
+não gerar carga artificial nem iniciar operações apenas para produzir
+métricas. Nenhuma propriedade, unidade, cgroup, controlador, catálogo,
+drop-in ou política é alterada. A validação host da nova duração ainda
+depende do CI e de um handoff `NEXT.sh` separado.

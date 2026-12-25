@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.37  
+**Versão:** 2.38  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1023,8 +1023,8 @@ MemoryLow de 4 GiB em `user.slice`, `user-UID.slice` e
 aplicativos. Também consulta `oomctl dump` e arquivos de leitura do cgroup
 v2. Compara slices e topologia OOMD com a política aprovada; usa o matcher
 da fase 08 para verificar serviços/scopes catalogados; agrega memória, swap,
-eventos/pressão, CPU/throttling e I/O por slice e grupo. A janela curta de
-amostragem permite calcular deltas de contadores. A coleta não executa
+eventos/pressão, CPU/throttling e I/O por slice e grupo. A janela de amostragem é configurável, com padrão atual de cinco minutos,
+permitindo calcular deltas de contadores em observações mais longas. A coleta não executa
 status/dry-run dos instaladores, install, rollback, recovery, daemon-reload,
 Polkit, sudo ou controles de unidade.
 
@@ -1813,6 +1813,46 @@ iniciado pelo usuário durante uma transferência real já em andamento;
 não iniciar nem controlar a transferência pelo script. `NEXT.sh` será
 publicado em commit isolado depois deste status.
 
+### 8.66 Janela configurável da auditoria runtime 016
+
+A janela do coletor `tools/info/016_auditar_runtime_politica_apps_readonly.py`
+deixa de ser fixa em 60 segundos. A interface aceita
+`--duration-seconds SECONDS`, com padrão de 300 segundos e limites
+inclusivos de 60 a 1800 segundos. A validação ocorre antes de consultar
+o host; valores fora do intervalo, não inteiros ou booleanos fornecidos
+diretamente à função são rejeitados. O handoff de validação usa
+explicitamente `--duration-seconds 300`.
+
+O relatório mantém três campos temporais:
+- `sample_target_seconds`: duração solicitada; permanece zero se as
+  pré-condições impedirem o início da janela;
+- `sample_window_ms`: tempo efetivo entre os snapshots cgroup, incluindo
+  o custo das leituras inicial e final;
+- `unit_sample_window_ms`: envelope das varreduras inicial/final e das
+  consultas por unidade, que não são simultâneas para todas as unidades.
+
+A janela continua comparando apenas os dois extremos, sem coleta
+periódica intermediária. Deltas cumulativos de CPU, I/O, eventos de
+memória, reclaim/refault e PSI são calculados entre os snapshots válidos.
+Os campos PSI `total_delta_usec` já são emitidos pelo coletor e representam
+a diferença do contador cumulativo; médias PSI, memória corrente e swap
+continuam sendo fotografias. Inventário de unidades e consulta OOMD
+ocorrem depois da janela, não durante todo o intervalo.
+
+A janela padrão de cinco minutos melhora a oportunidade de observar
+atividade normal, mas não constitui benchmark, não mede latência percebida
+e não prova desempenho sustentado. O usuário deve iniciar a coleta durante
+uso habitual e representativo do desktop; não criar carga artificial nem
+iniciar transferências ou aplicativos apenas para produzir métricas.
+Estados MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER continuam distintos de
+zero. Deltas por unidade só são aceitos para a mesma identidade
+`InvocationID` e o mesmo `ControlGroup`.
+
+A alteração modifica apenas o coletor read-only 016, seus testes e
+documentação. Não altera catálogo, drop-ins, slices, controladores, pesos,
+unidades, cgroups ou políticas. CI e validação host desta nova interface
+permanecem pendentes neste registro; o handoff host será publicado por
+`NEXT.sh` em commit separado, somente após CI aprovada.
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2562,6 +2602,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 15. [x] Validar no host a janela-alvo de 60 segundos do coletor 016 durante uso representativo: relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`, alvo 60 s e duração efetiva 60.014 ms, RESULTADO_GLOBAL PASS e CI #203 aprovada. A amostra continua sendo observação, não benchmark nem prova de desempenho sustentado.
 16. [x] Validar no host a nova telemetria de intervalos por unidade do coletor 016. O relatório `020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt` foi coletado com janela-alvo de 60 s (`sample_window_ms=60011`) e envelope das varreduras por unidade de 60.262 ms. As varreduras `scope_baseline_scan`, `service_baseline_scan`, `scope_scan` e `service_scan` e `unit_metric_interval_state` retornaram PASS. Dezesseis unidades ativas allowlisted (quatro scopes e doze serviços) foram pareadas; não houve unidades novas, encerradas, recriadas, com mudança de grupo ou identidade não verificada. `memory.current` e uso de CPU tiveram deltas disponíveis em 16/16; `io.stat` ficou PASS em 4/16 e MISSING em 12/16, sem converter ausência em zero; contadores de throttling de CPU ficaram disponíveis em 4/16 e indisponíveis em 12/16. Não houve resets de contadores. `RESULTADO_GLOBAL: PASS`, topologia OOMD EXPECTED e políticas/alinhamento sem divergência. O relatório não escreveu nomes/IDs/caminhos nem dados de processos e confirma ausência de mudanças host. As CI #214 (handoff) e #215 (sincronização do relatório) passaram; o `NEXT.sh` foi removido no commit de encerramento.
 17. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
+18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. Código, testes e documentação foram atualizados; CI e validação host desta interface ainda pendentes.
+19. [ ] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Não executar carga artificial nem alterar a política com base apenas na coleta.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2777,5 +2819,6 @@ oomctl --no-pager dump
 | 2.35 | 24/12/2026 | Registra a validação host dos deltas por unidade no relatório 020 de 22:32:52 UTC: 16 unidades pareadas, deltas de memória/CPU 16/16, I/O 4/16 PASS e 12/16 MISSING, sem resets nem mudanças host; corrige os nomes documentados dos campos de varredura, mantém os quatro scopes não classificados sem identidade e encerra o handoff removendo NEXT.sh. CI #215 aprovada para a sincronização do relatório. |
 | 2.36 | 24/12/2026 | A pedido do usuário, condensa os registros 001–082 em um documento-base `docs/stats/001_estado_consolidado_setup.md`, preservando o histórico detalhado no Git e os relatórios em `log/`. A regra então adotada de manter apenas o 001 foi posteriormente esclarecida como incorreta e é corrigida na versão 2.37. |
 | 2.37 | 24/12/2026 | Formaliza `docs/stats/` como ciclo periódico de compactação do histórico: 001 é a consolidação-base, 002+ são registros incrementais após cada compactação; uma nova compactação incorpora o que continua relevante no 001, remove os incrementais absorvidos da árvore corrente e reinicia a numeração em 002. Alinha o protocolo raiz, READMEs e o próprio estado consolidado. |
+| 2.38 | 24/12/2026 | Torna configurável a janela do coletor runtime 016, com padrão de cinco minutos, limites de 60–1800 segundos e opção `--duration-seconds`; explicita os campos temporais, preserva os deltas PSI cumulativos existentes e atualiza testes, guias e plano de validação host. |
 
 **Fim da especificação mestre do projeto setup.**
