@@ -949,5 +949,6 @@ contínua nem benchmark. As unidades e OOMD são consultados depois da janela.
 Executar como usuário normal, durante uso comum e representativo do desktop;
 não gerar carga artificial nem iniciar operações apenas para produzir
 métricas. Nenhuma propriedade, unidade, cgroup, controlador, catálogo,
-drop-in ou política é alterada. A validação host da nova duração ainda
-depende do CI e de um handoff `NEXT.sh` separado.
+drop-in ou política é alterada. A CI #219 foi aprovada com 489 testes em Python 3.12 e 489 em Python
+3.14, `compileall` e sintaxe Bash PASS. A validação host da nova duração
+segue pendente e será executada pelo handoff `NEXT.sh` separado.

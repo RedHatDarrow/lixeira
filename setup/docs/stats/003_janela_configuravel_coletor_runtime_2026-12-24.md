@@ -36,8 +36,9 @@ artificial nem inicia operações ou aplicativos.
 
 ## Validação e próximo passo
 
-A suíte e a CI serão verificadas após o commit desta implementação.
-Nenhuma coleta host foi realizada nesta etapa. Após CI aprovada, o próximo
-commit publicará somente o handoff final `NEXT.sh`, que executará a janela
-padrão de 300 segundos. Não haverá commits enquanto a execução host e o
-relatório estiverem pendentes.
+A CI #219 (`51692130094`) concluiu com sucesso em Python 3.12 e 3.14:
+489 testes aprovados em cada versão, `compileall` e sintaxe Bash PASS.
+Nenhuma coleta host foi realizada nesta etapa. O próximo commit publica
+somente o handoff final `NEXT.sh`, que executará a janela padrão de 300
+segundos. Não haverá commits enquanto a execução host e o relatório
+estiverem pendentes.
