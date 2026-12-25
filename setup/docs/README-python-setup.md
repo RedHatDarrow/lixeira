@@ -955,27 +955,27 @@ drop-in ou política é alterada. A CI #219 foi aprovada com 489 testes em Pytho
 ## Resultado da coleta runtime com janela de cinco minutos (2026-12-24)
 
 A coleta do coletor 016 foi concluída no relatório
-\`log/info/020_auditar_runtime_politica_apps_20261225T002219_012050Z.txt\`.
+`log/info/020_auditar_runtime_politica_apps_20261225T002219_012050Z.txt`.
 O alvo foi 300 s, a janela efetiva 300.011 ms e o envelope das varreduras
 de unidades 300.292 ms; o resultado global foi PASS. As seis slices e os
 três ancestrais do system manager permaneceram alinhados. O OOMD ficou
 EXPECTED, com um monitor de memória e nenhum de swap.
 
-O \`memory.current\` do user manager caiu 5.033.734.144 bytes e o de
-\`app.slice\` caiu 5.038.612.480 bytes. Os contadores de reclaim avançaram
-5.141.764 páginas em \`pgscan\` e 5.045.527 em \`pgsteal\`; o
-\`workingset_refault_file\` avançou 3.366.292 páginas. São contadores de
+O `memory.current` do user manager caiu 5.033.734.144 bytes e o de
+`app.slice` caiu 5.038.612.480 bytes. Os contadores de reclaim avançaram
+5.141.764 páginas em `pgscan` e 5.045.527 em `pgsteal`; o
+`workingset_refault_file` avançou 3.366.292 páginas. São contadores de
 páginas e não foram convertidos em bytes. Houve +2.309 em
-\`memory.events.low\` na hierarquia do user manager, mas nenhum evento
-\`high\`, \`max\`, \`oom\` ou \`oom_kill\`. As médias PSI de memória
-terminaram em 0,0; PSI CPU \`some.avg300\` terminou em 0,14 no user
-manager e 0,10 em \`app.slice\`, com \`full.avg300\` em 0,0. Médias são
+`memory.events.low` na hierarquia do user manager, mas nenhum evento
+`high`, `max`, `oom` ou `oom_kill`. As médias PSI de memória
+terminaram em 0,0; PSI CPU `some.avg300` terminou em 0,14 no user
+manager e 0,10 em `app.slice`, com `full.avg300` em 0,0. Médias são
 fotografias de janelas móveis, não medidas diretas de responsividade.
 
 As varreduras de unidades passaram: 18 unidades ativas ao final, 17
 pareadas pela mesma identidade/ControlGroup e uma unidade nova no bucket
-graphical. \`memory.current\` e \`cpu.stat\` foram lidos em 18/18 unidades;
-\`io.stat\` foi MISSING em 18/18, sem ser convertido em zero. Quatro scopes
+graphical. `memory.current` e `cpu.stat` foram lidos em 18/18 unidades;
+`io.stat` foi MISSING em 18/18, sem ser convertido em zero. Quatro scopes
 continuaram não classificados e sem identidade; não há evidência para
 generalizar regras no TOML.
 
@@ -984,5 +984,5 @@ interface nem prova ausência/presença de lentidão percebida. Não justifica
 mudar MemoryLow, OOMD, IOWeight, IOAccounting, BFQ/IOCost ou o catálogo.
 O relatório completo, as limitações e a interpretação dos contadores estão
 em [004 — resultado da coleta runtime](stats/004_resultado_coleta_runtime_5min_2026-12-24.md).
-O handoff foi consumido; \`NEXT.sh\` foi removido e não há ação host pendente.
+O handoff foi consumido; `NEXT.sh` foi removido e não há ação host pendente.
 
