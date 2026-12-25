@@ -41,7 +41,7 @@ SLICE_PROPERTIES = (
 CGROUP_FILES = frozenset({
     "memory.current", "memory.low", "memory.swap.current", "memory.events",
     "memory.events.local", "memory.stat", "memory.pressure", "cpu.weight", "cpu.stat",
-    "cpu.pressure", "io.weight", "io.stat",
+    "cpu.pressure", "io.weight", "io.stat", "io.pressure",
 })
 DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
 FILE_FLAGS = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)

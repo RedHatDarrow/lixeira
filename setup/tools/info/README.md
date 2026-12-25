@@ -212,3 +212,15 @@ ativas; `io.stat` permaneceu MISSING em 18/18 e não foi interpretado
 como zero. Nenhuma configuração ou política foi alterada. O handoff foi
 consumido, `NEXT.sh` foi removido e não há coleta host pendente.
 
+
+
+- 020_observar_responsividade_readonly.py: observação contínua e somente
+  leitura das seis categorias fixas de slice do user manager. Padrão de
+  15 minutos com intervalo de 10 segundos; duração de 300–1800 segundos e
+  intervalo de 5–30 segundos. Lê gauges de memória/swap, eventos de memória,
+  reclaim/refault, PSI de CPU/memória/I/O, CPU e I/O. Usa a leitura cgroup
+  nofollow do coletor 016 e não enumera processos nem unidades dinâmicas.
+  O usuário pode registrar marcadores numéricos 0–3 no terminal ou encerrar
+  com q; texto livre não é preservado. Gera
+  024_observar_responsividade_<timestamp>.txt. Nenhuma configuração,
+  unidade, propriedade, cgroup, controlador, peso ou política é alterado.

@@ -986,3 +986,44 @@ O relatório completo, as limitações e a interpretação dos contadores estão
 em [004 — resultado da coleta runtime](stats/004_resultado_coleta_runtime_5min_2026-12-24.md).
 O handoff foi consumido; `NEXT.sh` foi removido e não há ação host pendente.
 
+
+
+## Avaliação observacional contínua de responsividade
+
+O coletor tools/info/020_observar_responsividade_readonly.py complementa
+a comparação de extremos do coletor 016. Ele amostra, por padrão durante
+15 minutos a cada 10 segundos, as seis categorias fixas de slice do
+user manager: ROOT, SESSION, APP, APP_GRAPHICAL, APP_INTERACTIVE e
+SESSION_GRAPHICAL. A duração pode ser configurada entre 300 e 1800 segundos;
+o intervalo, entre 5 e 30 segundos.
+
+Cada amostra lê somente arquivos cgroup v2 allowlisted: memory.current,
+memory.swap.current, memory.events e memory.events.local, memory.stat,
+memory.pressure, cpu.stat, cpu.pressure, io.pressure e io.stat. Os arquivos
+são abertos com a validação de caminho e descritores nofollow do coletor 016.
+Os relatórios usam o prefixo 024_observar_responsividade_<timestamp>.txt e
+contêm série temporal por grupo, estados de leitura e deltas entre amostras
+consecutivas.
+
+Durante a janela, o usuário pode registrar sua percepção no próprio
+terminal com uma linha numérica seguida de Enter: 0 (normal), 1 (pequeno
+atraso), 2 (lentidão perceptível) ou 3 (travamento severo). A linha q
+encerra a janela antecipadamente. Somente o código, tempo transcorrido e
+índice da última amostra são preservados; texto livre é descartado. Não há
+captura global de teclado, enumeração de processos ou coleta de nomes
+dinâmicos.
+
+O coletor consulta propriedades/slices e OOMD antes e depois da janela,
+sem alterar o estado do host. A série não é benchmark nem mede FPS, frame
+time ou latência da interface. PSI avg10/avg300 são médias móveis; deltas
+de PSI total, eventos, CPU, I/O e reclaim/refault são intervalos entre
+amostras. memory.current/swap são fotografias; memory.stat permanece em
+páginas. Métricas de pais e filhos podem se sobrepor e não devem ser somadas.
+Estados MISSING/UNAVAILABLE/INVALID não são convertidos em zero.
+
+A coleta deve ocorrer durante uso habitual e representativo do desktop,
+sem gerar carga artificial nem iniciar operações apenas para produzir
+métricas. COMPLETE indica que a janela e as verificações estruturais
+terminaram; não significa que a experiência foi responsiva nem que uma
+coincidência entre pressão e marcador prove causalidade. Nenhuma política,
+catálogo, drop-in, unidade, cgroup, controlador ou peso é modificado.

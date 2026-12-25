@@ -97,6 +97,9 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.read_cgroup_file("/user.slice/user-1000.slice", "cmdline")
 
+    def test_io_pressure_is_in_the_cgroup_read_allowlist(self) -> None:
+        self.assertIn("io.pressure", MODULE.CGROUP_FILES)
+
     def test_event_cpu_and_io_parsers_discard_unrecognized_fields(self) -> None:
         events = MODULE.parse_event_counters("low 1\nhigh 2\nmax 3\noom 4\noom_kill 5\n")
         self.assertEqual(events, {"low": 1, "high": 2, "max": 3, "oom": 4, "oom_kill": 5})

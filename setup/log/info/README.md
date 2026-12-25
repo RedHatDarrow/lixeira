@@ -276,3 +276,20 @@ foi removido no commit de encerramento. Os nomes reais dos campos de
 varredura são os listados acima; os prefixos alternativos citados em
 descrições anteriores não correspondem ao schema emitido pelo coletor.
 
+
+
+O coletor 020 gera 024_observar_responsividade_<timestamp>.txt. A série
+temporal usa uma linha por amostra e por grupo fixo (user manager, session,
+app, app-graphical, app-interactive e session-graphical). Registra estados
+de leitura, fotografias memory.current/swap, médias PSI e deltas entre
+amostras de PSI total, memory.events, memory.stat, cpu.stat e io.stat.
+io.pressure, io.stat e demais métricas indisponíveis permanecem
+MISSING/UNAVAILABLE/INVALID, nunca zero implícito.
+
+Marcadores 0–3 são categorias numéricas voluntárias de percepção (normal,
+pequeno atraso, lentidão perceptível, travamento severo). O relatório
+registra somente código, tempo transcorrido e índice de amostra; não grava
+texto livre nem captura teclas fora do terminal do coletor. q encerra a
+janela, deixando-a identificada como parcial. O relatório não mede latência
+objetiva, FPS ou frame time e não permite inferir causalidade entre pressão
+e lentidão percebida. A coleta não altera a configuração do host.

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.38  
+**Versão:** 2.39  
 **Data:** 24/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -1855,6 +1855,50 @@ unidades, cgroups ou políticas. A CI #219 (`51692130094`) foi aprovada:
 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash
 PASS. A validação host da janela padrão de 300 segundos continua pendente;
 o handoff read-only é publicado em commit isolado por `NEXT.sh`.
+### 8.67 Observação contínua e anotada de responsividade
+
+Foi implementado tools/info/020_observar_responsividade_readonly.py
+para observar sinais de pressão ao longo do uso cotidiano, complementando
+a comparação de dois extremos do coletor 016. A janela padrão é de
+900 segundos, amostrada a cada 10 segundos; os limites aceitos são
+300–1800 segundos para duração e 5–30 segundos para intervalo. A validação
+dos argumentos ocorre antes das consultas ao host.
+
+Cada ciclo amostra somente seis categorias de cgroup obtidas por
+systemctl show: ROOT, SESSION, APP, APP_GRAPHICAL, APP_INTERACTIVE e
+SESSION_GRAPHICAL. Os caminhos concretos são mantidos apenas em memória e
+validados pelo leitor nofollow do coletor 016. A allowlist de arquivos inclui
+memory.current, memory.swap.current, memory.events, memory.events.local,
+memory.stat, memory.pressure, cpu.stat, cpu.pressure, io.pressure e io.stat.
+O relatório contém séries temporais com categorias fixas, estados de leitura,
+gauges, médias PSI e deltas entre amostras consecutivas. Leituras ausentes,
+inválidas ou inseguras não são convertidas em zero.
+
+O usuário pode inserir no terminal os marcadores numéricos 0–3: normal,
+pequeno atraso, lentidão perceptível ou travamento severo. Cada registro
+contém somente o código, tempo transcorrido e índice da última amostra.
+Texto livre é descartado; não há captura global de teclado ou enumeração
+de processos. A linha q encerra a janela e o relatório identifica a execução
+como parcial. O relatório usa o prefixo
+024_observar_responsividade_<timestamp>.txt e modo 0600.
+
+O coletor verifica propriedades das slices, ancestrais MemoryLow e topologia
+OOMD antes e depois da janela. A execução é somente leitura: não executa
+install, rollback, recovery, daemon-reload, set-property, comandos de
+controle, alteração de cgroup, controlador, peso, catálogo ou política.
+O estado COMPLETE significa apenas que a amostragem e as verificações
+estruturais terminaram. Não é benchmark, não mede latência objetiva, FPS
+ou frame time, e não prova causalidade entre PSI/reclaim/refault e marcadores
+subjetivos. A coleta deve ocorrer durante uso habitual e representativo,
+sem carga artificial.
+
+A allowlist cgroup do coletor 016 foi estendida para permitir a leitura
+adicional de io.pressure; a coleta 016 existente não passa a ler esse
+arquivo nem altera seu relatório. O handoff host de 020 depende de CI
+aprovada e será publicado em commit isolado como último commit antes da
+execução pelo usuário.
+
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2605,7 +2649,8 @@ A instalação fase 09 e a auditoria runtime pós-instalação estão concluída
 16. [x] Validar no host a nova telemetria de intervalos por unidade do coletor 016. O relatório `020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt` foi coletado com janela-alvo de 60 s (`sample_window_ms=60011`) e envelope das varreduras por unidade de 60.262 ms. As varreduras `scope_baseline_scan`, `service_baseline_scan`, `scope_scan` e `service_scan` e `unit_metric_interval_state` retornaram PASS. Dezesseis unidades ativas allowlisted (quatro scopes e doze serviços) foram pareadas; não houve unidades novas, encerradas, recriadas, com mudança de grupo ou identidade não verificada. `memory.current` e uso de CPU tiveram deltas disponíveis em 16/16; `io.stat` ficou PASS em 4/16 e MISSING em 12/16, sem converter ausência em zero; contadores de throttling de CPU ficaram disponíveis em 4/16 e indisponíveis em 12/16. Não houve resets de contadores. `RESULTADO_GLOBAL: PASS`, topologia OOMD EXPECTED e políticas/alinhamento sem divergência. O relatório não escreveu nomes/IDs/caminhos nem dados de processos e confirma ausência de mudanças host. As CI #214 (handoff) e #215 (sincronização do relatório) passaram; o `NEXT.sh` foi removido no commit de encerramento.
 17. [ ] Especificar e executar a etapa 10 de integração/validação de launchers somente onde as evidências de unidade/cgroup apontarem uma lacuna. Preservar os mecanismos nativos e o classificador central TOML + systemd.
 18. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host permanece pendente.
-19. [ ] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Não executar carga artificial nem alterar a política com base apenas na coleta.
+19. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
+20. [ ] Executar a observação contínua do coletor 020 durante uso habitual do desktop, com marcadores subjetivos numéricos voluntários. Correlacionar PSI, reclaim/refault, swap, CPU e I/O com os intervalos anotados; não inferir causalidade nem alterar políticas sem evidência convergente.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2822,5 +2867,6 @@ oomctl --no-pager dump
 | 2.36 | 24/12/2026 | A pedido do usuário, condensa os registros 001–082 em um documento-base `docs/stats/001_estado_consolidado_setup.md`, preservando o histórico detalhado no Git e os relatórios em `log/`. A regra então adotada de manter apenas o 001 foi posteriormente esclarecida como incorreta e é corrigida na versão 2.37. |
 | 2.37 | 24/12/2026 | Formaliza `docs/stats/` como ciclo periódico de compactação do histórico: 001 é a consolidação-base, 002+ são registros incrementais após cada compactação; uma nova compactação incorpora o que continua relevante no 001, remove os incrementais absorvidos da árvore corrente e reinicia a numeração em 002. Alinha o protocolo raiz, READMEs e o próprio estado consolidado. |
 | 2.38 | 24/12/2026 | Torna configurável a janela do coletor runtime 016, com padrão de cinco minutos, limites de 60–1800 segundos e opção `--duration-seconds`; explicita os campos temporais, preserva os deltas PSI cumulativos existentes e atualiza testes/guias. CI #219 aprovada (489 testes em Python 3.12/3.14, compileall e Bash PASS); validação host pendente. |
+| 2.39 | 24/12/2026 | Valida a janela padrão de cinco minutos do coletor 016 no host (registro 004) e prepara o coletor read-only 020 para observação contínua de responsividade por slice, com PSI CPU/memória/I/O, reclaim/refault, swap, deltas entre amostras e marcadores subjetivos numéricos sem texto livre. CI e handoff host pendentes nesta revisão. |
 
 **Fim da especificação mestre do projeto setup.**
