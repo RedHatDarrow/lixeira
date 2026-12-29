@@ -48,3 +48,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/034_diagnostico_diretorios_prova_app_scope.md](stats/034_diagnostico_diretorios_prova_app_scope.md): registra o relatório 028 BLOCKED por diretório não vazio e prepara inspeção sanitizada somente leitura antes de nova tentativa.
 
 - [stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md](stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md): corrige os defeitos encontrados pela CI #274 no coletor read-only 024; nova CI pendente.
+
+- [stats/036_correcao_ci_anchor_regex_coletor_app_scope.md](stats/036_correcao_ci_anchor_regex_coletor_app_scope.md): corrige o anchor final das regex dinâmicas e o alias de módulo dos testes após a CI #275.

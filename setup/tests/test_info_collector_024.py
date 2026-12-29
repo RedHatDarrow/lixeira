@@ -30,12 +30,12 @@ class ProbeDirectoryTests(unittest.TestCase):
    (systemd_dir/"app-scopeprobe-interactive-.scope.d/90-cachyos-app-policy.conf").touch()
    dynamic=systemd_dir/"app-scopeprobe-generic-0123456789ab.scope.d"; dynamic.mkdir()
    (dynamic/"private-leftover.conf").touch()
-   old_home,old_systemd=MODULE.HOME,MODULE.SYSTEMD_DIR
+   old_home,old_systemd=M.HOME,M.SYSTEMD_DIR
    try:
-    MODULE.HOME=home; MODULE.SYSTEMD_DIR=systemd_dir
-    data=MODULE.collect(); report=MODULE.render(data,"2026-12-29T00:00:00+00:00")
+    M.HOME=home; M.SYSTEMD_DIR=systemd_dir
+    data=M.collect(); report=M.render(data,"2026-12-29T00:00:00+00:00")
    finally:
-    MODULE.HOME,MODULE.SYSTEMD_DIR=old_home,old_systemd
+    M.HOME,M.SYSTEMD_DIR=old_home,old_systemd
    self.assertEqual(data["generic_scope_dropin_state"],"NONEMPTY")
    self.assertEqual(data["generic_scope_dropin_expected_file_state"],"ABSENT")
    self.assertEqual(data["dynamic_generic_unit_nonempty"],1)

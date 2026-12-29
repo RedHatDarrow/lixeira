@@ -17,9 +17,9 @@ FIXED=(
  ("interactive_override","app-scopeprobe-interactive-.scope.d","90-cachyos-app-policy.conf"),
 )
 DYNAMIC=(
- ("generic_unit",re.compile(r"app-scopeprobe-generic-[0-9a-f]{12}\.scope\.d\\Z")),
- ("interactive_unit",re.compile(r"app-scopeprobe-interactive-[0-9a-f]{12}\.scope\.d\\Z")),
- ("control_unit",re.compile(r"scopeprobe-control-[0-9a-f]{12}\.scope\.d\\Z")),
+ ("generic_unit",re.compile(r"app-scopeprobe-generic-[0-9a-f]{12}\.scope\.d\Z")),
+ ("interactive_unit",re.compile(r"app-scopeprobe-interactive-[0-9a-f]{12}\.scope\.d\Z")),
+ ("control_unit",re.compile(r"scopeprobe-control-[0-9a-f]{12}\.scope\.d\Z")),
 )
 
 def state(path,target=None):
