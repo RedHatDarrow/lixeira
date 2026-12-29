@@ -25,11 +25,9 @@ MAX_OUTPUT_BYTES = 512 * 1024
 MAX_SCOPE_CANDIDATES = 128
 MAX_PROC_ENTRIES = 32768
 MAX_PROC_FILE_BYTES = 8192
-MAX_TERMINAL_LABELS = 12
 
 DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
 UNIT_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.scope\Z")
-COMM_LABEL_RE = re.compile(r"[A-Za-z0-9_.+-]{1,15}\Z")
 
 SCOPE_PROPERTIES = ("Id", "ActiveState", "ControlGroup", "Slice", "ManagedOOMPreference")
 REQUIRED_SCOPE_PROPERTIES = ("Id", "ActiveState", "ControlGroup")
@@ -55,6 +53,12 @@ QUERY_FAILURE_STATS = {
     "NOT_ACTIVE": "scope_query_not_active_total",
 }
 POLICY_QUERY_STATES = {"READY", "AMBIGUOUS", "CONTROL_GROUP_INVALID"}
+UNIT_FAMILY_PREFIXES = (
+    ("APP_MANAGER_FUSE_RUNTIME", ("uruntime-fuse-AppManager-",)),
+    ("APP_MANAGER_RUNTIME", ("uruntime-AppManager-",)),
+    ("DESKTOP_PLUS", (r"app-desktop\x2dplus-", "app-desktop-plus-")),
+    ("TMUX_SPAWN", ("tmux-spawn-",)),
+)
 ASSOCIATION_BUCKETS = ("WITH_PROCESS", "WITHOUT_PROCESS", "AMBIGUOUS", "UNVERIFIED")
 
 
@@ -82,7 +86,6 @@ class ProcessAssociation:
     pid: int
     starttime: int
     unit: str
-    comm_label: str
 
 
 def load_collector(path: Path, module_name: str) -> Any:
@@ -231,6 +234,30 @@ def safe_slice_label(value: str | None) -> str:
 def oom_label(code: str) -> str:
     reverse = {value: key for key, value in OOM_CODES.items()}
     return reverse.get(code, code)
+
+
+def unit_family_code(unit: str) -> str:
+    """Map dynamic unit identifiers to fixed, non-identifying family labels."""
+    for code, prefixes in UNIT_FAMILY_PREFIXES:
+        if unit.startswith(prefixes):
+            return code
+    if unit.startswith("app-"):
+        return "APP_OTHER"
+    if unit.startswith("uruntime-"):
+        return "URUNTIME_OTHER"
+    if unit.startswith("tmux-"):
+        return "TMUX_OTHER"
+    return "OTHER"
+
+
+def unit_prefix_code(unit: str) -> str:
+    if unit.startswith("app-"):
+        return "APP"
+    if unit.startswith("uruntime-"):
+        return "URUNTIME"
+    if unit.startswith("tmux-"):
+        return "TMUX"
+    return "OTHER"
 
 
 def parse_control_group(value: str, uid: int, unit: str) -> tuple[str, ...] | None:
@@ -407,7 +434,6 @@ def empty_proc_stats() -> dict[str, int]:
         "proc_matching_processes_total",
         "proc_matching_process_stat_read_failed_total",
         "proc_matching_process_stat_invalid_total",
-        "proc_matching_process_comm_read_failed_total",
         "proc_matching_process_identity_changed_total",
         "proc_matching_process_cgroup_changed_total",
         "proc_matching_process_ambiguous_total",
@@ -417,10 +443,6 @@ def empty_proc_stats() -> dict[str, int]:
 
 def path_matches_scope(process_path: tuple[str, ...], scope_path: tuple[str, ...]) -> bool:
     return len(process_path) >= len(scope_path) and process_path[:len(scope_path)] == scope_path
-
-
-def safe_comm_label(value: str) -> str:
-    return value if COMM_LABEL_RE.fullmatch(value) else "LABEL_NOT_DISPLAYED"
 
 
 def scan_proc_once(
@@ -496,10 +518,6 @@ def scan_proc_once(
                     else:
                         stats["proc_matching_process_stat_invalid_total"] += 1
                     continue
-                comm_state, comm = PROC_AUDIT.read_proc_file(pid_fd, "comm")
-                if comm_state != "PASS":
-                    stats["proc_matching_process_comm_read_failed_total"] += 1
-                    continue
                 after_cgroup_state, after_cgroup_text = PROC_AUDIT.read_proc_file(pid_fd, "cgroup")
                 after_parts = PROC_AUDIT.parse_proc_cgroup(after_cgroup_text) if after_cgroup_state == "PASS" else None
                 after_state, after_text = PROC_AUDIT.read_proc_file(pid_fd, "stat")
@@ -516,7 +534,6 @@ def scan_proc_once(
                         pid=pid,
                         starttime=int(before["starttime"]),
                         unit=item.unit,
-                        comm_label=safe_comm_label(comm),
                     )
                 )
                 stats["proc_matching_processes_total"] += 1
@@ -580,6 +597,29 @@ def scope_policy_summary(candidates: list[ScopeCandidate]) -> dict[str, Any]:
     }
 
 
+def render_candidate_details(
+    candidates: list[ScopeCandidate],
+    observations: list[ProcessAssociation],
+) -> list[str]:
+    """Link anonymous candidate ordinals to fixed family/policy/process buckets."""
+    process_counts: dict[str, set[tuple[int, int]]] = {}
+    for item in observations:
+        process_counts.setdefault(item.unit, set()).add((item.pid, item.starttime))
+    lines = [f"scope_candidate_details_total: {len(candidates)}"]
+    for index, item in enumerate(candidates, start=1):
+        has_policy = item.query_state in POLICY_QUERY_STATES
+        slice_value = item.slice_code if has_policy else "UNAVAILABLE"
+        oom_value = item.oom_code if has_policy else "UNAVAILABLE"
+        lines.append(
+            f"scope_candidate_{index:02d}: "
+            f"family={unit_family_code(item.unit)},"
+            f"prefix={unit_prefix_code(item.unit)},"
+            f"query={item.query_state},slice={slice_value},oom={oom_value},"
+            f"processes={len(process_counts.get(item.unit, set()))}"
+        )
+    return lines
+
+
 def render_report(
     *,
     collected_at: str,
@@ -615,6 +655,9 @@ def render_report(
         lines.append(f"{key}: {value}")
     lines.extend([
         "",
+        "DETALHES ANÔNIMOS POR CANDIDATO",
+        *render_candidate_details(candidates, observations),
+        "",
         "POLÍTICA EFETIVA DOS SCOPES — SOMENTE BUCKETS FIXOS",
         "scope_policy_slice_distribution: " + ",".join(
             f"{bucket}={policy['slice_counts'][bucket]}" for bucket in SLICE_BUCKETS
@@ -640,6 +683,8 @@ def render_report(
         "",
         "PRIVACIDADE E ESCOPO",
         "unit_names_written: NO",
+        "unit_family_codes_persisted_as_fixed_categories: YES",
+        "per_report_candidate_ordinals_written: YES",
         "process_comm_labels_written: NO",
         "pids_ppids_or_starttimes_written: NO",
         "control_group_paths_or_user_ids_written: NO",
@@ -656,56 +701,13 @@ def render_report(
         "- Para unidades app-*, a linha app_prefix compara a política efetiva observada com graphical/none, sem presumir que a regra genérica de scopes já esteja instalada.",
         "- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.",
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
-        "- O campo comm é curto, pode ser truncado ou alterado pela aplicação e não identifica necessariamente o produto ou sua finalidade.",
-        "- Nomes de unidade, Slice validada e rótulos comm aparecem somente no terminal local interativo; nunca são gravados.",
-        "- Falhas de consulta são classificadas por códigos fixos; a unidade validada e o motivo aparecem somente no terminal local, nunca a saída bruta.",
+        "- Cada candidato é identificado no relatório por ordinal local à coleta e família/prefixo allowlisted, sem nome dinâmico.",
+        "- Família, estado da consulta, Slice/OOM categorizados e quantidade de processos ficam vinculados ao mesmo ordinal.",
+        "- O relatório é suficiente para revisão remota; não é necessário transcrever saída do terminal e nenhuma saída bruta é persistida.",
         "- Scopes sem processo associado, caminhos duplicados ou falhas permanecem sem atribuição.",
         "- Nenhuma associação autoriza automaticamente mudança em data/app-policy.toml.",
         "",
     ])
-    return "\n".join(lines)
-
-
-def render_terminal_candidates(
-    candidates: list[ScopeCandidate],
-    observations: list[ProcessAssociation],
-) -> str:
-    by_unit: dict[str, set[str]] = {}
-    for item in observations:
-        by_unit.setdefault(item.unit, set()).add(item.comm_label)
-    lines = [
-        "SCOPES DESCONHECIDOS — DETALHES SOMENTE NESTE TERMINAL; NÃO SÃO GRAVADOS",
-        "Slice e ManagedOOMPreference são efetivas; comm não garante identidade do aplicativo.",
-    ]
-    displayable = [
-        item for item in candidates
-        if item.query_state in POLICY_QUERY_STATES
-        or item.query_state in QUERY_FAILURE_STATS
-    ]
-    if not displayable:
-        lines.append("Nenhum scope não classificado pôde ser correlacionado nesta fotografia.")
-    for item in displayable:
-        if item.query_state in QUERY_FAILURE_STATS:
-            lines.append(
-                f"scope={item.unit} | consulta={item.query_state} "
-                "| propriedades/política indisponíveis; saída bruta omitida"
-            )
-            continue
-        labels = sorted(by_unit.get(item.unit, set()))
-        shown = labels[:MAX_TERMINAL_LABELS]
-        label_text = ", ".join(shown) if shown else "nenhum processo associado"
-        if len(labels) > MAX_TERMINAL_LABELS:
-            label_text += ", …"
-        lines.append(
-            f"scope={item.unit} | Slice={item.slice_label} "
-            f"| ManagedOOMPreference={oom_label(item.oom_code)} "
-            f"| query={item.query_state} "
-            f"| processos={len([x for x in observations if x.unit == item.unit])} "
-            f"| comm={label_text}"
-        )
-    ambiguous = sum(item.query_state == "AMBIGUOUS" for item in candidates)
-    if ambiguous:
-        lines.append(f"Scopes com ControlGroup ambíguo: {ambiguous} (não associados).")
     return "\n".join(lines)
 
 
@@ -797,8 +799,6 @@ def main() -> int:
     except Exception as exc:
         print(f"ERRO: auditoria de scopes não concluída ({type(exc).__name__}).", file=sys.stderr)
         return 1
-    if sys.stdout.isatty():
-        print(render_terminal_candidates(candidates, observations))
     print(f"Relatório sanitizado criado: {path.relative_to(PROJECT_ROOT).as_posix()}")
     print("Nenhum processo, unidade, cgroup, catálogo ou configuração foi controlado.")
     return 0 if "RESULTADO_GLOBAL: PASS" in report else 1

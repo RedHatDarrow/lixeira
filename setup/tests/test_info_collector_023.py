@@ -129,7 +129,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
 
     def test_query_failure_reason_is_fixed_and_scope_identity_is_terminal_only(self):
         uid = os.getuid()
-        unit = "app-private-app-123.scope"
+        unit = "uruntime-AppManager-1471.scope"
         listing = f"{unit} loaded active running unknown description\\n"
         failure_output = "Failed to get properties: private bus diagnostic"
         with patch.object(MODULE, "run_command", side_effect=[
@@ -144,9 +144,6 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(candidates[0].query_state, "COMMAND_NONZERO_EXIT")
         self.assertEqual(stats["scope_query_failed_total"], 1)
         self.assertEqual(stats["scope_query_command_nonzero_exit_total"], 1)
-        terminal = MODULE.render_terminal_candidates(candidates, [])
-        self.assertIn(unit, terminal)
-        self.assertIn("consulta=COMMAND_NONZERO_EXIT", terminal)
         scope_stats = {
             "scope_units_listed_total": 1,
             "scope_known_allowlist_total": 0,
@@ -173,6 +170,11 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
             observations=[],
         )
         self.assertIn("scope_query_failed_total: 1", report)
+        self.assertIn(
+            "scope_candidate_01: family=APP_MANAGER_RUNTIME,prefix=URUNTIME,"
+            "query=COMMAND_NONZERO_EXIT,slice=UNAVAILABLE,oom=UNAVAILABLE,processes=0",
+            report,
+        )
         self.assertNotIn(unit, report)
         self.assertNotIn(failure_output, report)
 
@@ -236,9 +238,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(state, "PASS")
         self.assertEqual(len(observations), 2)
         self.assertEqual({item.unit for item in observations}, {unit})
-        self.assertEqual({item.comm_label for item in observations}, {"demo-app", "helper"})
         self.assertEqual(stats["proc_matching_processes_total"], 2)
-        self.assertEqual(stats["proc_matching_process_comm_read_failed_total"], 0)
 
     def test_proc_scan_rejects_process_if_cgroup_is_outside_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -263,7 +263,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         candidates = [
             MODULE.ScopeCandidate(private_unit, group, "READY", "APP", "NONE", "app.slice")
         ]
-        observations = [MODULE.ProcessAssociation(987654, 123456, private_unit, "private-app")]
+        observations = [MODULE.ProcessAssociation(987654, 123456, private_unit)]
         scope_stats = {
             "scope_units_listed_total": 1,
             "scope_known_allowlist_total": 0,
@@ -294,28 +294,23 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertIn("scope_policy_oom_distribution: NONE=1", report)
         self.assertIn("scope_app_prefix_total: 1", report)
         self.assertIn("scope_app_prefix_other_policy_total: 1", report)
+        self.assertIn(
+            "scope_candidate_01: family=APP_OTHER,prefix=APP,query=READY,slice=APP,oom=NONE,processes=1",
+            report,
+        )
+        self.assertIn("unit_family_codes_persisted_as_fixed_categories: YES", report)
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         for private_value in ("987654", "123456", "private-app", private_unit, "user-1000", "/user.slice", "ControlGroup="):
             self.assertNotIn(private_value, report)
 
-    def test_terminal_view_is_local_only_and_sanitizes_process_labels(self):
-        unit = "app-private-app-123.scope"
-        group = ("user.slice", "user-1000.slice", "user@1000.service", "app.slice", unit)
-        candidates = [
-            MODULE.ScopeCandidate(unit, group, "READY", "APP", "NONE", "app.slice")
-        ]
-        observations = [
-            MODULE.ProcessAssociation(99, 100, unit, "safe-app"),
-            MODULE.ProcessAssociation(100, 101, unit, "LABEL_NOT_DISPLAYED"),
-        ]
-        terminal = MODULE.render_terminal_candidates(candidates, observations)
-        self.assertIn(unit, terminal)
-        self.assertIn("safe-app", terminal)
-        self.assertIn("Slice=app.slice", terminal)
-        self.assertIn("ManagedOOMPreference=none", terminal)
-        self.assertIn("LABEL_NOT_DISPLAYED", terminal)
-        self.assertNotIn("99", terminal)
-        self.assertNotIn("/user.slice", terminal)
+    def test_unit_family_codes_are_fixed_and_cover_known_families(self):
+        self.assertEqual(MODULE.unit_family_code(r"app-desktop\x2dplus-915184.scope"), "DESKTOP_PLUS")
+        self.assertEqual(MODULE.unit_family_code("uruntime-AppManager-1471.scope"), "APP_MANAGER_RUNTIME")
+        self.assertEqual(MODULE.unit_family_code("uruntime-fuse-AppManager-1471.scope"), "APP_MANAGER_FUSE_RUNTIME")
+        self.assertEqual(MODULE.unit_family_code("tmux-spawn-123.scope"), "TMUX_SPAWN")
+        self.assertEqual(MODULE.unit_family_code("app-private.scope"), "APP_OTHER")
+        self.assertEqual(MODULE.unit_family_code("unknown-private.scope"), "OTHER")
+        self.assertEqual(MODULE.unit_prefix_code("uruntime-AppManager-1471.scope"), "URUNTIME")
 
     def test_policy_buckets_never_persist_or_display_unsafe_values(self):
         self.assertEqual(MODULE.slice_code("app.slice"), "APP")
@@ -354,11 +349,6 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(summary["app_prefix_total"], 2)
         self.assertEqual(summary["app_prefix_graphical_none_total"], 1)
         self.assertEqual(summary["app_prefix_other_policy_total"], 1)
-
-    def test_invalid_process_comm_is_not_displayed_as_supplied(self):
-        self.assertEqual(MODULE.safe_comm_label("private app"), "LABEL_NOT_DISPLAYED")
-        self.assertEqual(MODULE.safe_comm_label("safe_name-1"), "safe_name-1")
-        self.assertEqual(MODULE.safe_comm_label("line\nbreak"), "LABEL_NOT_DISPLAYED")
 
     def test_report_writer_is_private_unique_and_rejects_symlink_path(self):
         with tempfile.TemporaryDirectory() as temporary:
