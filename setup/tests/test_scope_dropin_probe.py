@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import tempfile
@@ -45,12 +46,18 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             patch.object(MODULE, "user_unit_path_present", return_value=True),
             patch.object(MODULE, "query_unit", side_effect=fake_query),
             patch.object(MODULE, "capture_active_app_scope_state", return_value={}),
+            patch.object(
+                MODULE,
+                "inspect_generic_scope_directory",
+                return_value=MODULE.GenericScopeDirectorySnapshot("ABSENT", None, None, None, None),
+            ),
         ):
             result = MODULE.preflight()
 
         self.assertEqual(result[0:3], (commands["systemctl"], commands["systemd-run"], commands["sleep"]))
         self.assertEqual(result[4], {})
         self.assertEqual(result[5], 262)
+        self.assertEqual(result[6].directory_state, "ABSENT")
         self.assertFalse(hasattr(MODULE, "read_confirmation"))
         self.assertFalse(hasattr(MODULE, "open_controlling_tty"))
 
@@ -139,6 +146,96 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertTrue(all(value == "PASS" for value in MODULE.evaluate_negative_control(props, generic, specific).values()))
         props["DropInPaths"] = generic
         self.assertEqual(MODULE.evaluate_negative_control(props, generic, specific)["non_app_excludes_generic_dropin"], "FAIL")
+
+    def test_probe_oomd_payload_matches_phase06_source(self) -> None:
+        phase06 = PROJECT / "src" / "06_oomd_tuning.py"
+        module = ast.parse(phase06.read_text(encoding="utf-8"))
+        value = next(
+            node.value
+            for node in module.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "SCOPE_CONTENT" for target in node.targets)
+        )
+        self.assertEqual(MODULE.OOMD_SCOPE_CONTENT, ast.literal_eval(value))
+
+    def test_generic_directory_accepts_only_exact_managed_oomd_dropin(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "app-.scope.d"
+            directory.mkdir()
+            managed = directory / MODULE.OOMD_SCOPE_FILE
+            managed.write_text(MODULE.OOMD_SCOPE_CONTENT, encoding="utf-8")
+            managed.chmod(0o644)
+
+            snapshot = MODULE.inspect_generic_scope_directory(directory)
+            self.assertEqual(snapshot.directory_state, "OOMD_ONLY")
+            self.assertIsNotNone(snapshot.oomd_identity)
+
+            probe_file = directory / MODULE.GENERIC_FILE
+            probe_file.write_text("[Scope]\\nSlice=app-graphical.slice\\n", encoding="utf-8")
+            self.assertTrue(
+                MODULE.generic_scope_snapshot_matches(
+                    snapshot, path=directory, allow_probe_dropin=True
+                )
+            )
+            self.assertFalse(
+                MODULE.generic_scope_snapshot_matches(snapshot, path=directory)
+            )
+            probe_file.unlink()
+            self.assertTrue(
+                MODULE.generic_scope_snapshot_matches(snapshot, path=directory)
+            )
+            self.assertEqual(managed.read_text(encoding="utf-8"), MODULE.OOMD_SCOPE_CONTENT)
+
+    def test_generic_directory_rejects_unknown_entries_and_changed_oomd_content(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "app-.scope.d"
+            directory.mkdir()
+            managed = directory / MODULE.OOMD_SCOPE_FILE
+            managed.write_text(MODULE.OOMD_SCOPE_CONTENT, encoding="utf-8")
+            managed.chmod(0o644)
+            (directory / "unknown.conf").write_text("external", encoding="utf-8")
+            with self.assertRaises(MODULE.ProbeFailure):
+                MODULE.inspect_generic_scope_directory(directory)
+            (directory / "unknown.conf").unlink()
+            managed.write_text("[Scope]\\nManagedOOMPreference=kill\\n", encoding="utf-8")
+            with self.assertRaises(MODULE.ProbeFailure):
+                MODULE.inspect_generic_scope_directory(directory)
+
+    def test_generic_directory_snapshot_detects_replaced_managed_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "app-.scope.d"
+            directory.mkdir()
+            managed = directory / MODULE.OOMD_SCOPE_FILE
+            managed.write_text(MODULE.OOMD_SCOPE_CONTENT, encoding="utf-8")
+            managed.chmod(0o644)
+            snapshot = MODULE.inspect_generic_scope_directory(directory)
+            replacement = directory / "replacement.conf"
+            replacement.write_text(MODULE.OOMD_SCOPE_CONTENT, encoding="utf-8")
+            replacement.chmod(0o644)
+            replacement.replace(managed)
+            self.assertFalse(
+                MODULE.generic_scope_snapshot_matches(snapshot, path=directory)
+            )
+
+    def test_absent_generic_directory_stays_absent_after_probe_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "app-.scope.d"
+            snapshot = MODULE.inspect_generic_scope_directory(directory)
+            directory.mkdir()
+            (directory / MODULE.GENERIC_FILE).write_text(
+                "[Scope]\\nSlice=app-graphical.slice\\n", encoding="utf-8"
+            )
+            self.assertTrue(
+                MODULE.generic_scope_snapshot_matches(
+                    snapshot, path=directory, allow_probe_dropin=True
+                )
+            )
+            (directory / MODULE.GENERIC_FILE).unlink()
+            directory.rmdir()
+            self.assertTrue(MODULE.generic_scope_snapshot_matches(snapshot, path=directory))
 
     def test_directory_state_distinguishes_missing_and_empty(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

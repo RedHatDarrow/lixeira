@@ -7,6 +7,7 @@ systemd properties, and removes only objects whose identities still match.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import secrets
@@ -14,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,21 @@ GENERIC_DIR = SYSTEMD_DIR / "app-.scope.d"
 OVERRIDE_DIR = SYSTEMD_DIR / "app-scopeprobe-interactive-.scope.d"
 GENERIC_FILE = "10-cachyos-app-defaults.conf"
 OVERRIDE_FILE = "90-cachyos-app-policy.conf"
+OOMD_SCOPE_FILE = "10-desktop-oomd-defaults.conf"
+OOMD_SCOPE_CONTENT = """[Scope]
+# App scopes remain eligible below the app.slice monitor, but are not monitored separately.
+ManagedOOMSwap=auto
+ManagedOOMMemoryPressure=auto
+"""
+MAX_MANAGED_DROPIN_BYTES = 4096
+
+@dataclass(frozen=True)
+class GenericScopeDirectorySnapshot:
+    directory_state: str
+    directory_identity: tuple[int, int] | None
+    oomd_identity: tuple[int, int] | None
+    oomd_metadata: tuple[int, int, int, int, int] | None
+    oomd_sha256: str | None
 MINIMUM_SYSTEMD_CLI_MAJOR = 248
 SCOPE_SECONDS = "45"
 PROPERTY_LIST = "Id,LoadState,ActiveState,Slice,ManagedOOMPreference,DropInPaths"
@@ -125,6 +142,157 @@ def directory_state(path: Path) -> str:
     except OSError as exc:
         raise ProbeFailure("PROBE_DIRECTORY_INSPECTION_FAILED") from exc
     return "EMPTY"
+
+
+def inspect_generic_scope_directory(
+    path: Path = GENERIC_DIR, *, allow_probe_dropin: bool = False
+) -> GenericScopeDirectorySnapshot:
+    """Accept only an empty directory or the exact phase-06 OOMD drop-in.
+
+    The OOMD file is never owned by this probe. Its bytes are checked against
+    phase 06's SCOPE_CONTENT and its inode/metadata/hash are retained in memory
+    so the probe can prove that it survived both daemon reloads and cleanup.
+    """
+    try:
+        initial = path.lstat()
+    except FileNotFoundError:
+        return GenericScopeDirectorySnapshot("ABSENT", None, None, None, None)
+    except OSError as exc:
+        raise ProbeFailure("GENERIC_DIRECTORY_INSPECTION_FAILED") from exc
+    if stat.S_ISLNK(initial.st_mode) or not stat.S_ISDIR(initial.st_mode):
+        raise ProbeFailure("UNSAFE_PROBE_DIRECTORY")
+    if initial.st_uid != os.geteuid():
+        raise ProbeFailure("GENERIC_DIRECTORY_OWNER_UNEXPECTED")
+
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    directory_flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    file_flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    directory_fd = -1
+    file_fd = -1
+    try:
+        directory_fd = os.open(path, directory_flags)
+        opened_directory = os.fstat(directory_fd)
+        if (
+            not stat.S_ISDIR(opened_directory.st_mode)
+            or opened_directory.st_uid != os.geteuid()
+            or (opened_directory.st_dev, opened_directory.st_ino)
+            != (initial.st_dev, initial.st_ino)
+        ):
+            raise ProbeFailure("GENERIC_DIRECTORY_IDENTITY_CHANGED")
+
+        entries = set(os.listdir(directory_fd))
+        allowed = {OOMD_SCOPE_FILE}
+        if allow_probe_dropin:
+            allowed.add(GENERIC_FILE)
+        if not entries.issubset(allowed):
+            raise ProbeFailure("GENERIC_DIRECTORY_UNEXPECTED_ENTRIES")
+
+        oomd_identity = None
+        oomd_metadata = None
+        oomd_digest = None
+        if OOMD_SCOPE_FILE in entries:
+            try:
+                file_fd = os.open(OOMD_SCOPE_FILE, file_flags, dir_fd=directory_fd)
+            except OSError as exc:
+                raise ProbeFailure("MANAGED_OOMD_DROPIN_OPEN_FAILED") from exc
+            before = os.fstat(file_fd)
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or before.st_uid != os.geteuid()
+                or before.st_nlink != 1
+                or before.st_size > MAX_MANAGED_DROPIN_BYTES
+            ):
+                raise ProbeFailure("MANAGED_OOMD_DROPIN_METADATA_UNSAFE")
+            chunks = []
+            total = 0
+            while True:
+                block = os.read(file_fd, min(1024, MAX_MANAGED_DROPIN_BYTES + 1 - total))
+                if not block:
+                    break
+                chunks.append(block)
+                total += len(block)
+                if total > MAX_MANAGED_DROPIN_BYTES:
+                    raise ProbeFailure("MANAGED_OOMD_DROPIN_SIZE_LIMIT")
+            raw = b"".join(chunks)
+            after = os.fstat(file_fd)
+            try:
+                current_path = os.stat(
+                    OOMD_SCOPE_FILE, dir_fd=directory_fd, follow_symlinks=False
+                )
+            except OSError as exc:
+                raise ProbeFailure("MANAGED_OOMD_DROPIN_IDENTITY_CHANGED") from exc
+            identity = (before.st_dev, before.st_ino)
+            if (
+                (after.st_dev, after.st_ino) != identity
+                or (current_path.st_dev, current_path.st_ino) != identity
+                or not stat.S_ISREG(current_path.st_mode)
+            ):
+                raise ProbeFailure("MANAGED_OOMD_DROPIN_IDENTITY_CHANGED")
+            if raw != OOMD_SCOPE_CONTENT.encode("utf-8"):
+                raise ProbeFailure("MANAGED_OOMD_DROPIN_CONTENT_MISMATCH")
+            oomd_identity = identity
+            oomd_metadata = (
+                before.st_uid,
+                before.st_gid,
+                stat.S_IMODE(before.st_mode),
+                before.st_size,
+                before.st_nlink,
+            )
+            oomd_digest = hashlib.sha256(raw).hexdigest()
+        final_entries = set(os.listdir(directory_fd))
+        final_directory = os.fstat(directory_fd)
+        final_path = path.lstat()
+        if (
+            final_entries != entries
+            or (final_directory.st_dev, final_directory.st_ino)
+            != (opened_directory.st_dev, opened_directory.st_ino)
+            or (final_path.st_dev, final_path.st_ino)
+            != (opened_directory.st_dev, opened_directory.st_ino)
+            or stat.S_ISLNK(final_path.st_mode)
+            or not stat.S_ISDIR(final_path.st_mode)
+        ):
+            raise ProbeFailure("GENERIC_DIRECTORY_CHANGED_DURING_INSPECTION")
+        state = "OOMD_ONLY" if oomd_identity is not None else "EMPTY"
+        return GenericScopeDirectorySnapshot(
+            state,
+            (opened_directory.st_dev, opened_directory.st_ino),
+            oomd_identity,
+            oomd_metadata,
+            oomd_digest,
+        )
+    except ProbeFailure:
+        raise
+    except OSError as exc:
+        raise ProbeFailure("GENERIC_DIRECTORY_INSPECTION_FAILED") from exc
+    finally:
+        if file_fd >= 0:
+            os.close(file_fd)
+        if directory_fd >= 0:
+            os.close(directory_fd)
+
+
+def generic_scope_snapshot_matches(
+    expected: GenericScopeDirectorySnapshot,
+    *,
+    path: Path = GENERIC_DIR,
+    allow_probe_dropin: bool = False,
+) -> bool:
+    try:
+        actual = inspect_generic_scope_directory(
+            path, allow_probe_dropin=allow_probe_dropin
+        )
+    except ProbeFailure:
+        return False
+    if expected.directory_state == "ABSENT":
+        if allow_probe_dropin:
+            return actual.oomd_identity is None
+        return actual.directory_state == "ABSENT"
+    return (
+        actual.directory_identity == expected.directory_identity
+        and actual.oomd_identity == expected.oomd_identity
+        and actual.oomd_metadata == expected.oomd_metadata
+        and actual.oomd_sha256 == expected.oomd_sha256
+    )
 
 
 def create_exclusive_file(path: Path, content: str) -> tuple[int, int]:
@@ -475,7 +643,8 @@ def systemd_cli_version_supported(major: int | None) -> bool:
 
 
 def preflight() -> tuple[
-    str, str, str, str, dict[str, tuple[str, str, str]], int
+    str, str, str, str, dict[str, tuple[str, str, str]], int,
+    GenericScopeDirectorySnapshot,
 ]:
     if os.geteuid() == 0:
         raise ProbeFailure("ROOT_EXECUTION_REFUSED")
@@ -531,8 +700,8 @@ def preflight() -> tuple[
         if properties.get("Id") == unit and properties.get("LoadState") != "not-found":
             raise ProbeFailure("PROBE_UNIT_NAME_COLLISION")
 
+    generic_directory_snapshot = inspect_generic_scope_directory()
     directories = (
-        GENERIC_DIR,
         SYSTEMD_DIR / "app-scopeprobe-.scope.d",
         SYSTEMD_DIR / "app-scopeprobe-generic-.scope.d",
         OVERRIDE_DIR,
@@ -542,13 +711,20 @@ def preflight() -> tuple[
         directory_state(directory)
 
     existing = capture_active_app_scope_state(systemctl, set(units))
-    return systemctl, systemd_run, sleep_binary, token, existing, detected_cli_major
+    return (
+        systemctl, systemd_run, sleep_binary, token, existing,
+        detected_cli_major, generic_directory_snapshot,
+    )
 
 
 def ensure_probe_directory(
     path: Path, created_directories: list[tuple[Path, int, int]]
 ) -> None:
-    state = directory_state(path)
+    state = (
+        inspect_generic_scope_directory().directory_state
+        if path == GENERIC_DIR
+        else directory_state(path)
+    )
     if state == "ABSENT":
         try:
             path.mkdir(mode=0o755)
@@ -606,6 +782,9 @@ def main() -> int:
         "preflight": "NOT_RUN",
         "existing_app_scopes_snapshot": "NOT_RUN",
         "existing_app_scopes_preserved_after_reload": "NOT_RUN",
+        "managed_oomd_dropin_preflight": "NOT_RUN",
+        "managed_oomd_dropin_preserved_after_reload": "NOT_RUN",
+        "managed_oomd_dropin_preserved_after_cleanup": "NOT_RUN",
         "generic_scope_active": "NOT_RUN",
         "generic_dropin_loaded": "NOT_RUN",
         "generic_slice_graphical": "NOT_RUN",
@@ -632,6 +811,7 @@ def main() -> int:
     error_code = "NONE"
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
     systemd_cli_major: int | None = None
+    managed_oomd_snapshot: GenericScopeDirectorySnapshot | None = None
 
     try:
         try:
@@ -642,6 +822,7 @@ def main() -> int:
                 token,
                 existing_snapshot,
                 systemd_cli_major,
+                managed_oomd_snapshot,
             ) = preflight()
         except ProbeFailure as exc:
             statuses["preflight"] = "BLOCKED"
@@ -654,6 +835,7 @@ def main() -> int:
         )
         statuses["preflight"] = "PASS"
         statuses["existing_app_scopes_snapshot"] = "PASS"
+        statuses["managed_oomd_dropin_preflight"] = "PASS"
 
         print("A prova criará dois drop-ins temporários no user manager, executará três scopes sleep de curta duração e fará daemon-reload.")
         print("Scopes app-* já ativos serão preservados; se não houver garantia, a prova será bloqueada.")
@@ -677,7 +859,17 @@ def main() -> int:
                 "[Scope]\nSlice=app-interactive.slice\nManagedOOMPreference=avoid\n",
             ))
         )
+        if managed_oomd_snapshot is None or not generic_scope_snapshot_matches(
+            managed_oomd_snapshot, allow_probe_dropin=True
+        ):
+            raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_BEFORE_RELOAD")
         run_command([systemctl, "--user", "daemon-reload"], timeout=12)
+        if not generic_scope_snapshot_matches(
+            managed_oomd_snapshot, allow_probe_dropin=True
+        ):
+            statuses["managed_oomd_dropin_preserved_after_reload"] = "FAIL"
+            raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_AFTER_RELOAD")
+        statuses["managed_oomd_dropin_preserved_after_reload"] = "PASS"
 
         if not snapshot_unchanged(systemctl, existing_snapshot, set(units)):
             statuses["existing_app_scopes_preserved_after_reload"] = "FAIL"
@@ -764,6 +956,20 @@ def main() -> int:
             reload_status = "NOT_RUN"
         statuses["daemon_reload_after_cleanup"] = reload_status
 
+        if managed_oomd_snapshot is not None:
+            statuses["managed_oomd_dropin_preserved_after_cleanup"] = (
+                "PASS"
+                if generic_scope_snapshot_matches(
+                    managed_oomd_snapshot, allow_probe_dropin=False
+                )
+                else "FAIL"
+            )
+            if statuses["managed_oomd_dropin_preserved_after_cleanup"] == "FAIL":
+                if error_code == "NONE":
+                    error_code = "MANAGED_OOMD_DROPIN_CHANGED_DURING_CLEANUP"
+        else:
+            statuses["managed_oomd_dropin_preserved_after_cleanup"] = "NOT_REQUIRED"
+
         if systemctl and statuses["existing_app_scopes_snapshot"] == "PASS":
             if reload_status in {"PASS", "NOT_REQUIRED"}:
                 preserved = snapshot_unchanged(systemctl, existing_snapshot, set(units))
@@ -776,6 +982,9 @@ def main() -> int:
     required_keys = (
         "existing_app_scopes_snapshot",
         "existing_app_scopes_preserved_after_reload",
+        "managed_oomd_dropin_preflight",
+        "managed_oomd_dropin_preserved_after_reload",
+        "managed_oomd_dropin_preserved_after_cleanup",
     ) + GENERIC_KEYS + OVERRIDE_KEYS + NEGATIVE_KEYS
     checks_passed = all(statuses[key] == "PASS" for key in required_keys)
     cleanup_passed = all(
@@ -785,6 +994,7 @@ def main() -> int:
             "temporary_dropins_removed",
             "probe_directories_removed",
             "existing_app_scopes_preserved_after_cleanup",
+            "managed_oomd_dropin_preserved_after_cleanup",
         )
     ) and statuses["daemon_reload_after_cleanup"] in {"PASS", "NOT_REQUIRED"}
 
