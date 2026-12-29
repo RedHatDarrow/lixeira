@@ -1112,3 +1112,8 @@ haverá novos commits.
 ## Estado incremental da auditoria Ghostty/Firefox — 2026-12-28
 
 A coleta host registrada em `docs/stats/014_resultado_auditoria_ghostty_firefox.md` encontrou cinco scopes Ghostty com o prefixo transitório `app-ghostty-surface-transient-`. Esse prefixo foi adicionado ao grupo `interactive`; o catálogo passa a ter seis regras de scope e 14 drop-ins desejados (incluindo a regra Kando já existente). A instalação inicial de 13 drop-ins permanece como evidência histórica. O novo plano identity-v3 deve ser exatamente `CREATE=1, KEEP=13, UPDATE=1, REMOVE=0`. A instalação só poderá ocorrer após o preflight e os gates do coletor 015; depois, Ghostty precisa ser fechado e reaberto para novas instâncias receberem a política. Firefox teve zero unidades allowlisted na fotografia e permanece sem regra.
+
+
+## Correção da primeira CI do preflight incremental — 2026-12-28
+
+A primeira CI após o cadastro do prefixo Ghostty identificou uma única falha em `test_info_collector_014`: a fixture de `render_report` ainda usava as contagens históricas 4 CREATE/9 KEEP, embora o contrato incremental fosse 1 CREATE/13 KEEP/UPDATE=1/REMOVE=0. As duas frases interpretativas do coletor 014 também foram atualizadas. Nenhum código de instalação, catálogo, matcher ou estado do host foi alterado nesta correção. O resultado da nova CI será registrado antes do handoff final.

@@ -271,3 +271,5 @@ então o serviço responsável ainda não pode ser identificado. Não houve
 marcadores subjetivos nem alterações de host. O handoff foi consumido e
 NEXT.sh será removido no encerramento; sem ação host pendente, não publicar
 outro NEXT.sh até que uma nova etapa esteja preparada e validada.
+
+A primeira CI do contrato incremental Ghostty apontou uma única fixture de relatório 014 com valores históricos 4/9. A fixture e o texto de interpretação do coletor foram corrigidos para CREATE=1/KEEP=13/UPDATE=1/REMOVE=0; aguardar CI aprovada antes do handoff.

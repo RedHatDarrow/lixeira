@@ -133,7 +133,7 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             identity_state="COMMITTED",
             status_state="PASS",
             dry_run_state="PASS",
-            action_counts={"CREATE": 4, "KEEP": 9, "UPDATE": 1, "REMOVE": 0},
+            action_counts={"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0},
             plan_state="PASS",
             snapshot_state="PASS",
             app_count=11,

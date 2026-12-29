@@ -374,10 +374,10 @@ def render_report(
             "RESULTADO_GLOBAL: " + ("PASS" if overall else "REVIEW_REQUIRED"),
             "",
             "INTERPRETAÇÃO",
-            "- O plano esperado contém quatro CREATE dos novos scopes, nove KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE.",
+            "- O plano incremental esperado contém um CREATE para o novo scope Ghostty, treze KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE."
             "- Qualquer contagem diferente exige revisão; este coletor nunca aplica o plano.",
             "- PASS confirma apenas o preflight read-only. A instalação requer handoff separado.",
-            "- A fotografia não confirma workers KIO, nem autoriza regras para Ghostty/Firefox.",
+            "- A fotografia não confirma workers KIO nem autoriza um padrão Firefox; o prefixo Ghostty foi comprovado na auditoria host e está cadastrado no grupo interactive."
             "- Nenhuma unidade é iniciada, parada, recarregada ou modificada.",
             "",
         ]

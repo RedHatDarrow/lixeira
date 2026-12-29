@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.46  
+**Versão:** 2.47  
 **Data:** 28/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2026,6 +2026,10 @@ Firefox teve zero scopes e zero serviços allowlisted na fotografia. Isso não p
 
 O TOML passa a ter seis regras de scope contando Kando, e o gerador deve produzir 14 drop-ins. O preflight e instalador 015 foram ajustados para a atualização incremental identity-v3: um CREATE, treze KEEP, um UPDATE do manifesto e nenhum REMOVE. A instalação ainda depende da CI e de handoff separado. Os scopes Ghostty já carregados não serão movidos retroativamente; após a sincronização será necessário fechar/reabrir Ghostty e fazer nova auditoria read-only.
 
+### 8.73 Correção do contrato de relatório do preflight incremental
+
+A primeira execução da CI do commit de preparação do prefixo Ghostty executou os 513 testes em Python 3.12 e 3.14 e encontrou uma única falha: a fixture de `test_info_collector_014` ainda fornecia o plano histórico 4 CREATE/9 KEEP, apesar de o contrato atual já exigir 1 CREATE/13 KEEP. O coletor também mantinha duas frases interpretativas que descreviam o plano inicial. A correção atualiza a fixture e a interpretação para o contrato incremental; não altera matcher, TOML, gate identity-v3 nem qualquer estado do host. Nova CI é necessária antes do handoff de instalação.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -3008,5 +3012,6 @@ oomctl --no-pager dump
 | 2.44 | 25/12/2026 | Analisa o relatório 025 da janela de 600 s: pressão global de I/O elevada, PSI baixa de CPU/memória e um cgroup SERVICE INTERACTIVE com full avg10 >=90% em todos os 61 ciclos. Uma unidade nova surgiu só na varredura final; nomes foram preservados fora do relatório, nenhum marcador subjetivo foi registrado e a relação com o carregamento de IA não é demonstrada. Registra a próxima lacuna de identificação local e encerra o handoff removendo NEXT.sh. CI #230 aprovada. |
 | 2.45 | 25/12/2026 | Reprioriza o plano após decisão do usuário: suspende atribuição de PSI/contabilidade de I/O no host atual devido à ausência de balanceamento proporcional efetivo nesta configuração; preserva a intenção portátil de IOWeight para hardware compatível. Define como próxima etapa a observação de unidades reais de Ghostty e Firefox, reutilizando o coletor read-only 012, sem alterar o catálogo por suposição. |
 | 2.46 | 28/12/2026 | Registra a auditoria host de Ghostty/Firefox: cinco scopes Ghostty confirmam o prefixo app-ghostty-surface-transient-; acrescenta a regra interactive ao TOML, atualiza matcher, preflight e instalador para seis regras/14 drop-ins e plano incremental CREATE=1/KEEP=13/UPDATE=1/REMOVE=0. Firefox não teve unidade allowlisted observada e permanece sem regra. A instalação Ghostty depende de CI e handoff final. |
+| 2.47 | 28/12/2026 | Corrige a fixture e as interpretações do preflight 014: a CI inicial expôs uma única fixture de relatório ainda com o plano histórico 4/9; agora o teste e o texto acompanham CREATE=1/KEEP=13/UPDATE=1/REMOVE=0. Nenhuma política ou estado do host foi alterado; nova CI pendente. |
 
 **Fim da especificação mestre do projeto setup.**
