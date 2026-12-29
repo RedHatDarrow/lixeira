@@ -36,9 +36,9 @@ A ausência de terminal interativo não bloqueia o preflight. Se nenhum artefato
 
 ## Diagnóstico do bloqueio por scopes app-* ativos
 
-A execução registrada no relatório 028 de 29/12/2026 às 21:04:58 UTC foi bloqueada antes de qualquer mutação por `EXISTING_APP_SCOPE_WOULD_CHANGE`. A próxima revisão mantém esse gate e apresenta no terminal local os nomes dos scopes ativos que o acionam, junto de `Slice` e `ManagedOOMPreference`, para que o usuário possa identificar o aplicativo e fechá-lo normalmente. Esses dados são efêmeros e não são gravados no relatório sanitizado; o relatório continua registrando apenas o código estático de causa. A major do systemd CLI é preservada no relatório mesmo quando a falha ocorre depois da leitura da versão.
+As tentativas registradas nos relatórios 028 de 29/12/2026 foram bloqueadas antes de qualquer mutação por `EXISTING_APP_SCOPE_WOULD_CHANGE`. O gate permanece intacto. Para não depender de nomes copiados manualmente ou de fechar processos persistentes, o coletor read-only 023 passa a consultar a política efetiva de todos os scopes ativos não classificados (`Slice` e `ManagedOOMPreference`). O relatório contém apenas buckets fixos; a identidade da unidade e a Slice validada são exibidas somente no terminal local. Use essa coleta para entender quais unidades seriam afetadas antes de decidir qualquer ação.
 
-Não encerrar processos, não alterar propriedades manualmente e não remover o drop-in OOMD da fase 06. Se houver vários scopes bloqueadores, todos serão apresentados. A prova continua parada antes de criar os arquivos temporários até uma nova execução manual do handoff.
+Não encerrar processos, não alterar propriedades manualmente e não remover o drop-in OOMD da fase 06. Scopes persistentes de serviços auxiliares não devem ser encerrados só para liberar a prova. A regra genérica permanece inativa até que a investigação identifique e preserve corretamente todas as políticas existentes; o gate não deve ser relaxado.
 
 ## CI e próximo handoff
 

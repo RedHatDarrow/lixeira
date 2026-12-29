@@ -44,6 +44,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/038_correcao_prova_app_scope_preservar_oomd.md](stats/038_correcao_prova_app_scope_preservar_oomd.md): preservação estrita do drop-in OOMD legítimo da fase 06.
 - [stats/039_diagnostico_scopes_app_scope_bloqueadores.md](stats/039_diagnostico_scopes_app_scope_bloqueadores.md): análise do bloqueio host 028 e diagnóstico local efêmero dos scopes que impedem a prova.
 - [stats/040_ci_diagnostico_scopes_app_scope_bloqueadores.md](stats/040_ci_diagnostico_scopes_app_scope_bloqueadores.md): aprovação da CI #284 (558 testes nos dois runtimes) e preparação do handoff host isolado.
+- [stats/041_coleta_politica_efetiva_scopes_nao_classificados.md](stats/041_coleta_politica_efetiva_scopes_nao_classificados.md): ampliação do coletor 023 para consultar Slice/ManagedOOMPreference de scopes não classificados, com relatório agregado e detalhes somente no terminal local.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 
