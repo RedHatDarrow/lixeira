@@ -502,6 +502,7 @@ def capture_active_app_scope_state(
         timeout=8,
     )
     snapshot: dict[str, tuple[str, str, str]] = {}
+    blockers: list[tuple[str, str, str, str]] = []
     for line in output.splitlines():
         fields = line.split()
         if not fields:
@@ -515,11 +516,28 @@ def capture_active_app_scope_state(
         slice_name = properties.get("Slice", "")
         oom = properties.get("ManagedOOMPreference", "")
         if not slice_name or not oom:
-            raise ProbeFailure("EXISTING_APP_SCOPE_PROPERTIES_UNAVAILABLE")
+            blockers.append(
+                (unit, slice_name or "MISSING", oom or "MISSING", "PROPERTIES_UNAVAILABLE")
+            )
+            continue
         if (slice_name, oom) != ("app-graphical.slice", "none"):
             if not has_specific_scope_dropin(properties):
-                raise ProbeFailure("EXISTING_APP_SCOPE_WOULD_CHANGE")
+                blockers.append((unit, slice_name, oom, "NO_SPECIFIC_OVERRIDE"))
         snapshot[unit] = (properties.get("ActiveState", ""), slice_name, oom)
+
+    if blockers:
+        print("Scopes app-* ativos que impedem a prova (identidades exibidas somente neste terminal):")
+        for unit, slice_name, oom, reason in blockers:
+            print(
+                f"  {unit} | Slice={slice_name} | "
+                f"ManagedOOMPreference={oom} | motivo={reason}"
+            )
+        error_code = (
+            "EXISTING_APP_SCOPE_PROPERTIES_UNAVAILABLE"
+            if any(reason == "PROPERTIES_UNAVAILABLE" for *_, reason in blockers)
+            else "EXISTING_APP_SCOPE_WOULD_CHANGE"
+        )
+        raise ProbeFailure(error_code)
     return snapshot
 
 
@@ -679,42 +697,47 @@ def preflight() -> tuple[
             systemd_cli_major=detected_cli_major,
         )
 
-    run_command([systemctl, "--user", "show-environment"], timeout=8)
-    _, paths_output = run_command([systemd_analyze, "--user", "unit-paths"], timeout=8)
-    if not user_unit_path_present(paths_output, SYSTEMD_DIR):
-        raise ProbeFailure("USER_UNIT_PATH_NOT_ACTIVE")
+    try:
+        run_command([systemctl, "--user", "show-environment"], timeout=8)
+        _, paths_output = run_command([systemd_analyze, "--user", "unit-paths"], timeout=8)
+        if not user_unit_path_present(paths_output, SYSTEMD_DIR):
+            raise ProbeFailure("USER_UNIT_PATH_NOT_ACTIVE")
 
-    for slice_unit in ("app-graphical.slice", "app-interactive.slice"):
-        properties = query_unit(systemctl, slice_unit)
-        if properties.get("Id") != slice_unit or properties.get("LoadState") != "loaded":
-            raise ProbeFailure("TARGET_SLICE_UNAVAILABLE")
+        for slice_unit in ("app-graphical.slice", "app-interactive.slice"):
+            properties = query_unit(systemctl, slice_unit)
+            if properties.get("Id") != slice_unit or properties.get("LoadState") != "loaded":
+                raise ProbeFailure("TARGET_SLICE_UNAVAILABLE")
 
-    token = secrets.token_hex(6)
-    units = (
-        f"app-scopeprobe-generic-{token}.scope",
-        f"app-scopeprobe-interactive-{token}.scope",
-        f"scopeprobe-control-{token}.scope",
-    )
-    for unit in units:
-        properties = query_unit(systemctl, unit)
-        if properties.get("Id") == unit and properties.get("LoadState") != "not-found":
-            raise ProbeFailure("PROBE_UNIT_NAME_COLLISION")
+        token = secrets.token_hex(6)
+        units = (
+            f"app-scopeprobe-generic-{token}.scope",
+            f"app-scopeprobe-interactive-{token}.scope",
+            f"scopeprobe-control-{token}.scope",
+        )
+        for unit in units:
+            properties = query_unit(systemctl, unit)
+            if properties.get("Id") == unit and properties.get("LoadState") != "not-found":
+                raise ProbeFailure("PROBE_UNIT_NAME_COLLISION")
 
-    generic_directory_snapshot = inspect_generic_scope_directory()
-    directories = (
-        SYSTEMD_DIR / "app-scopeprobe-.scope.d",
-        SYSTEMD_DIR / "app-scopeprobe-generic-.scope.d",
-        OVERRIDE_DIR,
-        *(SYSTEMD_DIR / f"{unit}.d" for unit in units),
-    )
-    for directory in directories:
-        directory_state(directory)
+        generic_directory_snapshot = inspect_generic_scope_directory()
+        directories = (
+            SYSTEMD_DIR / "app-scopeprobe-.scope.d",
+            SYSTEMD_DIR / "app-scopeprobe-generic-.scope.d",
+            OVERRIDE_DIR,
+            *(SYSTEMD_DIR / f"{unit}.d" for unit in units),
+        )
+        for directory in directories:
+            directory_state(directory)
 
-    existing = capture_active_app_scope_state(systemctl, set(units))
-    return (
-        systemctl, systemd_run, sleep_binary, token, existing,
-        detected_cli_major, generic_directory_snapshot,
-    )
+        existing = capture_active_app_scope_state(systemctl, set(units))
+        return (
+            systemctl, systemd_run, sleep_binary, token, existing,
+            detected_cli_major, generic_directory_snapshot,
+        )
+    except ProbeFailure as exc:
+        if exc.systemd_cli_major is None:
+            exc.systemd_cli_major = detected_cli_major
+        raise
 
 
 def ensure_probe_directory(

@@ -30,6 +30,20 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/025_regra_generica_scopes_app.md](stats/025_regra_generica_scopes_app.md): formaliza o padrão graphical para unidades app-*.service e app-*.scope, define o catálogo de exceções e registra a análise dos quatro scopes da auditoria 027; a validação técnica de app-.scope permanece como próxima etapa.
 - [stats/026_preparacao_prova_dropin_app_scope.md](stats/026_preparacao_prova_dropin_app_scope.md): prepara ferramenta temporária para validar app-.scope.d, precedência interactive e controle fora de app-; CI #52503951304 aprovada (542 testes em Python 3.12/3.14), handoff host será publicado em NEXT.sh isolado.
 
+- [stats/027_correcao_preflight_prova_app_scope.md](stats/027_correcao_preflight_prova_app_scope.md): correção de causas de bloqueio e semântica do preflight da prova temporária.
+- [stats/028_correcao_compatibilidade_systemd_prova_scope.md](stats/028_correcao_compatibilidade_systemd_prova_scope.md): compatibilidade mínima systemd CLI >=248.
+- [stats/029_ci_aprovada_prova_scope_systemd.md](stats/029_ci_aprovada_prova_scope_systemd.md): aprovação da CI para compatibilidade e preparação do handoff.
+- [stats/030_confirmacao_prova_scope_terminal_controlador.md](stats/030_confirmacao_prova_scope_terminal_controlador.md): revisão do requisito de confirmação interativa da prova.
+- [stats/031_ci_confirmacao_terminal_controlador.md](stats/031_ci_confirmacao_terminal_controlador.md): validação automatizada da revisão do fluxo de confirmação.
+- [stats/032_remocao_confirmacao_textual_prova_app_scope.md](stats/032_remocao_confirmacao_textual_prova_app_scope.md): remoção da confirmação redundante; execução explícita do NEXT como autorização.
+- [stats/033_ci_remocao_confirmacao_textual_prova_app_scope.md](stats/033_ci_remocao_confirmacao_textual_prova_app_scope.md): CI da simplificação do fluxo da prova.
+- [stats/034_diagnostico_diretorios_prova_app_scope.md](stats/034_diagnostico_diretorios_prova_app_scope.md): coleta read-only para identificar a entrada não vazia em app-.scope.d.
+- [stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md](stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md): correções do coletor de inspeção read-only.
+- [stats/036_correcao_ci_anchor_regex_coletor_app_scope.md](stats/036_correcao_ci_anchor_regex_coletor_app_scope.md): ajuste das âncoras de validação e regressões do coletor.
+- [stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md](stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md): CI aprovada para a inspeção read-only dos diretórios da prova.
+- [stats/038_correcao_prova_app_scope_preservar_oomd.md](stats/038_correcao_prova_app_scope_preservar_oomd.md): preservação estrita do drop-in OOMD legítimo da fase 06.
+- [stats/039_diagnostico_scopes_app_scope_bloqueadores.md](stats/039_diagnostico_scopes_app_scope_bloqueadores.md): análise do bloqueio host 028 e diagnóstico local efêmero dos scopes que impedem a prova.
+
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 
 - [stats/027_correcao_preflight_prova_app_scope.md](stats/027_correcao_preflight_prova_app_scope.md): registra as duas tentativas 028 bloqueadas, corrige detecção de comandos/TTY e limpeza NOT_REQUIRED; CI #52516453270 aprovada (546 testes em Python 3.12/3.14), nova prova host pendente.

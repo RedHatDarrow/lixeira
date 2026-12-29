@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -60,6 +62,92 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertEqual(result[6].directory_state, "ABSENT")
         self.assertFalse(hasattr(MODULE, "read_confirmation"))
         self.assertFalse(hasattr(MODULE, "open_controlling_tty"))
+
+    def test_preflight_propagates_detected_cli_major_to_later_scope_guard(self) -> None:
+        from unittest.mock import patch
+
+        commands = {
+            "systemctl": "/usr/bin/systemctl",
+            "systemd-run": "/usr/bin/systemd-run",
+            "systemd-analyze": "/usr/bin/systemd-analyze",
+            "sleep": "/usr/bin/sleep",
+        }
+
+        def fake_query(_systemctl: str, unit: str) -> dict[str, str]:
+            state = "loaded" if unit in {"app-graphical.slice", "app-interactive.slice"} else "not-found"
+            return {"Id": unit, "LoadState": state}
+
+        def fake_run(argv: list[str], **_kwargs: object) -> tuple[int, str]:
+            if argv[-1] == "--version":
+                return 0, "systemd 262 (test)\\n"
+            return 0, ""
+
+        with (
+            patch.object(MODULE.os, "geteuid", return_value=1000),
+            patch.object(MODULE, "require_real_directory"),
+            patch.object(MODULE, "ensure_user_runtime_directory"),
+            patch.object(MODULE, "resolve_required_commands", return_value=commands),
+            patch.object(MODULE, "run_command", side_effect=fake_run),
+            patch.object(MODULE, "user_unit_path_present", return_value=True),
+            patch.object(MODULE, "query_unit", side_effect=fake_query),
+            patch.object(
+                MODULE,
+                "inspect_generic_scope_directory",
+                return_value=MODULE.GenericScopeDirectorySnapshot("ABSENT", None, None, None, None),
+            ),
+            patch.object(
+                MODULE,
+                "capture_active_app_scope_state",
+                side_effect=MODULE.ProbeFailure("EXISTING_APP_SCOPE_WOULD_CHANGE"),
+            ),
+        ):
+            with self.assertRaises(MODULE.ProbeFailure) as caught:
+                MODULE.preflight()
+
+        self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_WOULD_CHANGE")
+        self.assertEqual(caught.exception.systemd_cli_major, 262)
+
+    def test_existing_scope_blockers_are_shown_locally_but_not_persisted(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        output = io.StringIO()
+        properties = {
+            "ActiveState": "active",
+            "Slice": "app.slice",
+            "ManagedOOMPreference": "none",
+            "DropInPaths": "",
+        }
+        with (
+            patch.object(
+                MODULE,
+                "run_command",
+                return_value=(0, f"{unit} loaded active running Example\\n"),
+            ),
+            patch.object(MODULE, "query_unit", return_value=properties),
+            redirect_stdout(output),
+        ):
+            with self.assertRaises(MODULE.ProbeFailure) as caught:
+                MODULE.capture_active_app_scope_state("/usr/bin/systemctl")
+
+        self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_WOULD_CHANGE")
+        self.assertIn(unit, output.getvalue())
+        self.assertIn("Slice=app.slice", output.getvalue())
+        self.assertIn("ManagedOOMPreference=none", output.getvalue())
+
+        with tempfile.TemporaryDirectory() as temporary:
+            report_dir = Path(temporary)
+            with patch.object(MODULE, "REPORT_DIR", report_dir):
+                report_name = MODULE.write_sanitized_report(
+                    {"preflight": "BLOCKED"},
+                    caught.exception.code,
+                    "BLOCKED",
+                    262,
+                )
+            report = (report_dir / report_name).read_text(encoding="utf-8")
+            self.assertNotIn(unit, report)
+            self.assertIn("systemd_cli_major_detected: 262", report)
+            self.assertIn("unit_names_written: NO", report)
 
     def test_systemd_version_is_read_from_systemctl_output(self) -> None:
         self.assertEqual(

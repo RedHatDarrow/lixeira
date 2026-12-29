@@ -2079,6 +2079,18 @@ O catálogo já mantém Firefox em `group=graphical`, sem regra explícita de se
 
 A coleta 022 leu somente `comm`, `stat` e `cgroup`; não consultou propriedades systemd como `ManagedOOMPreference`. Portanto, a evidência confirma a slice atual, mas não constitui uma leitura direta dessa propriedade. Os relatórios afirmam que processos, unidades, cgroups, configuração e política não foram alterados. As duas execuções foram somente leitura; os relatórios originais permanecem imutáveis. O `NEXT.sh` foi consumido e é removido no commit de encerramento.
 
+### 8.79 Diagnóstico de scopes app-* ativos que bloqueiam a prova genérica
+
+A execução da prova 002 registrada em `log/info/028_validar_dropin_generico_app_scope_20261229T210458_539871Z.txt` terminou em `BLOCKED`, com `EXISTING_APP_SCOPE_WOULD_CHANGE`. O bloqueio ocorreu no preflight, antes da criação de diretórios/arquivos temporários, início de scopes ou `daemon-reload`. Todos os testes funcionais ficaram `NOT_RUN` e a limpeza ficou `NOT_REQUIRED`; nenhuma política persistente ou configuração do host foi alterada.
+
+O gate é intencional: um scope ativo `app-*.scope` que não esteja em `app-graphical.slice`/preferência `none` e não tenha drop-in específico pode ser afetado pelo novo padrão genérico. A prova não deve continuar enquanto existir esse risco. Não remover nem relaxar o gate para obter um PASS artificial.
+
+A versão seguinte mantém a recusa e mostra no terminal local, temporariamente, os nomes e as propriedades `Slice`/`ManagedOOMPreference` dos scopes que bloqueiam a execução. Esses identificadores não são incluídos no relatório 028 nem persistidos em arquivos. O código de erro permanece estático e sanitizado. A auditoria 027 anterior exibiu uma família desconhecida `app-desktop-plus-*.scope`, provável candidata por ser a única família observada com prefixo `app-` sem override individual; como aquela coleta é uma fotografia anterior, não afirmar que ela seja a unidade atualmente ativa sem a próxima verificação.
+
+O preflight também preserva a major obtida por `systemctl --version` quando uma verificação posterior falha, em vez de registrar `UNKNOWN`. Essa major é a do cliente/toolchain, não uma leitura direta da versão do daemon.
+
+A próxima execução permanece condicionada à CI e a novo handoff isolado. Depois de identificar no terminal o scope bloqueador, o usuário poderá fechá-lo pelo fluxo normal do aplicativo e executar novamente `./NEXT.sh`; não encerrar processos via script, não alterar propriedades manualmente e não tocar no drop-in OOMD da fase 06. Somente um relatório 028 integralmente aprovado, com os três cenários, preservação e limpeza PASS, permitirá implementar a regra genérica de produção `app-.scope`.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2812,7 +2824,7 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 ### 16.1 Pendências atuais
 
-A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read-only de scopes 023 estão concluídas. O relatório 027 foi sincronizado. Não há coleta host pendente; a próxima etapa técnica é validar e implementar a regra genérica para app-*.scope, sem reinstalar a fase 09 antes dos testes.
+A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read-only de scopes 023 estão concluídas. O relatório 027 foi sincronizado. A validação host de `app-.scope.d` ainda não passou: a última execução 028 foi bloqueada no preflight por `EXISTING_APP_SCOPE_WOULD_CHANGE`, antes de qualquer mutação. A prova funcional e a regra genérica de produção permanecem pendentes; não reinstalar a fase 09.
 
 **Estado após a auditoria Firefox por /proc:** a trilha de I/O continua suspensa neste host; não executar nova atribuição de PSI por serviço nem habilitar `IOAccounting=`. A instalação Ghostty foi concluída uma vez, com journal COMMITTED e 14 drop-ins EXACT; a auditoria pós-reabertura confirmou um scope em `app-interactive.slice`/AVOID. Duas fotografias Firefox (23:17:53 e 23:18:34 locais) encontraram um processo cada, sempre em `app-graphical.slice` e associado a um serviço da família Firefox já reconhecida. A política `graphical` e o drop-in genérico `app-.service.d` já cobrem o serviço; nenhuma regra explícita de serviço ou scope adicional é necessária. Nenhuma política ou configuração host foi alterada. A intenção portátil de `IOWeight=300` permanece para hardware compatível.
 
@@ -2844,7 +2856,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY; nenhuma mutação ocorreu. O coletor read-only 024 foi corrigido e aprovado na CI #276 (551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS). O relatório 029, coletado em 29/12/2026 19:18:27 UTC, terminou PASS como inspeção, mas registrou `app-.scope.d` NONEMPTY com uma entrada e sem o drop-in temporário esperado; não preservou nomes ou conteúdo, portanto não identifica sozinho essa entrada. A fase 06 mantém como destino legítimo `10-desktop-oomd-defaults.conf` nesse diretório. Próximo passo: corrigir a prova 002 para aceitar somente esse arquivo quando a identidade e o conteúdo coincidirem exatamente com `SCOPE_CONTENT`, preservando-o antes/depois dos reloads e da limpeza. Entradas desconhecidas continuam bloqueando. Não repetir a prova host antes da CI da correção; nenhum artefato ou política persistente deve ser alterado.
+27. [ ] **Prova host temporária de app-.scope:** o relatório 029 confirmou que o diretório genérico continha o drop-in OOMD legítimo da fase 06; a ferramenta foi corrigida para aceitá-lo apenas por identidade/metadados/conteúdo exatos e revalidá-lo após os reloads e a limpeza. A tentativa seguinte, registrada em `028_validar_dropin_generico_app_scope_20261229T210458_539871Z.txt`, foi bloqueada no preflight por `EXISTING_APP_SCOPE_WOULD_CHANGE`: há pelo menos um scope `app-*.scope` ativo fora de `app-graphical.slice`/OOM `none` sem override específico que garanta preservação. Não houve criação de drop-ins/scopes temporários, `daemon-reload` ou mutação de política; checks `NOT_RUN`, limpeza `NOT_REQUIRED`. A ferramenta será ajustada para mostrar nomes e Slice/OOM somente no terminal local, manter relatório sanitizado e registrar a major CLI detectada mesmo diante de falhas posteriores. Após CI aprovada, novo `NEXT.sh` permitirá identificar o bloqueador; o usuário deverá fechar o aplicativo pelo fluxo normal e repetir a prova. Não relaxar o gate nem ativar a regra genérica até obter relatório 028 integralmente PASS.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3107,5 +3119,6 @@ oomctl --no-pager dump
 
 | 2.72 | 29/12/2026 | Registra CI #52585643841 (#276) aprovada para o coletor read-only 024: 551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS. O diagnóstico host 029 ainda está pendente. |
 | 2.73 | 29/12/2026 | Reconcilia o relatório host 029, que já existe e registrou uma entrada não identificada em app-.scope.d. Formaliza a coexistência estrita da prova com o drop-in OOMD legítimo da fase 06: aceitar somente SCOPE_CONTENT exato, capturar identidade/metadados/hash em memória e comprovar preservação após reloads/limpeza; entradas desconhecidas continuam bloqueadas. Atualiza o contrato e os gates da prova temporária; nenhuma regra genérica é ativada nesta etapa. |
+| 2.74 | 29/12/2026 | Registra a prova 028 bloqueada antes de qualquer mutação por scope app-* ativo sem override protetor; aprimora o diagnóstico com identidade/propriedades apenas no terminal local, preservação da major systemd CLI no relatório e testes de sanitização. Mantém a regra genérica de scopes inativa até prova host PASS. |
 
 **Fim da especificação mestre do projeto setup.**

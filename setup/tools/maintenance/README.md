@@ -32,3 +32,10 @@ Se não conseguir parar os scopes de teste, os drop-ins não são removidos, evi
 Os relatórios 028 de 29/12 registraram tentativas bloqueadas antes da prova: TTY ausente, comando obrigatório ausente e uma exigência de versão excessivamente restrita. A ferramenta agora exige somente `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`; aceita systemd CLI >=248. O preflight verifica a conexão ao user manager, unit search path e slices de destino antes de criar artefatos. A versão CLI não é tratada como prova da versão do daemon: o comportamento é validado pelas propriedades efetivas consultadas no manager.
 
 A ausência de terminal interativo não bloqueia o preflight. Se nenhum artefato foi criado, os itens de limpeza ficam `NOT_REQUIRED`. A frase de confirmação e o acesso obrigatório a `/dev/tty` foram removidos porque duplicavam a autorização já dada pela execução manual do `NEXT.sh` isolado.
+
+
+## Diagnóstico do bloqueio por scopes app-* ativos
+
+A execução registrada no relatório 028 de 29/12/2026 às 21:04:58 UTC foi bloqueada antes de qualquer mutação por `EXISTING_APP_SCOPE_WOULD_CHANGE`. A próxima revisão mantém esse gate e apresenta no terminal local os nomes dos scopes ativos que o acionam, junto de `Slice` e `ManagedOOMPreference`, para que o usuário possa identificar o aplicativo e fechá-lo normalmente. Esses dados são efêmeros e não são gravados no relatório sanitizado; o relatório continua registrando apenas o código estático de causa. A major do systemd CLI é preservada no relatório mesmo quando a falha ocorre depois da leitura da versão.
+
+Não encerrar processos, não alterar propriedades manualmente e não remover o drop-in OOMD da fase 06. Se houver vários scopes bloqueadores, todos serão apresentados. A prova continua parada antes de criar os arquivos temporários até uma nova execução manual do handoff.

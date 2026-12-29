@@ -357,3 +357,6 @@ O coletor read-only 024 gera `029_inspecionar_diretorios_probe_app_scope_<timest
 
 
 A prova temporária `002_validar_dropin_app_scope.py` aceita em `app-.scope.d` somente o drop-in OOMD legítimo da fase 06 (`10-desktop-oomd-defaults.conf`) quando o conteúdo coincide byte a byte com `SCOPE_CONTENT`. Identidade/metadados/hash ficam apenas em memória e são revalidados após reloads e limpeza. O relatório 029 não identificou a entrada não vazia; a nova validação não presume sua identidade. CI #52606206096 aprovada com 556 testes em Python 3.12 e 556 em Python 3.14. Registro 038.
+
+
+A execução 028 de 2026-12-29T21:04:58Z foi bloqueada em preflight por `EXISTING_APP_SCOPE_WOULD_CHANGE`, antes de qualquer mutação. A revisão seguinte mostra nomes dos scopes bloqueadores e suas propriedades `Slice`/`ManagedOOMPreference` somente no terminal local para orientar a revisão manual; esses valores não são persistidos. O relatório permanece sanitizado e conserva a major de `systemctl --version` mesmo quando o bloqueio ocorre numa etapa posterior.
