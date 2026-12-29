@@ -31,8 +31,19 @@ DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC
 UNIT_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.scope\Z")
 COMM_LABEL_RE = re.compile(r"[A-Za-z0-9_.+-]{1,15}\Z")
 
-SCOPE_PROPERTIES = ("Id", "ActiveState", "ControlGroup")
-SCOPE_ROOT_BUCKET = ("user.slice",)
+SCOPE_PROPERTIES = ("Id", "ActiveState", "ControlGroup", "Slice", "ManagedOOMPreference")
+REQUIRED_SCOPE_PROPERTIES = ("Id", "ActiveState", "ControlGroup")
+SLICE_CODES = {
+    "app.slice": "APP",
+    "app-graphical.slice": "APP_GRAPHICAL",
+    "app-interactive.slice": "APP_INTERACTIVE",
+    "session.slice": "SESSION",
+    "session-graphical.slice": "SESSION_GRAPHICAL",
+}
+SLICE_BUCKETS = (*SLICE_CODES.values(), "UNSET", "OTHER", "UNAVAILABLE")
+OOM_CODES = {"none": "NONE", "avoid": "AVOID", "omit": "OMIT"}
+OOM_BUCKETS = (*OOM_CODES.values(), "UNSET", "OTHER", "UNAVAILABLE")
+SLICE_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.slice\Z")
 ASSOCIATION_BUCKETS = ("WITH_PROCESS", "WITHOUT_PROCESS", "AMBIGUOUS", "UNVERIFIED")
 
 
@@ -50,6 +61,9 @@ class ScopeCandidate:
     unit: str
     control_group: tuple[str, ...] | None
     query_state: str
+    slice_code: str = "UNAVAILABLE"
+    oom_code: str = "UNAVAILABLE"
+    slice_label: str = "UNAVAILABLE"
 
 
 @dataclass(frozen=True)
@@ -163,6 +177,7 @@ def show_scope_command(unit: str) -> list[str]:
 
 
 def parse_scope_properties(output: str) -> dict[str, str] | None:
+    """Parse required identity/cgroup fields and optional effective policy fields."""
     values: dict[str, str] = {}
     for line in output.splitlines():
         if "=" not in line:
@@ -172,9 +187,39 @@ def parse_scope_properties(output: str) -> dict[str, str] | None:
             if key in values:
                 return None
             values[key] = value
-    if not set(SCOPE_PROPERTIES).issubset(values):
+    if not set(REQUIRED_SCOPE_PROPERTIES).issubset(values):
         return None
     return values
+
+
+def slice_code(value: str | None) -> str:
+    if value is None:
+        return "UNAVAILABLE"
+    if value == "":
+        return "UNSET"
+    return SLICE_CODES.get(value, "OTHER")
+
+
+def oom_code(value: str | None) -> str:
+    if value is None:
+        return "UNAVAILABLE"
+    if value == "":
+        return "UNSET"
+    return OOM_CODES.get(value, "OTHER")
+
+
+def safe_slice_label(value: str | None) -> str:
+    """Keep a syntactically safe slice name for the local terminal only."""
+    if value is None:
+        return "UNAVAILABLE"
+    if value == "":
+        return "UNSET"
+    return value if SLICE_COMPONENT_RE.fullmatch(value) else "OTHER"
+
+
+def oom_label(code: str) -> str:
+    reverse = {value: key for key, value in OOM_CODES.items()}
+    return reverse.get(code, code)
 
 
 def parse_control_group(value: str, uid: int, unit: str) -> tuple[str, ...] | None:
@@ -208,6 +253,8 @@ def resolve_unknown_scopes(
         "scope_unknown_candidates_total": 0,
         "scope_query_passed_total": 0,
         "scope_query_failed_total": 0,
+        "scope_policy_slice_unavailable_total": 0,
+        "scope_policy_oom_unavailable_total": 0,
         "scope_control_group_invalid_total": 0,
         "scope_outside_user_tree_total": 0,
         "scope_duplicate_control_group_total": 0,
@@ -261,7 +308,20 @@ def resolve_unknown_scopes(
                     stats["scope_outside_user_tree_total"] += 1
             continue
         stats["scope_query_passed_total"] += 1
-        candidates.append(ScopeCandidate(unit, control_group, "READY"))
+        if "Slice" not in values:
+            stats["scope_policy_slice_unavailable_total"] += 1
+        if "ManagedOOMPreference" not in values:
+            stats["scope_policy_oom_unavailable_total"] += 1
+        candidates.append(
+            ScopeCandidate(
+                unit=unit,
+                control_group=control_group,
+                query_state="READY",
+                slice_code=slice_code(values.get("Slice")),
+                oom_code=oom_code(values.get("ManagedOOMPreference")),
+                slice_label=safe_slice_label(values.get("Slice")),
+            )
+        )
 
     path_counts: dict[tuple[str, ...], int] = {}
     for item in candidates:
@@ -271,7 +331,10 @@ def resolve_unknown_scopes(
     if duplicated:
         stats["scope_duplicate_control_group_total"] = sum(path_counts[path] for path in duplicated)
         candidates = [
-            ScopeCandidate(item.unit, None, "AMBIGUOUS")
+            ScopeCandidate(
+                item.unit, None, "AMBIGUOUS",
+                item.slice_code, item.oom_code, item.slice_label,
+            )
             if item.control_group in duplicated else item
             for item in candidates
         ]
@@ -430,6 +493,37 @@ def association_summary(
     }
 
 
+def scope_policy_summary(candidates: list[ScopeCandidate]) -> dict[str, Any]:
+    """Aggregate effective policy without persisting arbitrary unit/slice names."""
+    slice_counts = {bucket: 0 for bucket in SLICE_BUCKETS}
+    oom_counts = {bucket: 0 for bucket in OOM_BUCKETS}
+    app_prefix_total = 0
+    app_prefix_graphical_none = 0
+    app_prefix_other_policy = 0
+    app_prefix_policy_unavailable = 0
+    for item in candidates:
+        slice_counts[item.slice_code] += 1
+        oom_counts[item.oom_code] += 1
+        if item.unit.startswith("app-"):
+            app_prefix_total += 1
+            if "UNAVAILABLE" in {item.slice_code, item.oom_code}:
+                app_prefix_policy_unavailable += 1
+            elif (item.slice_code, item.oom_code) == ("APP_GRAPHICAL", "NONE"):
+                app_prefix_graphical_none += 1
+            else:
+                app_prefix_other_policy += 1
+    return {
+        "slice_counts": slice_counts,
+        "oom_counts": oom_counts,
+        "slice_unavailable_total": slice_counts["UNAVAILABLE"],
+        "oom_unavailable_total": oom_counts["UNAVAILABLE"],
+        "app_prefix_total": app_prefix_total,
+        "app_prefix_graphical_none_total": app_prefix_graphical_none,
+        "app_prefix_other_policy_total": app_prefix_other_policy,
+        "app_prefix_policy_unavailable_total": app_prefix_policy_unavailable,
+    }
+
+
 def render_report(
     *,
     collected_at: str,
@@ -442,17 +536,20 @@ def render_report(
     observations: list[ProcessAssociation],
 ) -> str:
     association = association_summary(candidates, observations)
+    policy = scope_policy_summary(candidates)
     complete = (
         environment_state_value == "READY"
         and scope_list_state == "PASS"
         and proc_scan_state == "PASS"
         and all(value == 0 for key, value in scope_stats.items() if key.endswith(("failed_total", "invalid_total", "outside_user_tree_total", "duplicate_control_group_total", "limit_exceeded_total")))
         and all(value == 0 for key, value in proc_stats.items() if key.endswith(("failed_total", "invalid_total", "changed_total", "ambiguous_total", "limit_exceeded_total")))
+        and policy["slice_unavailable_total"] == 0
+        and policy["oom_unavailable_total"] == 0
     )
     lines = [
-        "AUDITORIA SANITIZADA — SCOPES NÃO CLASSIFICADOS E PROCESSOS CGROUP V2",
+        "AUDITORIA SANITIZADA — SCOPES NÃO CLASSIFICADOS, POLÍTICA EFETIVA E PROCESSOS CGROUP V2",
         f"Coletado em UTC: {collected_at}",
-        "Escopo: scopes ativos não reconhecidos pela allowlist atual; associação pontual por ControlGroup e /proc do usuário efetivo.",
+        "Escopo: scopes ativos não reconhecidos pela allowlist atual; propriedades efetivas do systemd e associação pontual por ControlGroup e /proc do usuário efetivo.",
         "",
         "PRÉ-CONDIÇÕES E ENUMERAÇÃO",
         f"user_manager_environment: {environment_state_value}",
@@ -461,6 +558,18 @@ def render_report(
     for key, value in scope_stats.items():
         lines.append(f"{key}: {value}")
     lines.extend([
+        "",
+        "POLÍTICA EFETIVA DOS SCOPES — SOMENTE BUCKETS FIXOS",
+        "scope_policy_slice_distribution: " + ",".join(
+            f"{bucket}={policy['slice_counts'][bucket]}" for bucket in SLICE_BUCKETS
+        ),
+        "scope_policy_oom_distribution: " + ",".join(
+            f"{bucket}={policy['oom_counts'][bucket]}" for bucket in OOM_BUCKETS
+        ),
+        f"scope_app_prefix_total: {policy['app_prefix_total']}",
+        f"scope_app_prefix_graphical_none_total: {policy['app_prefix_graphical_none_total']}",
+        f"scope_app_prefix_other_policy_total: {policy['app_prefix_other_policy_total']}",
+        f"scope_app_prefix_policy_unavailable_total: {policy['app_prefix_policy_unavailable_total']}",
         "",
         "CORRELAÇÃO COM PROCESSOS",
         f"proc_scan_state: {proc_scan_state}",
@@ -480,15 +589,19 @@ def render_report(
         "control_group_paths_or_user_ids_written: NO",
         "command_lines_or_environment_written: NO",
         "raw_systemctl_or_proc_contents_written: NO",
+        "raw_slice_names_or_oom_values_written: NO",
+        "effective_policy_values_persisted_as_fixed_buckets: YES",
         "configuration_or_runtime_state_changed: NO",
         "processes_or_units_started_stopped_or_controlled: NO",
         f"RESULTADO_GLOBAL: {'PASS' if complete else 'REVIEW_REQUIRED'}",
         "",
         "INTERPRETAÇÃO",
+        "- Slice e ManagedOOMPreference são consultados diretamente no user manager para cada scope desconhecido; o relatório registra somente buckets fixos.",
+        "- Para unidades app-*, a linha app_prefix compara a política efetiva observada com graphical/none, sem presumir que a regra genérica de scopes já esteja instalada.",
         "- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.",
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
         "- O campo comm é curto, pode ser truncado ou alterado pela aplicação e não identifica necessariamente o produto ou sua finalidade.",
-        "- Os nomes das unidades e rótulos comm são exibidos somente no terminal local interativo; nunca são gravados.",
+        "- Nomes de unidade, Slice validada e rótulos comm aparecem somente no terminal local interativo; nunca são gravados.",
         "- Scopes sem processo associado, caminhos duplicados ou falhas permanecem sem atribuição.",
         "- Nenhuma associação autoriza automaticamente mudança em data/app-policy.toml.",
         "",
@@ -504,19 +617,25 @@ def render_terminal_candidates(
     for item in observations:
         by_unit.setdefault(item.unit, set()).add(item.comm_label)
     lines = [
-        "ASSOCIAÇÕES LOCAIS — SOMENTE TERMINAL; NÃO SÃO GRAVADAS",
-        "comm é o rótulo curto do processo, não uma identificação garantida do aplicativo.",
+        "SCOPES DESCONHECIDOS — DETALHES SOMENTE NESTE TERMINAL; NÃO SÃO GRAVADOS",
+        "Slice e ManagedOOMPreference são efetivas; comm não garante identidade do aplicativo.",
     ]
-    ready = [item for item in candidates if item.query_state == "READY"]
-    if not ready:
+    displayable = [item for item in candidates if item.query_state in {"READY", "AMBIGUOUS"}]
+    if not displayable:
         lines.append("Nenhum scope não classificado pôde ser correlacionado nesta fotografia.")
-    for item in ready:
+    for item in displayable:
         labels = sorted(by_unit.get(item.unit, set()))
         shown = labels[:MAX_TERMINAL_LABELS]
         label_text = ", ".join(shown) if shown else "nenhum processo associado"
         if len(labels) > MAX_TERMINAL_LABELS:
             label_text += ", …"
-        lines.append(f"scope={item.unit} | processos={len([x for x in observations if x.unit == item.unit])} | comm={label_text}")
+        lines.append(
+            f"scope={item.unit} | Slice={item.slice_label} "
+            f"| ManagedOOMPreference={oom_label(item.oom_code)} "
+            f"| query={item.query_state} "
+            f"| processos={len([x for x in observations if x.unit == item.unit])} "
+            f"| comm={label_text}"
+        )
     ambiguous = sum(item.query_state == "AMBIGUOUS" for item in candidates)
     if ambiguous:
         lines.append(f"Scopes com ControlGroup ambíguo: {ambiguous} (não associados).")
@@ -574,6 +693,8 @@ def collect(proc_root: Path = PROC_ROOT) -> tuple[str, list[ScopeCandidate], lis
         "scope_unknown_candidates_total": 0,
         "scope_query_passed_total": 0,
         "scope_query_failed_total": 0,
+        "scope_policy_slice_unavailable_total": 0,
+        "scope_policy_oom_unavailable_total": 0,
         "scope_control_group_invalid_total": 0,
         "scope_outside_user_tree_total": 0,
         "scope_duplicate_control_group_total": 0,
