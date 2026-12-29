@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.66  
+**Versão:** 2.67  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2675,7 +2675,7 @@ Ferramentas em tools/ não são etapas do runner.
 | info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
 | info/013_diagnosticar_falha_migracao_legacy_readonly.py | Após falha da tentativa host da fase 08, classifica metadados/schema/identidades, valida o plano por dry-run e executa somente sync --status/--dry-run; grava relatório sanitizado 015 em log/info/. |
 | info/023_auditar_scopes_process_cgroups_readonly.py | Correlaciona scopes ativos não reconhecidos com processos do usuário pelo ControlGroup exato; nomes de unidade e rótulos comm somente no terminal local, relatório agregado 027. Read-only, sem inferir identidade de aplicativo nem alterar catálogo/configuração. |
-| maintenance/002_validar_dropin_app_scope.py | Prova temporária de app-.scope.d com systemd CLI >=248: valida regra genérica, override interactive e controle não-app no user manager conectado; não é read-only, exige confirmação TTY, preserva scopes existentes, usa objetos aleatórios, registra a versão CLI detectada, limpa por identidade e grava relatório agregado 028. |
+| maintenance/002_validar_dropin_app_scope.py | Prova temporária de app-.scope.d com systemd CLI >=248: valida regra genérica, override interactive e controle não-app no user manager conectado; não é read-only, é iniciada pela execução manual do NEXT.sh, não exige TTY nem frase adicional, preserva scopes existentes, usa objetos aleatórios, registra a versão CLI detectada, limpa por identidade e grava relatório agregado 028. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -2839,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o último relatório 028 (17:10:17 UTC) foi BLOCKED por INTERACTIVE_STDIN_REQUIRED, antes de qualquer mutação; os testes de escopo ficaram NOT_RUN e todos os itens de limpeza NOT_REQUIRED. O resultado indicou stdin herdado redirecionado. A ferramenta agora exige stdout em TTY e acesso a /dev/tty e lê dele a confirmação literal TESTAR SCOPES APP, tolerando stdin redirecionado sem aceitar processos sem terminal controlador. CI #52575843420 (#267) aprovou a correção: 551 testes em Python 3.12 e 551 em Python 3.14, compileall e checks Bash PASS. A CI cobre código e testes, não o comportamento do user manager no host. Os gates de systemd CLI >=248, user manager, unit search path, slices de destino, preservação de scopes ativos, objetos exclusivos e limpeza por identidade permanecem. Próximo passo: publicar NEXT.sh isolado após validar esta documentação na CI e repetir a prova como usuário normal, com terminal visível. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Não altera catálogo nem política persistente. Somente após PASS em todos os gates funcionais e limpeza, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
+27. [ ] **Prova host temporária de app-.scope:** o último relatório 028 (17:10:17 UTC) foi BLOCKED por INTERACTIVE_STDIN_REQUIRED, antes de qualquer mutação; os testes de escopo ficaram NOT_RUN e todos os itens de limpeza NOT_REQUIRED. A frase literal e a exigência de TTY eram confirmações redundantes após a execução manual do NEXT.sh dedicado, que já representa o opt-in explícito para esta prova delimitada. A ferramenta remove ambas, sem enfraquecer os gates técnicos: usuário normal (nunca root), systemd CLI >=248, user manager, unit search path, slices de destino, ausência de colisões, snapshot e preservação dos scopes ativos, arquivos exclusivos e limpeza por identidade. Código/testes/documentação aguardam CI; depois, publicar NEXT.sh isolado e executar como usuário normal. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Não altera catálogo nem política persistente. Somente após PASS em todos os gates funcionais e limpeza, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3089,5 +3089,7 @@ oomctl --no-pager dump
 | 2.64 | 29/12/2026 | Registra CI #52520718706 (#263) aprovada após a flexibilização da versão mínima: 547 testes em Python 3.12 e 547 em Python 3.14, compileall e checks Bash PASS. Prepara novo handoff isolado; a prova host ainda não ocorreu. |
 | 2.65 | 29/12/2026 | Corrige a interação do coletor após o relatório 028 ser bloqueado por stdin redirecionado: exige saída em TTY e terminal controlador /dev/tty, lendo dele a confirmação literal sem depender do stdin herdado. Mantém todos os gates de segurança e limpeza; CI e nova prova host pendentes. |
 | 2.66 | 29/12/2026 | Registra CI #52575843420 (#267) aprovada para a confirmação via terminal controlador: 551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS. A prova host segue pendente; o handoff será publicado após a CI desta atualização documental. |
+
+| 2.67 | 29/12/2026 | Remove a confirmação textual redundante e o requisito de TTY da prova app-.scope. A execução manual do NEXT.sh dedicado é suficiente; os gates técnicos permanecem. CI pendente, sem execução host. |
 
 **Fim da especificação mestre do projeto setup.**

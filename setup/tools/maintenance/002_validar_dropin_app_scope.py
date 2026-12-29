@@ -13,11 +13,10 @@ import secrets
 import shutil
 import stat
 import subprocess
-import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).absolute().parents[2]
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
@@ -30,7 +29,6 @@ OVERRIDE_FILE = "90-cachyos-app-policy.conf"
 MINIMUM_SYSTEMD_CLI_MAJOR = 248
 SCOPE_SECONDS = "45"
 PROPERTY_LIST = "Id,LoadState,ActiveState,Slice,ManagedOOMPreference,DropInPaths"
-CONFIRMATION = "TESTAR SCOPES APP"
 
 GENERIC_KEYS = (
     "generic_scope_active",
@@ -455,47 +453,6 @@ def stop_scope(
     return process.returncode is not None
 
 
-def open_controlling_tty() -> TextIO:
-    flags = os.O_RDWR | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0)
-    try:
-        fd = os.open("/dev/tty", flags)
-    except OSError as exc:
-        raise ProbeFailure("CONTROLLING_TTY_REQUIRED") from exc
-
-    try:
-        if not os.isatty(fd):
-            raise ProbeFailure("CONTROLLING_TTY_REQUIRED")
-        return os.fdopen(fd, "r+", encoding="utf-8", errors="replace", buffering=1)
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            pass
-        raise
-
-
-def require_interactive_tty(stdout_is_tty: bool | None = None) -> None:
-    stdout_ready = sys.stdout.isatty() if stdout_is_tty is None else stdout_is_tty
-    if not stdout_ready:
-        raise ProbeFailure("INTERACTIVE_STDOUT_REQUIRED")
-    with open_controlling_tty():
-        pass
-
-
-def read_confirmation(prompt: str) -> str:
-    try:
-        with open_controlling_tty() as terminal:
-            terminal.write(prompt)
-            terminal.flush()
-            answer = terminal.readline()
-    except ProbeFailure:
-        raise
-    except OSError as exc:
-        raise ProbeFailure("CONTROLLING_TTY_IO_FAILED") from exc
-    if not answer:
-        raise ProbeFailure("CONFIRMATION_INPUT_UNAVAILABLE")
-    return answer.strip()
-
 
 def resolve_required_commands() -> dict[str, str]:
     commands: dict[str, str] = {}
@@ -522,7 +479,6 @@ def preflight() -> tuple[
 ]:
     if os.geteuid() == 0:
         raise ProbeFailure("ROOT_EXECUTION_REFUSED")
-    require_interactive_tty()
     if any(character.isspace() for character in str(SYSTEMD_DIR)):
         raise ProbeFailure("SYSTEMD_PATH_CONTAINS_WHITESPACE")
     for path in (
@@ -701,12 +657,8 @@ def main() -> int:
 
         print("A prova criará dois drop-ins temporários no user manager, executará três scopes sleep de curta duração e fará daemon-reload.")
         print("Scopes app-* já ativos serão preservados; se não houver garantia, a prova será bloqueada.")
+        print("A execução explícita deste script inicia a prova; não há confirmação digitada ou requisito de TTY.")
         print("Não abra nem feche aplicativos durante o teste.")
-        answer = read_confirmation(
-            f"Para autorizar esta prova temporária, digite {CONFIRMATION}: "
-        )
-        if answer != CONFIRMATION:
-            raise ProbeFailure("OPERATION_NOT_CONFIRMED")
 
         ensure_probe_directory(GENERIC_DIR, created_directories)
         ensure_probe_directory(OVERRIDE_DIR, created_directories)
@@ -836,11 +788,7 @@ def main() -> int:
         )
     ) and statuses["daemon_reload_after_cleanup"] in {"PASS", "NOT_REQUIRED"}
 
-    if statuses["preflight"] != "PASS" or error_code in {
-        "OPERATION_NOT_CONFIRMED",
-        "CONFIRMATION_INPUT_UNAVAILABLE",
-        "CONTROLLING_TTY_IO_FAILED",
-    }:
+    if statuses["preflight"] != "PASS":
         result = "BLOCKED"
     elif checks_passed and cleanup_passed and error_code == "NONE":
         result = "PASS"

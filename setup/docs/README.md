@@ -40,3 +40,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/030_confirmacao_prova_scope_terminal_controlador.md](stats/030_confirmacao_prova_scope_terminal_controlador.md): trata o bloqueio INTERACTIVE_STDIN_REQUIRED usando /dev/tty para a confirmação, sem dispensar terminal controlador; CI e nova prova host pendentes.
 
 - [stats/031_ci_confirmacao_terminal_controlador.md](stats/031_ci_confirmacao_terminal_controlador.md): registra CI #52575843420 (#267), com 551 testes em Python 3.12/3.14, compileall e sintaxe Bash aprovados; a prova host permanece pendente.
+
+- [stats/032_remocao_confirmacao_textual_prova_app_scope.md](stats/032_remocao_confirmacao_textual_prova_app_scope.md): remove a frase redundante e a exigência de TTY da prova app-.scope; mantém os gates técnicos, CI e execução host pendentes.

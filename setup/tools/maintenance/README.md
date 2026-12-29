@@ -19,27 +19,16 @@ A execução cria um relatório sanitizado `log/info/012_fase08_modo_privado_<ti
 
 ## Fase 09 — prova temporária do drop-in genérico de scopes
 
-002_validar_dropin_app_scope.py verifica se app-.scope.d é carregado para scopes app-* e se um prefixo específico prevalece sobre a regra gráfica. Não é read-only: cria dois drop-ins temporários, executa daemon-reload, inicia três comandos sleep em scopes próprios, consulta DropInPaths/Slice/ManagedOOMPreference, para os scopes e remove arquivos/diretórios pela identidade device/inode.
+`002_validar_dropin_app_scope.py` verifica se `app-.scope.d` é carregado para scopes `app-*` e se um prefixo específico prevalece sobre a regra gráfica. Não é read-only: cria dois drop-ins temporários, executa `daemon-reload`, inicia três comandos `sleep` em scopes próprios, consulta `DropInPaths/Slice/ManagedOOMPreference`, para os scopes e remove arquivos/diretórios pela identidade device/inode.
 
-A ferramenta exige usuário normal, saída em terminal, terminal controlador acessível por `/dev/tty`, systemd CLI >=248 e conexão ativa ao user manager. A confirmação literal é lida diretamente de `/dev/tty`; o `stdin` do processo pode estar redirecionado. A versão reportada por `systemctl --version` é a do cliente/toolchain instalado; as consultas de propriedades efetivas verificam o comportamento do manager. Antes de alterar o unit search path, captura as propriedades das unidades app-*.scope já ativas e bloqueia se não conseguir garantir que ficarão inalteradas. O resultado é conferido depois do reload temporário e novamente após a limpeza.
+A ferramenta exige usuário normal (nunca root), systemd CLI >=248 e conexão ativa ao user manager. Não exige TTY, entrada interativa ou frase digitada: a execução manual do `NEXT.sh` dedicado é a autorização explícita para iniciar esta prova delimitada. A versão de `systemctl --version` identifica o cliente/toolchain; as propriedades efetivas verificam o manager conectado. Antes do reload temporário, a ferramenta captura os scopes app-* já ativos e bloqueia se não puder garantir sua preservação; verifica-os novamente após o reload e depois da limpeza.
 
-Os diretórios de teste precisam estar ausentes ou vazios; symlinks, colisões e diretórios não vazios causam recusa. A confirmação literal TESTAR SCOPES APP é exigida. A ferramenta não altera catálogo, configurações persistentes nem controla aplicativos reais; pode executar daemon-reload e inicia/para somente os scopes aleatórios de teste. Relatório sanitizado: log/info/028_validar_dropin_generico_app_scope_<timestamp>.txt.
+Os diretórios de teste precisam estar ausentes ou vazios; symlinks, colisões e diretórios não vazios causam recusa. A ferramenta não altera catálogo, configurações persistentes nem controla aplicativos reais. Pode executar `daemon-reload`, mas inicia e para somente os três scopes aleatórios de teste. Relatório sanitizado: `log/info/028_validar_dropin_generico_app_scope_<timestamp>.txt`.
 
-Se não confirmar a parada dos scopes, os drop-ins não são removidos, evitando retirar uma regra enquanto o teste ainda estiver ativo. O relatório sinaliza falha; não repetir a ferramenta antes de revisar o estado. A execução host deve ocorrer somente pelo NEXT.sh publicado como último commit após CI aprovada.
+Se não conseguir parar os scopes de teste, os drop-ins não são removidos, evitando retirar uma regra enquanto o teste ainda estiver ativo. O relatório sinaliza falha; não repetir antes de revisar o estado. O `NEXT.sh` só é publicado como último commit, após CI aprovada.
 
+## Fase 09 — preflight e compatibilidade systemd
 
-## Fase 09 — correção do preflight da prova temporária app-.scope
+Os relatórios 028 de 29/12 registraram tentativas bloqueadas antes da prova: TTY ausente, comando obrigatório ausente e uma exigência de versão excessivamente restrita. A ferramenta agora exige somente `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`; aceita systemd CLI >=248. O preflight verifica a conexão ao user manager, unit search path e slices de destino antes de criar artefatos. A versão CLI não é tratada como prova da versão do daemon: o comportamento é validado pelas propriedades efetivas consultadas no manager.
 
-Os relatórios 028 de 29/12 registraram duas tentativas BLOCKED antes da prova: TTY ausente e comando obrigatório ausente. A versão anterior exigia localizar o daemon `systemd` pelo PATH, embora somente o cliente `systemctl` seja necessário para ler `systemctl --version` e acessar o user manager. A versão corrigida exige apenas `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, com causa sanitizada específica quando faltar algum deles.
-
-A ferramenta exige stdout em TTY e terminal controlador `/dev/tty`, mas não exige que o stdin herdado seja TTY, imprime o motivo do bloqueio e registra limpeza como NOT_REQUIRED se nenhum artefato chegou a ser criado. Nenhuma tentativa anterior criou drop-ins ou scopes; ainda não existe evidência do comportamento de app-.scope.d. O handoff corrigido só será publicado após CI.
-
-
-## Fase 09 — compatibilidade mínima de versão
-
-A prova não exige igualdade com a versão 262 observada em uma coleta histórica. O preflight aceita systemd CLI >=248: a documentação de systemd.unit registra a busca de drop-ins por prefixo no systemd 247, e ManagedOOMPreference está documentado no systemd 248. O campo sanitizado identifica explicitamente a versão do cliente CLI; não tenta interpretar a propriedade D-Bus Version do manager. Versões CLI não parseáveis ou inferiores a 248 bloqueiam antes de qualquer artefato, enquanto a prova de DropInPaths, Slice e ManagedOOMPreference valida o comportamento do user manager conectado.
-
-
-## Fase 09 — leitura da confirmação no terminal controlador
-
-O preflight não depende mais de sys.stdin.isatty(). Exige saída em TTY e acesso a /dev/tty, aberto sem adquirir um terminal controlador novo. A confirmação explícita TESTAR SCOPES APP é lida desse descritor. Isso permite execução quando algum wrapper redireciona o stdin, sem aceitar execução sem terminal real nem dispensar a autorização interativa.
+A ausência de terminal interativo não bloqueia o preflight. Se nenhum artefato foi criado, os itens de limpeza ficam `NOT_REQUIRED`. A frase de confirmação e o acesso obrigatório a `/dev/tty` foram removidos porque duplicavam a autorização já dada pela execução manual do `NEXT.sh` isolado.
