@@ -30,7 +30,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
 
     def test_systemd_version_is_read_from_systemctl_output(self) -> None:
         self.assertEqual(
-            MODULE.systemd_major_version("systemd 262 (262.26-1-arch)\\n+PAM"),
+            MODULE.systemd_major_version("systemd 262 (262.26-1-arch)\n+PAM"),
             262,
         )
         self.assertEqual(MODULE.systemd_major_version("systemd 261 (test)"), 261)

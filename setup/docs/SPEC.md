@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.60  
+**Versão:** 2.61  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -3081,5 +3081,7 @@ oomctl --no-pager dump
 | 2.59 | 29/12/2026 | Registra a CI #52503951304 aprovada para a ferramenta temporária de validação app-.scope.d: 542 testes em Python 3.12 e 542 em Python 3.14, compileall e checks Bash PASS. Prepara publicação do NEXT.sh como último commit do handoff host; nenhuma política persistente ou catálogo é alterado. |
 
 | 2.60 | 29/12/2026 | Analisa duas tentativas host da prova app-.scope bloqueadas antes da mutação. Corrige a descoberta de dependências para usar `systemctl --version` e comandos estritamente necessários, distingue falhas de TTY e torna estados de limpeza NOT_REQUIRED quando nenhuma sonda foi criada; prepara nova execução via handoff. Nenhuma política persistente foi alterada. |
+
+| 2.61 | 29/12/2026 | Corrige o escape da expressão regular e da fixture que validam a versão extraída de `systemctl --version`; revisão estática encontrou o escape duplicado antes do handoff. Nenhuma alteração host ou política persistente. |
 
 **Fim da especificação mestre do projeto setup.**

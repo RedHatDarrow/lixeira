@@ -37,3 +37,8 @@ A correção remove essa dependência desnecessária e lê a versão por `system
 ## Estado
 
 Nenhum código de produção `src/08_app_policy.py`, TOML, drop-in persistente ou configuração host foi alterado. A semântica de `app-.scope.d` continua sem validação no host. A próxima ação será repetir a prova corrigida somente após CI aprovada.
+
+
+## Revisão adicional
+
+A CI #52516223576 encontrou exclusivamente o escape duplicado na expressão regular e na fixture da versão systemd (um teste falhou em cada runtime; os demais 545 passaram). Ambos foram corrigidos; a CI desta revisão será a validação de referência.

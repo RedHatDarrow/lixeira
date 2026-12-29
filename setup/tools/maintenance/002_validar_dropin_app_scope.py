@@ -478,7 +478,7 @@ def resolve_required_commands() -> dict[str, str]:
 
 
 def systemd_major_version(output: str) -> int | None:
-    match = re.match(r"^systemd\\s+(\\d+)\\b", output)
+    match = re.match(r"^systemd\s+(\d+)\b", output)
     return int(match.group(1)) if match is not None else None
 
 
