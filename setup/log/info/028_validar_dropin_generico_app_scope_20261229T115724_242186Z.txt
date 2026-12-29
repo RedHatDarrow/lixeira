@@ -1,0 +1,30 @@
+VALIDACAO TEMPORARIA — DROP-IN GENERICO DE SCOPES APP
+coletado_utc: 2026-12-29T11:57:24+00:00
+systemd_major_expected: 262
+preflight=NOT_RUN
+existing_app_scopes_snapshot=NOT_RUN
+existing_app_scopes_preserved_after_reload=NOT_RUN
+generic_scope_active=NOT_RUN
+generic_dropin_loaded=NOT_RUN
+generic_slice_graphical=NOT_RUN
+generic_oom_none=NOT_RUN
+override_scope_active=NOT_RUN
+override_generic_dropin_loaded=NOT_RUN
+override_specific_dropin_loaded=NOT_RUN
+override_slice_interactive=NOT_RUN
+override_oom_avoid=NOT_RUN
+non_app_scope_active=NOT_RUN
+non_app_excludes_generic_dropin=NOT_RUN
+non_app_excludes_override_dropin=NOT_RUN
+probe_scopes_stopped=PASS
+temporary_dropins_removed=PASS
+probe_directories_removed=PASS
+daemon_reload_after_cleanup=NOT_REQUIRED
+existing_app_scopes_preserved_after_cleanup=NOT_RUN
+error_code=INTERACTIVE_TTY_REQUIRED
+RESULTADO_GLOBAL=BLOCKED
+unit_names_written: NO
+process_ids_or_paths_written: NO
+command_output_written: NO
+environment_or_credentials_written: NO
+catalogue_or_persistent_policy_written: NO
