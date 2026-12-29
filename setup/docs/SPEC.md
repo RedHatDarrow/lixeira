@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.80  
+**Versão:** 2.81  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2864,7 +2864,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 
 
 27. [ ] **Prova host temporária de app-.scope:** o relatório 029 confirmou que o diretório genérico continha o drop-in OOMD legítimo da fase 06; a ferramenta foi corrigida para aceitá-lo apenas por identidade/metadados/conteúdo exatos e revalidá-lo após os reloads e a limpeza. As tentativas seguintes, registradas nos relatórios 028, foram bloqueadas no preflight por `EXISTING_APP_SCOPE_WOULD_CHANGE`: scopes `app-*.scope` ativos fora de `app-graphical.slice`/OOM `none` não tinham override específico que garantisse preservação. Não houve criação de drop-ins/scopes temporários, `daemon-reload` ou mutação de política. O coletor 023 consulta as propriedades efetivas dos scopes desconhecidos e gera relatório autossuficiente por candidato, com ordinais anônimos e categorias fixas, sem exigir saída do terminal. A regra genérica permanece inativa até um relatório 028 integralmente PASS.
-28. [ ] **Reauditar scopes desconhecidos com relatório autossuficiente:** a fotografia 027 de 29/12 às 23:26:14 UTC encontrou cinco candidatos, quatro consultas concluídas e uma falha; os dois scopes `app-*` consultados estavam fora de `app-graphical.slice`. Após CI, executar nova coleta read-only sem fechar AppManager, Desktop Plus ou serviços auxiliares. O relatório 027 trará família/prefixo allowlisted, estado de consulta, Slice/OOM em buckets e contagem de processos por ordinal anônimo. Enviar somente o relatório sincronizado; não será solicitada saída do terminal. Não executar a prova mutável enquanto as políticas efetivas não estiverem compreendidas e protegidas.
+28. [ ] **Reauditar scopes desconhecidos com relatório autossuficiente:** a fotografia 027 de 29/12 às 23:26:14 UTC encontrou cinco candidatos, quatro consultas concluídas e uma falha; os dois scopes `app-*` consultados estavam fora de `app-graphical.slice`. A implementação do relatório autossuficiente foi aprovada na CI #296 (563 testes em Python 3.12 e 563 em Python 3.14). A revisão adicional de teste/documentação está em validação CI #297. Após aprovação, executar nova coleta read-only sem fechar AppManager, Desktop Plus ou serviços auxiliares. O relatório 027 trará família/prefixo allowlisted, estado de consulta, Slice/OOM em buckets e contagem de processos por ordinal anônimo. Enviar somente o relatório sincronizado; não será solicitada saída do terminal. Não executar a prova mutável enquanto as políticas efetivas não estiverem compreendidas e protegidas.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3134,5 +3134,6 @@ oomctl --no-pager dump
 | 2.78 | 29/12/2026 | Amplia o coletor 023 para classificar falhas de consulta systemd com códigos fixos e mostrar a unidade validada/motivo somente no terminal local. Inclui scopes com ControlGroup inválido na visão local, sem associá-los a processos; relatório permanece agregado. CI pendente. |
 | 2.79 | 29/12/2026 | Registra a CI #295 (52637625936) aprovada para o diagnóstico das falhas de consulta dos scopes desconhecidos: 564 testes em Python 3.12 e 564 em Python 3.14, compileall e verificações Bash PASS. Analisa o relatório 027: cinco scopes desconhecidos, quatro consultas concluídas e uma falha, com os dois scopes app-* consultados fora de app-graphical.slice. |
 | 2.80 | 29/12/2026 | Torna o relatório 027 autossuficiente: cada candidato é descrito por ordinal local à coleta, categoria fixa de família/prefixo, estado de consulta, Slice/OOM em buckets e quantidade de processos. Elimina a necessidade de enviar saída do terminal ou persistir identificadores dinâmicos. CI pendente. |
+| 2.81 | 29/12/2026 | Registra CI #296 (52638870606) aprovada para o relatório autossuficiente: 563 testes em Python 3.12 e 563 em Python 3.14, compileall e Bash PASS. Acrescenta regressão que comprova a correlação por cgroup sem ler /proc/PID/comm e alinha os guias ao contrato sem terminal; CI #297 pendente. |
 
 **Fim da especificação mestre do projeto setup.**

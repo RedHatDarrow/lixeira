@@ -127,7 +127,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(runner.call_count, 2)
         self.assertNotIn(unit, str(stats))
 
-    def test_query_failure_reason_is_fixed_and_scope_identity_is_terminal_only(self):
+    def test_query_failure_reason_is_fixed_and_report_is_self_contained(self):
         uid = os.getuid()
         unit = "uruntime-AppManager-1471.scope"
         listing = f"{unit} loaded active running unknown description\\n"
@@ -229,7 +229,8 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
             candidate = MODULE.ScopeCandidate(
                 unit, group, "READY", "APP", "NONE", "app.slice"
             )
-            make_process(root, 501, prefix + "/" + unit, comm="demo-app")
+            first = make_process(root, 501, prefix + "/" + unit, comm="demo-app")
+            (first / "comm").unlink()
             make_process(root, 502, prefix + "/" + unit + "/worker", comm="helper")
             unrelated = make_process(root, 503, prefix + "/another.scope", comm="unrelated")
             (unrelated / "comm").unlink()
