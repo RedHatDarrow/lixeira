@@ -1,0 +1,39 @@
+INSPECAO SOMENTE LEITURA — DIRETORIOS DA PROVA APP-SCOPE
+collected_utc: 2026-12-29T19:18:27+00:00
+
+generic_scope_dropin_state: NONEMPTY
+generic_scope_dropin_entries_total: 1
+generic_scope_dropin_expected_file_state: ABSENT
+reserved_app_scopeprobe_prefix_state: ABSENT
+reserved_app_scopeprobe_prefix_entries_total: 0
+reserved_app_scopeprobe_generic_prefix_state: ABSENT
+reserved_app_scopeprobe_generic_prefix_entries_total: 0
+interactive_override_state: ABSENT
+interactive_override_entries_total: 0
+interactive_override_expected_file_state: NOT_CHECKED
+
+systemd_user_directory_state: READY 
+dynamic_listing_state: PASS
+dynamic_generic_unit_total: 0
+dynamic_generic_unit_empty: 0
+dynamic_generic_unit_nonempty: 0
+dynamic_generic_unit_unsafe: 0
+dynamic_generic_unit_error: 0
+dynamic_interactive_unit_total: 0
+dynamic_interactive_unit_empty: 0
+dynamic_interactive_unit_nonempty: 0
+dynamic_interactive_unit_unsafe: 0
+dynamic_interactive_unit_error: 0
+dynamic_control_unit_total: 0
+dynamic_control_unit_empty: 0
+dynamic_control_unit_nonempty: 0
+dynamic_control_unit_unsafe: 0
+dynamic_control_unit_error: 0
+
+directory_and_file_names_written: NO
+contents_or_hashes_written: NO
+paths_or_user_ids_written: NO
+processes_or_environment_written: NO
+configuration_changed: NO
+systemd_reloaded: NO
+RESULTADO_GLOBAL: PASS
