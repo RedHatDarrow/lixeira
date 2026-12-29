@@ -1146,3 +1146,10 @@ As duas fotografias 026 encontraram um processo Firefox em `app-graphical.slice`
 O coletor enumera apenas diretórios de processo pertencentes ao UID efetivo. Para processos cujo cgroup corresponde a um candidato, lê `stat`, `comm`, repete a leitura de `cgroup` e `stat` e exige o mesmo PID/starttime e caminho antes/depois. Para processos sem correspondência, não lê `comm` nem `stat`. Não consulta cmdline, environ, executáveis, PPID, arquivos do perfil ou histórico. Não executa start/stop/restart/kill, install, rollback, daemon-reload, sudo ou Polkit.
 
 O relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` contém somente estados e contagens fixas; nunca grava nomes de unidade, rótulos `comm`, PIDs, starttimes, caminhos, UID, argumentos ou saída bruta. Em terminal TTY, a ferramenta mostra localmente o identificador exato do scope e rótulos `comm` allowlisted por caracteres; esses rótulos são efêmeros e não constituem identificação garantida do aplicativo. A presença de processo comprova apenas sua localização no cgroup observado naquela fotografia. Não acrescentar padrões ao TOML sem revisar a evidência e confirmar a finalidade. CI e coleta host permanecem etapas separadas.
+
+
+## Handoff host — scopes não classificados
+
+A CI #247 aprovou o coletor 023: 533 testes em Python 3.12 e 533 em Python 3.14, compileall e sintaxe Bash PASS. Essa validação cobre código/testes, não o conteúdo atual do host.
+
+O `NEXT.sh` da raiz chama somente `023_auditar_scopes_process_cgroups_readonly.py`. Execute `./NEXT.sh` a partir da raiz do clone, em terminal TTY, como usuário normal e sem sudo/Polkit. Não inicie ou feche aplicativos para produzir amostras, não execute `sync --install` e não altere configurações. O relatório esperado é `log/info/027_auditar_scopes_process_cgroups_<timestamp>.txt`. Os nomes de unidade e rótulos `comm` serão mostrados somente no terminal local; não copie esses identificadores para o relatório. Retorne o relatório sanitizado e descreva em termos de aplicativo apenas as associações que reconhecer com segurança. Enquanto a coleta aguarda execução e retorno, não haverá novos commits.
