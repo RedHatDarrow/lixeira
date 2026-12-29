@@ -191,7 +191,7 @@ def parse_control_group(value: str, uid: int, unit: str) -> tuple[str, ...] | No
     if (
         not parts
         or any(not part or part in {".", ".."} or not PROC_AUDIT.CGROUP_COMPONENT_RE.fullmatch(part) for part in parts)
-        or parts[:3] != PROC_AUDIT.user_cgroup_root(uid)
+        or tuple(parts[:3]) != PROC_AUDIT.user_cgroup_root(uid)
         or parts[-1] != unit
         or len(parts) <= 3
     ):
@@ -257,7 +257,7 @@ def resolve_unknown_scopes(
             stats["scope_control_group_invalid_total"] += 1
             if values["ControlGroup"].startswith("/"):
                 parts = values["ControlGroup"].split("/")[1:]
-                if parts[:3] != PROC_AUDIT.user_cgroup_root(uid):
+                if tuple(parts[:3]) != PROC_AUDIT.user_cgroup_root(uid):
                     stats["scope_outside_user_tree_total"] += 1
             continue
         stats["scope_query_passed_total"] += 1

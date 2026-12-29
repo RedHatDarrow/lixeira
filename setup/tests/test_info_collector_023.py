@@ -58,7 +58,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(parsed["ActiveState"], "active")
         self.assertIsNone(MODULE.parse_scope_properties(valid + "ActiveState=inactive\n"))
         self.assertIsNone(MODULE.parse_scope_properties("Id=app-private-app-123.scope\n"))
-        self.assertNotIn("/user.slice", str(parsed))
+        self.assertEqual(set(parsed), {"Id", "ActiveState", "ControlGroup"})
 
     def test_control_group_must_be_under_exact_user_root_and_end_in_unit(self):
         uid = os.getuid()
