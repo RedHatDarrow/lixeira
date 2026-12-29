@@ -275,3 +275,8 @@ outro NEXT.sh até que uma nova etapa esteja preparada e validada.
 A primeira CI do contrato incremental Ghostty apontou uma única fixture de relatório 014 com valores históricos 4/9. A fixture e o texto de interpretação do coletor foram corrigidos para CREATE=1/KEEP=13/UPDATE=1/REMOVE=0; aguardar CI aprovada antes do handoff.
 
 A revisão após a CI aprovada do preflight incremental detectou duas strings de interpretação do renderer 014 concatenadas por ausência de vírgulas. O renderer e o teste foram corrigidos para exigir linhas independentes; a sequência da pendência host também foi ordenada. Nova CI antes do handoff.
+
+
+## Handoff incremental Ghostty — NEXT.sh
+
+O handoff final na raiz executa o preflight 014 (somente leitura; contrato CREATE=1/KEEP=13/UPDATE=1/REMOVE=0), depois o instalador 015 (sync --install uma vez, apenas após todos os gates identity-v3) e, após confirmação humana de que Ghostty foi fechado/reaberto, o coletor 012 (somente leitura). Execute como usuário normal em terminal interativo que não seja o Ghostty, para manter a sessão enquanto o aplicativo é reaberto. Espera-se 018/019/013 em log/info. Firefox continua sem regra específica; nenhum padrão é inferido.

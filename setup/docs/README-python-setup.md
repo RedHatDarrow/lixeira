@@ -1122,3 +1122,8 @@ A primeira CI após o cadastro do prefixo Ghostty identificou uma única falha e
 ## Correção do renderer e ordenação da pendência — 2026-12-28
 
 A revisão posterior à CI aprovada de 193f3a02 encontrou duas strings adjacentes sem vírgula no renderer 014; Python as concatenava em uma linha. As vírgulas foram acrescentadas e o teste agora verifica que cada item interpretativo é uma linha separada. A pendência de instalação foi recolocada na sequência da seção 16.1 da SPEC. Nenhuma alteração host/política foi executada.
+
+
+## Handoff host — sincronização incremental Ghostty (2026-12-28)
+
+A CI #237 aprovou a base (513 testes em Python 3.12 e 513 em Python 3.14, compileall e Bash PASS). O último commit da etapa publica `NEXT.sh`. Execute `./NEXT.sh` na raiz do clone, como usuário normal, em terminal interativo diferente do Ghostty (por exemplo, Kitty). O script executa primeiro o preflight read-only 014; exige o plano incremental `CREATE=1/KEEP=13/UPDATE=1/REMOVE=0`. Só então chama o instalador 015, que repete os gates identity-v3 e executa a sincronização uma vez. Se algum gate falhar, a execução para. Depois de instalação PASS, feche/reabra todas as janelas do Ghostty manualmente, mantenha o Firefox aberto se possível e confirme no terminal para executar o coletor read-only 012. Retorne os relatórios 018, 019 e 013. O script não controla processos; não feche o terminal que o executa. Nenhum commit adicional deve ser publicado até a análise desses relatórios.
