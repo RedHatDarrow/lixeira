@@ -23,8 +23,8 @@ REPORT_PREFIX = "019_fase09_instalacao_catalogo_scopes"
 COMMAND_TIMEOUT = 180
 MAX_OUTPUT_BYTES = 262144
 EXPECTED_APPLICATION_COUNT = 11
-EXPECTED_SCOPE_RULE_COUNT = 5
-EXPECTED_DROPIN_COUNT = 13
+EXPECTED_SCOPE_RULE_COUNT = 6
+EXPECTED_DROPIN_COUNT = 14
 STATUS_PATTERN = re.compile(r"^\s*(EXACT|AUSENTE|ALTERADO)\b")
 MANIFEST_PATTERN = re.compile(r"Manifesto identity-v3:\s+(\d+)\s+drop-ins gerenciados\.")
 RESTART_WARNING = "já estava carregada antes da sincronização"
@@ -318,12 +318,12 @@ def render_report(
             "RESULTADO_GLOBAL: " + ("PASS" if overall else "REVIEW_REQUIRED"),
             "",
             "INTERPRETAÇÃO",
-            "- O gate repete status/dry-run imediatamente antes da instalação, consulta show-environment do systemd --user e exige o plano 4 CREATE, 9 KEEP, 1 UPDATE e 0 REMOVE.",
+            "- O gate repete status/dry-run imediatamente antes da instalação, consulta show-environment do systemd --user e exige o plano 1 CREATE, 13 KEEP, 1 UPDATE e 0 REMOVE.",
             "- sync --install é chamado no máximo uma vez; a transação identity-v3 valida os objetos por identidade e executa daemon-reload/validação de unidades.",
             "- Em caso de falha, a fase 08 pode compensar a própria transação; este coletor não chama rollback nem recovery.",
             "- Unidades já carregadas antes da sincronização podem manter propriedades antigas; os avisos são contados, não identificados. Reinicie os aplicativos afetados para aplicar a política às novas instâncias.",
             "- PASS confirma o estado dos drop-ins e do journal; não afirma que processos em execução foram movidos retroativamente.",
-            "- KIO, Ghostty e Firefox continuam fora de qualquer inferência desta instalação.",
+            "- O plano incremental instala o prefixo de scope Ghostty comprovado; a pós-auditoria não infere cobertura do Firefox, que não teve match na fotografia anterior.",
             "",
         ]
     )

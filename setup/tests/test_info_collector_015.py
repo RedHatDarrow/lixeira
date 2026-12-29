@@ -115,7 +115,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
 
     def test_status_parser_counts_only_fixed_classifications(self) -> None:
         output = (
-            "Manifesto identity-v3: 13 drop-ins gerenciados.\n"
+            "Manifesto identity-v3: 14 drop-ins gerenciados.\n"
             "  EXACT    /home/private/one.conf\n"
             "  EXACT    /home/private/two.conf\n"
             "  AUSENTE  /home/private/three.conf\n"
@@ -126,7 +126,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             MODULE.parse_status_counts(output),
             {"EXACT": 2, "AUSENTE": 1, "ALTERADO": 1},
         )
-        self.assertEqual(MODULE.manifest_dropin_count(output), 13)
+        self.assertEqual(MODULE.manifest_dropin_count(output), 14)
         self.assertEqual(MODULE.manifest_dropin_count("no manifest"), None)
 
     def test_restart_warnings_are_aggregated_without_unit_names(self) -> None:
@@ -175,8 +175,8 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             catalogue_contract_state="PASS",
             mapping_state="PASS",
             app_count=11,
-            scope_rule_count=5,
-            desired_dropin_count=13,
+            scope_rule_count=6,
+            desired_dropin_count=14,
             pending_application_count=0,
             runtime_state="READY",
             manager_connection_state="PASS",
@@ -184,7 +184,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             pre_status_state="PASS",
             pre_identity_state="COMMITTED",
             dry_run_state="PASS",
-            action_counts={"CREATE": 4, "KEEP": 9, "UPDATE": 1, "REMOVE": 0},
+            action_counts={"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0},
             plan_state="PASS",
             pre_snapshot_state="PASS",
             install_attempted=True,
@@ -194,8 +194,8 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             restart_warnings=5,
             post_status_state="PASS",
             post_identity_state="COMMITTED",
-            registered_count=13,
-            post_counts={"EXACT": 13, "AUSENTE": 0, "ALTERADO": 0},
+            registered_count=14,
+            post_counts={"EXACT": 14, "AUSENTE": 0, "ALTERADO": 0},
             post_snapshot_state="PASS",
         )
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
@@ -212,8 +212,8 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             "catalogue_contract_state": "PASS",
             "mapping_state": "PASS",
             "app_count": 11,
-            "scope_rule_count": 5,
-            "desired_dropin_count": 13,
+            "scope_rule_count": 6,
+            "desired_dropin_count": 14,
             "pending_application_count": 0,
             "runtime_state": "READY",
             "manager_connection_state": "PASS",
@@ -221,7 +221,7 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             "pre_status_state": "PASS",
             "pre_identity_state": "COMMITTED",
             "dry_run_state": "PASS",
-            "action_counts": {"CREATE": 4, "KEEP": 9, "UPDATE": 1, "REMOVE": 0},
+            "action_counts": {"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0},
             "plan_state": "PASS",
             "pre_snapshot_state": "PASS",
             "install_attempted": True,
@@ -231,8 +231,8 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             "restart_warnings": 0,
             "post_status_state": "PASS",
             "post_identity_state": "COMMITTED",
-            "registered_count": 13,
-            "post_counts": {"EXACT": 12, "AUSENTE": 1, "ALTERADO": 0},
+            "registered_count": 14,
+            "post_counts": {"EXACT": 13, "AUSENTE": 1, "ALTERADO": 0},
             "post_snapshot_state": "PASS",
         }
         report = MODULE.render_report(**args)
@@ -240,12 +240,12 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
 
     def test_collect_passes_manager_state_and_blocks_install_when_manager_probe_fails(self) -> None:
         applications = [
-            {"scope_units": [f"synthetic-{index}"]} if index < 5 else {"scope_units": []}
+            {"scope_units": [f"synthetic-{index}"]} if index < 6 else {"scope_units": []}
             for index in range(11)
         ]
         catalogue = {"applications": applications}
         phase08 = SimpleNamespace(identify_pending=lambda _catalogue: [])
-        desired = {f"dropin-{index}": "" for index in range(13)}
+        desired = {f"dropin-{index}": "" for index in range(14)}
         capture = Mock(
             side_effect=[
                 ("PASS", {"snapshot": "stable"}),
@@ -259,8 +259,8 @@ class Phase09ScopeCatalogueInstallerTests(unittest.TestCase):
             capture_snapshot=capture,
             identity_journal_state=lambda _output: "COMMITTED",
             parse_action_counts=lambda _output: {
-                "CREATE": 4,
-                "KEEP": 9,
+                "CREATE": 1,
+                "KEEP": 13,
                 "UPDATE": 1,
                 "REMOVE": 0,
             },

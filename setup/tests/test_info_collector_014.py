@@ -75,11 +75,11 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
 
     def test_plan_contract_requires_exact_identity_v3_action_counts(self) -> None:
         self.assertEqual(
-            MODULE.plan_contract_state({"CREATE": 4, "KEEP": 9, "UPDATE": 1, "REMOVE": 0}),
+            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0}),
             "PASS",
         )
         self.assertEqual(
-            MODULE.plan_contract_state({"CREATE": 4, "KEEP": 8, "UPDATE": 1, "REMOVE": 0}),
+            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 12, "UPDATE": 1, "REMOVE": 0}),
             "REVIEW_REQUIRED",
         )
 
@@ -94,13 +94,14 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
         )
         self.assertEqual(MODULE.identity_journal_state("no journal"), "NOT_CONFIRMED")
 
-    def test_repository_catalogue_has_the_four_audited_scope_mappings(self) -> None:
+    def test_repository_catalogue_has_the_five_audited_scope_mappings(self) -> None:
         state, module, catalogue = MODULE.load_catalogue()
         self.assertEqual(state, "PASS")
         mapping, desired = MODULE.validate_scope_mapping(module, catalogue)
         self.assertEqual(mapping, "PASS")
-        self.assertEqual(len(desired), 13)
+        self.assertEqual(len(desired), 14)
         self.assertEqual(len(catalogue["applications"]), 11)
+        self.assertEqual(sum(len(app.get("scope_units", [])) for app in catalogue["applications"]), 6)
 
     def test_snapshot_detects_regular_file_changes(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -136,9 +137,9 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             plan_state="PASS",
             snapshot_state="PASS",
             app_count=11,
-            scope_rule_count=5,
+            scope_rule_count=6,
         )
-        self.assertIn("dry_run_action_counts: CREATE=4,KEEP=9,UPDATE=1,REMOVE=0", report)
+        self.assertIn("dry_run_action_counts: CREATE=1,KEEP=13,UPDATE=1,REMOVE=0", report)
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         self.assertNotIn("/home/", report)
         self.assertNotIn("generation=", report)

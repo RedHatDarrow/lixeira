@@ -90,6 +90,11 @@ class Phase08CatalogueTests(unittest.TestCase):
                 "interactive",
                 "app-org.kde.dolphin-validation.scope",
             ),
+            "ghostty": (
+                "app-ghostty-surface-transient-.scope",
+                "interactive",
+                "app-ghostty-surface-transient-1234.scope",
+            ),
             "kitty": (
                 "kitty-.scope",
                 "interactive",
@@ -133,6 +138,7 @@ class Phase08CatalogueTests(unittest.TestCase):
         self.assertTrue(MODULE.valid_unit_pattern("app-example.service", "service"))
         self.assertTrue(MODULE.valid_unit_pattern("app-example@.service", "service"))
         self.assertTrue(MODULE.valid_unit_pattern("app-menu.example-.scope", "scope"))
+        self.assertTrue(MODULE.valid_unit_pattern("app-ghostty-surface-transient-.scope", "scope"))
 
     def test_valid_unit_patterns_reject_wildcards_and_wrong_suffixes(self) -> None:
         self.assertFalse(MODULE.valid_unit_pattern("app-*.service", "service"))

@@ -48,8 +48,13 @@ EXPECTED_SCOPE_RULES = {
         "graphical",
         "app-org.chromium.Chromium-validation.scope",
     ),
+    "ghostty": (
+        "app-ghostty-surface-transient-.scope",
+        "interactive",
+        "app-ghostty-surface-transient-1234.scope",
+    ),
 }
-EXPECTED_ACTION_COUNTS = {"CREATE": 4, "KEEP": 9, "UPDATE": 1, "REMOVE": 0}
+EXPECTED_ACTION_COUNTS = {"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0}
 ACTION_PATTERN = re.compile(r"^\s*\[(CREATE|KEEP|UPDATE|REMOVE)\](?:\s|$)")
 
 

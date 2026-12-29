@@ -59,8 +59,10 @@ group = "interactive"
 service_units = [
     "app-Hyprland-ghostty@.service",
 ]
-scope_units = []
-notes = "Template observado em instância real do Hyprland iniciada por runapp; o identificador da instância é dinâmico. Scopes derivados serão revisados na fase 09."
+scope_units = [
+    "app-ghostty-surface-transient-.scope",
+]
+notes = "Template de serviço conhecido do Hyprland/runapp. A auditoria host de 2026-12-29T00:42:02Z observou cinco scopes app-ghostty-surface-transient-<identificador>.scope, todos ativos em app.slice com preferência OOM none e ainda não declarados. O prefixo passa a receber a política interactive, alinhada ao serviço Ghostty. Instâncias já carregadas exigem reabertura após a sincronização."
 
 [[applications]]
 id = "kando"

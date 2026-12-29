@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.45  
-**Data:** 25/12/2026  
+**Versão:** 2.46  
+**Data:** 28/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -524,7 +524,7 @@ O arquivo data/app-policy.toml é a única fonte da verdade para os mapeamentos 
 | Chromium | graphical | app-org.chromium.Chromium-.scope |
 | Dolphin | interactive | app-Hyprland-dolphin@.service; app-org.kde.dolphin-.scope |
 | Firefox | graphical | usa a regra genérica para app-*.service; scope não observado |
-| Ghostty | interactive | app-Hyprland-ghostty@.service |
+| Ghostty | interactive | app-Hyprland-ghostty@.service; app-ghostty-surface-transient-.scope |
 | Kando | interactive | app-Hyprland-kando@.service e app-menu.kando.Kando-.scope |
 | Kitty | interactive | app-Hyprland-kitty@.service; kitty-.scope |
 | Noctalia | session_graphical | app-Hyprland-noctalia@.service |
@@ -554,15 +554,16 @@ A transação `IdentityMutationTransaction` v3 cobre CREATE/KEEP/UPDATE/REMOVE, 
 
 Drop-ins systemd classificam unidades systemd; não interceptam `fork()` nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Portanto, a política da janela principal não prova, por si só, que workers ou processos auxiliares estejam na mesma slice.
 
-Os quatro padrões de scope comprovados pela coleta de 23/12 foram adicionados ao TOML, testados pelo matcher de produção e sincronizados:
+Os quatro padrões de scope comprovados pela coleta de 23/12 foram adicionados ao TOML, testados pelo matcher de produção e sincronizados; a coleta de 29/12 confirmou mais um padrão, cuja sincronização incremental está preparada:
 - Dolphin: `app-org.kde.dolphin-.scope` → `interactive`;
 - Kitty: `kitty-.scope` → `interactive`;
 - Vivaldi: `app-com.vivaldi.Vivaldi-.scope` → `graphical`;
-- Chromium, variante observada `ORG_CHROMIUM_CAPITALIZED`: `app-org.chromium.Chromium-.scope` → `graphical`.
+- Chromium, variante observada `ORG_CHROMIUM_CAPITALIZED`: `app-org.chromium.Chromium-.scope` → `graphical`;
+- Ghostty, cinco scopes observados pelo prefixo `app-ghostty-surface-transient-`: prefixo systemd `app-ghostty-surface-transient-.scope` → `interactive` (adicionado ao TOML; instalação incremental pendente).
 
 A instalação foi confirmada pelo relatório 019: 13 drop-ins EXACT, nenhum ausente ou alterado, journal COMMITTED e daemon-reload bem-sucedido. A auditoria runtime posterior (relatórios `020_auditar_runtime_politica_apps_20261223T063705_298976Z.txt` e `020_auditar_runtime_politica_apps_20261223T073128_636142Z.txt`) registrou PASS nas duas execuções. Na coleta mais recente, cinco scopes reconhecidos foram agrupados e alinhados (dois gráficos e três interativos); dois scopes adicionais ficaram no contador agregado de não classificados. A coleta elimina seus nomes/IDs, por isso não permite atribuir finalidade nem associar o contador a um aplicativo específico. Não criar padrões genéricos para zerar essa contagem.
 
-A auditoria anterior de scopes, relatório 013, não encontrou unidades específicas allowlisted de Ghostty ou Firefox naquela fotografia. Isso não prova que esses aplicativos nunca criem scopes: apenas significa que os padrões ainda não foram comprovados por observação. O coletor runtime 016 agrega as unidades por grupo e não preserva identidade por aplicativo. Portanto, a contagem atual de grupos não comprova cobertura individual de Ghostty ou Firefox. Observar esses aplicativos em execução por seus mecanismos reais antes de adicionar regras.
+A auditoria host de 29/12/2026 (relatório `013_auditar_scopes_transitorios_20261229T004202_830468Z.txt`) observou cinco scopes Ghostty ativos, todos antes em `app.slice` com `ManagedOOMPreference=none` e sem regra explícita. O prefixo `app-ghostty-surface-transient-.scope` foi adicionado ao grupo `interactive`; a sincronização identity-v3 ainda depende do preflight e do handoff próprio. Firefox teve zero scopes e zero serviços allowlisted na fotografia; isso não prova ausência do processo e não autoriza inventar um padrão. Os cinco scopes não classificados foram descartados sem identidade e não devem ser atribuídos ao Firefox.
 
 KIO permanece uma lacuna funcional distinta: os coletores de unidades systemd não enumeram os processos/workers de transferência. Além disso, desde KIO Frameworks 5.95, operações locais `file://` podem executar no próprio processo do Dolphin; outros protocolos podem usar workers externos. Portanto, a ausência de um processo `kioworker` separado não prova que o trabalho KIO esteja ausente. A política do Dolphin cobre apenas as unidades registradas; ainda não está comprovado que os processos/threads envolvidos na cópia/movimentação permaneçam no cgroup esperado nem qual accounting fica disponível. Não afirmar cobertura integral das transferências até observar uma operação real, distinguindo o processo Dolphin de workers externos e sem somar contadores hierárquicos duplicados. Referência técnica: https://blogs.kde.org/2026/07/28/making-kio-copy-many-files-fast/.
 
@@ -2015,6 +2016,16 @@ em um cgroup interativo, mas não demonstra causalidade nem lentidão
 percebida. Nenhuma configuração ou política foi alterada. Ver registro
 incremental 011 para a análise completa e a proposta de próxima etapa.
 
+### 8.72 Resultado da auditoria host Ghostty/Firefox e atualização incremental preparada
+
+O relatório sanitizado `013_auditar_scopes_transitorios_20261229T004202_830468Z.txt` foi coletado em 28/12/2026 às 21:42:02 (America/Sao_Paulo), com equivalente UTC em 29/12/2026 às 00:42:02. O user manager, catálogo, enumerações de scopes/serviços e consultas individuais passaram; `RESULTADO_GLOBAL: PASS`.
+
+Cinco scopes Ghostty ativos foram reconhecidos pelo prefixo fixo `app-ghostty-surface-transient-[0-9]+.scope`. Todos estavam em `app.slice`, com preferência OOM `none`, antes de existir regra específica no catálogo. O template de serviço Ghostty conhecido não teve instância carregada nesta fotografia. O prefixo systemd `app-ghostty-surface-transient-.scope` foi adicionado à aplicação Ghostty no grupo `interactive`, alinhando o scope com a política do serviço: `app-interactive.slice` e `ManagedOOMPreference=avoid`.
+
+Firefox teve zero scopes e zero serviços allowlisted na fotografia. Isso não prova ausência do processo; os cinco scopes não classificados tiveram nomes/identificadores descartados e não podem ser atribuídos ao Firefox. Nenhum padrão Firefox foi adicionado.
+
+O TOML passa a ter seis regras de scope contando Kando, e o gerador deve produzir 14 drop-ins. O preflight e instalador 015 foram ajustados para a atualização incremental identity-v3: um CREATE, treze KEEP, um UPDATE do manifesto e nenhum REMOVE. A instalação ainda depende da CI e de handoff separado. Os scopes Ghostty já carregados não serão movidos retroativamente; após a sincronização será necessário fechar/reabrir Ghostty e fazer nova auditoria read-only.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -2240,10 +2251,10 @@ A existência de um script não significa que o runner Python o execute. Também
 | 06 — OOMD Bash | src/06_oomd_tuning.sh (stub fail-closed) | entrada antiga bloqueada; retorna erro sem alterar o host | implementação Bash removida do working tree; histórico preservado no Git |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI e coleta host somente leitura aprovadas (209 testes, status/dry-run e snapshot PASS); rollback legado sem inode permanece bloqueado |
-| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; quatro padrões de scope; manifesto identity-v3 COMMITTED | CLI especializado; transação identity-v3 aprovada em CI; sync do catálogo instalado no host (13 drop-ins EXACT); auditoria runtime posterior PASS |
+| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; seis regras de scope no TOML; manifesto identity-v3 ainda COMMITTED para a geração instalada de 13 drop-ins | CLI especializado; transação identity-v3; prefixo Ghostty adicional preparado para atualização controlada a 14 drop-ins |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
-| 09 — sincronização de scopes | src/08_app_policy.py sync + tools/info/015_instalar_catalogo_scopes.py | quatro padrões comprovados sincronizados; 13 drop-ins EXACT; journal COMMITTED; daemon-reload confirmado | etapa operacional concluída; não há instalador de fase independente nem necessidade de reinstalar a política |
+| 09 — sincronização de scopes | src/08_app_policy.py sync + tools/info/015_instalar_catalogo_scopes.py | instalação inicial de quatro padrões novos (13 drop-ins); regra Ghostty auditada adicionada ao TOML para atualização incremental | etapa inicial concluída; preflight/handoff próprios necessários para a nova geração identity-v3 de 14 drop-ins |
 | 10 — integração/validação dos launchers | não há script dedicado confirmado | integração deve preservar os mecanismos nativos e usar o catálogo central | etapa de projeto ainda não concluída; requer evidência concreta de unidades/cgroups, especialmente KIO e caminhos distintos de Ghostty/Kitty |
 
 ### 11.1 Fase 01 — session.slice
@@ -2747,14 +2758,15 @@ O script deve reconhecer configurações externas, variações de hardware, vers
 
 A instalação fase 09 e a auditoria runtime pós-instalação estão concluídas. As pendências seguintes são de cobertura/observabilidade e não justificam reinstalar ou alterar a política atual.
 
-**Prioridade após a análise do relatório 025 (registro incremental 012):** a investigação de I/O não será continuada como próximo trabalho neste host, pois não foi observado balanceamento proporcional efetivo aplicável nesta configuração. Não executar nova atribuição de PSI de I/O por serviço nem habilitar `IOAccounting=` nesta trilha. A prioridade imediata passa a ser confirmar as unidades/scopes reais de Ghostty e Firefox pelos caminhos normais de inicialização, usando o coletor read-only 012 já existente. A intenção portátil de `IOWeight=300` permanece documentada para hardware/cenários compatíveis; esta decisão não é uma conclusão universal sobre outros equipamentos.
+**Estado após o relatório 025 e a auditoria Ghostty/Firefox:** a investigação de I/O permanece suspensa neste host, pois não foi observado balanceamento proporcional efetivo. Não executar nova atribuição de PSI por serviço nem habilitar `IOAccounting=` nesta trilha. A auditoria de 29/12 confirmou cinco scopes Ghostty e permitiu cadastrar o prefixo `app-ghostty-surface-transient-.scope` em `interactive`. Firefox continua sem unidade allowlisted observada. A próxima etapa é sincronizar apenas a nova regra Ghostty pelo fluxo identity-v3 e reabrir o aplicativo para validar novas instâncias. A intenção portátil de `IOWeight=300` permanece documentada para hardware compatível.
 
 1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no diário consolidado.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
 4. [ ] Identificar a finalidade dos scopes não classificados somente se uma coleta puder fazê-lo com metadados estáveis e sanitizados. A auditoria 012 de 11:06:14 encontrou dois; o relatório runtime 016 mais recente (`020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt`) registrou quatro no snapshot posterior. Ambos descartam as identidades, portanto não permitem atribuir os scopes a aplicativos. Não criar padrões genéricos; manter esta investigação adiada até que exista fonte sanitizada e estável.
 5. [x] Validar no host o coletor read-only 019 durante a janela de transferência iniciada pelo usuário. O relatório `023_auditar_kio_dolphin_20261224T221033_089592Z.txt` registrou 61 amostras em 60.003 ms, `proc_scan_state=PASS`, um Dolphin observado em 61/61 amostras e cinco workers KIO externos em 305 observações. Dolphin ficou no bucket `DOLPHIN_SCOPE` e os workers em `DOLPHIN_SERVICE`; ambos permaneceram em `app-interactive.slice`. O template de serviço e o padrão de scope já existentes no catálogo cobrem esses processos, sem lacuna de mapeamento. A relação direta de PPID não foi observada (0/305) e não deve ser inferida; os contadores não devem ser somados. Os deltas de armazenamento do Dolphin foram 7.875.588.096 bytes lidos e 7.867.625.472 escritos; os workers registraram zero bytes de armazenamento nessa janela. Isso é compatível com a transferência observada, mas não identifica a operação nem prova enforcement de IOWeight. Nenhuma política ou configuração do host foi alterada.
-6. [ ] **Próxima etapa imediata:** observar Ghostty e Firefox em execução pelos caminhos reais de lançamento e documentar quais unidades/scopes são criados, reutilizando `tools/info/012_auditar_scopes_transitorios_readonly.py`. Não adicionar regras enquanto os padrões não forem comprovados.
+6. [x] Observar Ghostty e Firefox pelos caminhos reais de lançamento. A auditoria de 29/12 encontrou cinco scopes Ghostty com o prefixo transitório allowlisted, todos antes em APP/none. Firefox teve zero scopes/serviços correspondentes; nenhum padrão novo foi inferido.
+24. [ ] Executar o preflight incremental e instalar o novo drop-in Ghostty somente se o plano for CREATE=1/KEEP=13/UPDATE=1/REMOVE=0 e todos os gates identity-v3 passarem. Depois, fechar/reabrir Ghostty e executar a pós-auditoria read-only. Firefox permanece sem regra até que uma unidade real seja identificada.
 7. [x] Melhorar a telemetria por unidade do coletor runtime: separar estados sanitizados de leitura de `memory.current`, `cpu.stat` e `io.stat`, com buckets fixos por grupo e sem nomes/IDs dinâmicos.
 8. [x] Ampliar a telemetria de slices e ancestrais com CPU PSI, `memory.events.low` e contadores allowlisted de reclaim/refault de `memory.stat`; atualizar parsers, testes e documentação.
 9. [x] Validar a versão ampliada no host: o relatório 020 de 10:54:54 local retornou PASS, registrou 14/14 leituras PASS de memory.current e cpu.stat e isolou 14/14 leituras MISSING de io.stat nas unidades ativas.
@@ -2785,9 +2797,9 @@ O `NEXT.sh` deve existir somente em handoffs que realmente exijam uma ação no 
 
 As fases de instalação 01, 02, 04, 05, 06 e 07 possuem implementação Python no runner. A fase 08 permanece uma ferramenta Python especializada que administra o catálogo TOML e os drop-ins por transação identity-v3. As antigas implementações Bash de instalação foram aposentadas; os caminhos shell permanecem como stubs fail-closed/de compatibilidade. Não há outra fase de instalação Bash comum a migrar.
 
-A fase 09, entendida como sincronização do catálogo de scopes comprovados, está concluída no host. O preflight 018 aprovou o plano 4 CREATE / 9 KEEP / 1 UPDATE / 0 REMOVE; o relatório 019 confirmou a instalação e 13 drop-ins EXACT. A auditoria runtime posterior terminou com PASS. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste; alterações futuras só devem ocorrer após nova evidência e revisão do plano.
+A instalação inicial da fase 09 foi concluída no host: preflight 018 aprovou CREATE=4/KEEP=9/UPDATE=1/REMOVE=0 e o relatório 019 confirmou 13 drop-ins EXACT. A atualização incremental Ghostty usa uma nova geração identity-v3 com seis regras de scope e 14 drop-ins desejados; o preflight correspondente exige CREATE=1/KEEP=13/UPDATE=1/REMOVE=0. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste; qualquer atualização deve usar o handoff controlado e plano revisado.
 
-A auditoria read-only Dolphin/KIO foi concluída e está resumida no diário consolidado. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra no catálogo. O snapshot runtime mais recente registrou quatro scopes não classificados sem identidade; não atribuí-los a aplicativos. Ghostty e Firefox continuam sem regras específicas até que padrões reais sejam comprovados.
+A auditoria read-only Dolphin/KIO foi concluída e está resumida no diário consolidado. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra para Dolphin. O runtime continua contando scopes não classificados sem identidade; não atribuí-los a aplicativos. Ghostty agora tem prefixo de scope comprovado e cadastrado na fonte TOML, com sincronização incremental pendente. Firefox continua sem regra específica até uma unidade real ser identificada.
 
 A fase 10 permanece como etapa de integração/validação dos launchers. Não criar um novo instalador nem colocar novas fases no runner antes de definir comportamento, privilégio, testes, estado de rollback e necessidade real. Não reintroduzir classificadores duplicados em Lua ou no gerenciamento de programas.
 
@@ -2995,5 +3007,6 @@ oomctl --no-pager dump
 | 2.43 | 24/12/2026 | Aprova na CI #228 o coletor 021 e publica handoff separado via NEXT.sh: 513 testes em Python 3.12 e 513 em Python 3.14, compileall e sintaxe Bash PASS. A coleta host de PSI global/slices/unidades fica pendente; NEXT.sh é o último commit antes da execução. |
 | 2.44 | 25/12/2026 | Analisa o relatório 025 da janela de 600 s: pressão global de I/O elevada, PSI baixa de CPU/memória e um cgroup SERVICE INTERACTIVE com full avg10 >=90% em todos os 61 ciclos. Uma unidade nova surgiu só na varredura final; nomes foram preservados fora do relatório, nenhum marcador subjetivo foi registrado e a relação com o carregamento de IA não é demonstrada. Registra a próxima lacuna de identificação local e encerra o handoff removendo NEXT.sh. CI #230 aprovada. |
 | 2.45 | 25/12/2026 | Reprioriza o plano após decisão do usuário: suspende atribuição de PSI/contabilidade de I/O no host atual devido à ausência de balanceamento proporcional efetivo nesta configuração; preserva a intenção portátil de IOWeight para hardware compatível. Define como próxima etapa a observação de unidades reais de Ghostty e Firefox, reutilizando o coletor read-only 012, sem alterar o catálogo por suposição. |
+| 2.46 | 28/12/2026 | Registra a auditoria host de Ghostty/Firefox: cinco scopes Ghostty confirmam o prefixo app-ghostty-surface-transient-; acrescenta a regra interactive ao TOML, atualiza matcher, preflight e instalador para seis regras/14 drop-ins e plano incremental CREATE=1/KEEP=13/UPDATE=1/REMOVE=0. Firefox não teve unidade allowlisted observada e permanece sem regra. A instalação Ghostty depende de CI e handoff final. |
 
 **Fim da especificação mestre do projeto setup.**

@@ -342,3 +342,6 @@ registrado e nenhuma configuração/política host foi alterada. A CI #230
 foi concluída com sucesso. A análise e os limites estão em
 `docs/stats/011_analise_025_pressao_io_durante_carregamento_ia_local.md`;
 o NEXT.sh consumido é removido no encerramento.
+
+
+A auditoria sanitizada de scopes/serviços de 28/12/2026 às 21:42:02 (America/Sao_Paulo), equivalente a 29/12/2026T00:42:02Z, foi registrada em `013_auditar_scopes_transitorios_20261229T004202_830468Z.txt`. O user manager e o catálogo passaram; enumerações de scope/service PASS e zero falhas de consulta. Foram observados cinco scopes Ghostty ativos, todos no bucket APP e preferência OOM NONE, ainda não declarados no catálogo. O prefixo fixo reconhecido foi `app-ghostty-surface-transient-`, sem preservar identificadores. Kitty (3 scopes, 1 serviço), Vivaldi (1 scope, 1 serviço), Chromium (1 scope) e Kando (1 scope) permaneceram alinhados; Dolphin teve zero scope e um serviço alinhado. Firefox teve zero scopes e zero serviços allowlisted; isso representa somente ausência de match na fotografia. Cinco scopes não classificados foram descartados individualmente e não podem ser atribuídos ao Firefox. A coleta não modificou host ou política.
