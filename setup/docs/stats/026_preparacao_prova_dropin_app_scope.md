@@ -37,5 +37,5 @@ Foi adicionada uma suíte de testes para parsing das propriedades, os três cen�
 
 - Nenhuma alteração em src/08_app_policy.py, data/app-policy.toml ou drop-ins persistentes.
 - Nenhuma execução host nesta etapa.
-- CI desta revisão: pendente.
+- CI workflow 52503951304: PASS, 542 testes em Python 3.12 e 542 em Python 3.14; compileall e verificações Bash PASS.
 - NEXT.sh ainda não foi publicado; será adicionado como último commit somente após CI aprovada.
