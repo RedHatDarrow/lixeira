@@ -1137,3 +1137,12 @@ A CI #237 aprovou a base (513 testes em Python 3.12 e 513 em Python 3.14, compil
 ## Resultado da auditoria Firefox por /proc
 
 As duas fotografias 026 encontraram um processo Firefox em `app-graphical.slice`, associado a um serviço da família Firefox já coberta pelo drop-in genérico `app-.service.d` do grupo `graphical`. Os relatórios não persistem o identificador completo da unidade nem distinguem os dois templates Firefox conhecidos. Não foi adicionada regra explícita ao catálogo; a evidência e seus limites estão em `docs/stats/020_resultado_auditoria_firefox_proc.md`. O `NEXT.sh` foi consumido e removido.
+
+
+## Auditoria read-only de scopes não classificados
+
+`tools/info/023_auditar_scopes_process_cgroups_readonly.py` investiga scopes ativos do user manager que não correspondem à allowlist atual. A correlação não usa semelhança de nomes: consulta somente `Id`, `ActiveState` e `ControlGroup` de cada scope candidato e compara o caminho com o cgroup unificado observado em `/proc`. A associação aceita o cgroup exato ou um descendente; caminhos duplicados, fora da árvore do usuário ou inconsistentes ficam sem atribuição.
+
+O coletor enumera apenas diretórios de processo pertencentes ao UID efetivo. Para processos cujo cgroup corresponde a um candidato, lê `stat`, `comm`, repete a leitura de `cgroup` e `stat` e exige o mesmo PID/starttime e caminho antes/depois. Para processos sem correspondência, não lê `comm` nem `stat`. Não consulta cmdline, environ, executáveis, PPID, arquivos do perfil ou histórico. Não executa start/stop/restart/kill, install, rollback, daemon-reload, sudo ou Polkit.
+
+O relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` contém somente estados e contagens fixas; nunca grava nomes de unidade, rótulos `comm`, PIDs, starttimes, caminhos, UID, argumentos ou saída bruta. Em terminal TTY, a ferramenta mostra localmente o identificador exato do scope e rótulos `comm` allowlisted por caracteres; esses rótulos são efêmeros e não constituem identificação garantida do aplicativo. A presença de processo comprova apenas sua localização no cgroup observado naquela fotografia. Não acrescentar padrões ao TOML sem revisar a evidência e confirmar a finalidade. CI e coleta host permanecem etapas separadas.

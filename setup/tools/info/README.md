@@ -286,3 +286,6 @@ O handoff final na raiz executa o preflight 014 (somente leitura; contrato CREAT
 
 
 A auditoria Firefox por /proc foi executada em duas fotografias (relatórios 026), ambas PASS. Um processo allowlisted foi observado em cada uma, em APP_GRAPHICAL e no bucket FIREFOX_SERVICE. Esse bucket corresponde a um dos templates Firefox já conhecidos e cobertos pela regra genérica de serviços app-*.service no grupo graphical. Como o relatório não distingue a variante, nenhum identificador exato foi inferido. Não foi necessário alterar catálogo ou política; o handoff foi encerrado e NEXT.sh removido.
+
+
+- `023_auditar_scopes_process_cgroups_readonly.py`: investiga scopes ativos não reconhecidos pela allowlist. Consulta somente `Id`, `ActiveState` e `ControlGroup` no user manager; correlaciona componentes exatos do caminho com cgroups unificados de processos pertencentes ao usuário atual. Lê `stat`/ `comm` somente após correspondência e valida identidade PID+starttime e estabilidade do cgroup. O relatório `027_` contém somente contagens/estados fixos; nome da unidade e `comm` sanitizado aparecem somente em terminal TTY. Não lê cmdline, environ, executáveis, PPID, caminhos privados ou conteúdo de usuário. Não altera processos, unidades, cgroups, catálogo, configuração, controladores ou políticas.
