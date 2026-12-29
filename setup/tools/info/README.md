@@ -283,3 +283,6 @@ O handoff final na raiz executa o preflight 014 (somente leitura; contrato CREAT
 
 
 - `022_auditar_firefox_proc_cgroups_readonly.py`: fotografia read-only de /proc para processos do usuário atual com comm exato `firefox` ou `firefox-bin`; lê somente comm/stat/cgroup, confirma identidade PID+starttime, classifica cgroup v2 e emite relatório 026 com buckets fixos. Exibe os nomes de unidade somente no terminal local, sem PID ou caminho, e nunca os grava. Zero correspondências não prova ausência do Firefox. Não consulta cmdline, ambiente, executáveis, perfil ou histórico, nem controla processos/unidades/cgroups.
+
+
+A auditoria Firefox por /proc foi executada em duas fotografias (relatórios 026), ambas PASS. Um processo allowlisted foi observado em cada uma, em APP_GRAPHICAL e no bucket FIREFOX_SERVICE. Esse bucket corresponde a um dos templates Firefox já conhecidos e cobertos pela regra genérica de serviços app-*.service no grupo graphical. Como o relatório não distingue a variante, nenhum identificador exato foi inferido. Não foi necessário alterar catálogo ou política; o handoff foi encerrado e NEXT.sh removido.

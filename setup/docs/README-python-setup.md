@@ -1132,3 +1132,8 @@ A CI #237 aprovou a base (513 testes em Python 3.12 e 513 em Python 3.14, compil
 ## Auditoria read-only de processos Firefox
 
 `tools/info/022_auditar_firefox_proc_cgroups_readonly.py` correlaciona processos do usuário atual cujo `/proc/PID/comm` seja exatamente `firefox` ou `firefox-bin` com o cgroup v2. A coleta pontual lê somente `comm`, `stat` e `cgroup`, valida PID/starttime antes/depois e mantém nomes exatos de unidades somente em memória. O relatório 026 contém apenas contagens e buckets fixos. A unidade associada aparece temporariamente no terminal local, sem PID ou caminho de cgroup, nunca no relatório. Não lê cmdline, environ, executáveis, perfil ou histórico e não altera processos, unidades, cgroups, catálogo ou política.
+
+
+## Resultado da auditoria Firefox por /proc
+
+As duas fotografias 026 encontraram um processo Firefox em `app-graphical.slice`, associado a um serviço da família Firefox já coberta pelo drop-in genérico `app-.service.d` do grupo `graphical`. Os relatórios não persistem o identificador completo da unidade nem distinguem os dois templates Firefox conhecidos. Não foi adicionada regra explícita ao catálogo; a evidência e seus limites estão em `docs/stats/020_resultado_auditoria_firefox_proc.md`. O `NEXT.sh` foi consumido e removido.

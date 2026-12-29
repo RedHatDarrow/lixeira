@@ -348,3 +348,6 @@ A auditoria sanitizada de scopes/serviços de 28/12/2026 às 21:42:02 (America/S
 
 
 O coletor 022 gera `026_auditar_firefox_proc_cgroups_<timestamp>.txt`. O relatório agrega apenas contagens e buckets fixos de processos Firefox reconhecidos e sua distribuição por slice/unidade. Não grava nomes de unidade, nomes de processo, PIDs/PPIDs/starttimes, caminhos, cmdline, ambiente ou executáveis. O nome exato da unidade é exibido apenas no terminal local durante a execução; nenhum nome é persistido. A coleta é somente leitura de comm/stat/cgroup em /proc e não altera o host.
+
+
+As duas execuções do coletor 022 geraram `026_auditar_firefox_proc_cgroups_20261229T021753_655831Z.txt` e `026_auditar_firefox_proc_cgroups_20261229T021834_732908Z.txt`. Ambas retornaram PASS, com um processo Firefox em `APP_GRAPHICAL` e unidade classificada como `FIREFOX_SERVICE`, sem falhas de leitura/parse/identidade. A família de serviço já é coberta pelo drop-in genérico `app-.service.d` do grupo `graphical`; nenhum mapeamento novo foi adicionado. Os relatórios não distinguem qual dos dois templates Firefox conhecidos ocorreu e não persistem nome de unidade. Nenhuma configuração ou política host foi alterada.

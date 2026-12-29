@@ -22,5 +22,6 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/017_handoff_instalacao_scope_ghostty.md](stats/017_handoff_instalacao_scope_ghostty.md): handoff final do preflight, instalação incremental Ghostty e auditoria posterior.
 - [stats/018_fechamento_ghostty_e_auditoria_firefox.md](stats/018_fechamento_ghostty_e_auditoria_firefox.md): fechamento da instalação Ghostty, análise das execuções repetidas e preparação da coleta Firefox por /proc.
 - [stats/019_handoff_auditoria_firefox_proc.md](stats/019_handoff_auditoria_firefox_proc.md): CI #240 e handoff final do coletor Firefox.
+- [stats/020_resultado_auditoria_firefox_proc.md](stats/020_resultado_auditoria_firefox_proc.md): análise das duas fotografias Firefox, confirmação da cobertura pelo drop-in genérico e encerramento do handoff.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
