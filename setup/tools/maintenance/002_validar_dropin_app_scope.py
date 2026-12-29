@@ -454,11 +454,38 @@ def stop_scope(
     return process.returncode is not None
 
 
+def require_interactive_tty(
+    stdin_is_tty: bool | None = None,
+    stdout_is_tty: bool | None = None,
+) -> None:
+    stdin_ready = sys.stdin.isatty() if stdin_is_tty is None else stdin_is_tty
+    stdout_ready = sys.stdout.isatty() if stdout_is_tty is None else stdout_is_tty
+    if not stdin_ready:
+        raise ProbeFailure("INTERACTIVE_STDIN_REQUIRED")
+    if not stdout_ready:
+        raise ProbeFailure("INTERACTIVE_STDOUT_REQUIRED")
+
+
+def resolve_required_commands() -> dict[str, str]:
+    commands: dict[str, str] = {}
+    for name in ("systemctl", "systemd-run", "systemd-analyze", "sleep"):
+        path = shutil.which(name)
+        if not path:
+            code = name.upper().replace("-", "_") + "_NOT_FOUND"
+            raise ProbeFailure(code)
+        commands[name] = path
+    return commands
+
+
+def systemd_major_version(output: str) -> int | None:
+    match = re.match(r"^systemd\\s+(\\d+)\\b", output)
+    return int(match.group(1)) if match is not None else None
+
+
 def preflight() -> tuple[str, str, str, str, dict[str, tuple[str, str, str]]]:
     if os.geteuid() == 0:
         raise ProbeFailure("ROOT_EXECUTION_REFUSED")
-    if not sys.stdout.isatty() or not sys.stdin.isatty():
-        raise ProbeFailure("INTERACTIVE_TTY_REQUIRED")
+    require_interactive_tty()
     if any(character.isspace() for character in str(SYSTEMD_DIR)):
         raise ProbeFailure("SYSTEMD_PATH_CONTAINS_WHITESPACE")
     for path in (
@@ -471,17 +498,17 @@ def preflight() -> tuple[str, str, str, str, dict[str, tuple[str, str, str]]]:
         require_real_directory(path)
     ensure_user_runtime_directory()
 
-    systemd = shutil.which("systemd")
-    systemctl = shutil.which("systemctl")
-    systemd_run = shutil.which("systemd-run")
-    systemd_analyze = shutil.which("systemd-analyze")
-    sleep_binary = shutil.which("sleep")
-    if not all((systemd, systemctl, systemd_run, systemd_analyze, sleep_binary)):
-        raise ProbeFailure("REQUIRED_COMMAND_MISSING")
+    commands = resolve_required_commands()
+    systemctl = commands["systemctl"]
+    systemd_run = commands["systemd-run"]
+    systemd_analyze = commands["systemd-analyze"]
+    sleep_binary = commands["sleep"]
 
-    _, version_output = run_command([systemd, "--version"])
-    match = re.match(r"^systemd\s+(\d+)\b", version_output)
-    if match is None or int(match.group(1)) != REQUIRED_SYSTEMD_MAJOR:
+    # systemctl is part of the user-manager interface and exposes the version
+    # of the connected systemd installation. The daemon binary itself is not
+    # required to be present in PATH.
+    _, version_output = run_command([systemctl, "--version"])
+    if systemd_major_version(version_output) != REQUIRED_SYSTEMD_MAJOR:
         raise ProbeFailure("SYSTEMD_VERSION_MISMATCH")
 
     run_command([systemctl, "--user", "show-environment"], timeout=8)
@@ -600,7 +627,11 @@ def main() -> int:
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
 
     try:
-        systemctl, systemd_run, sleep_binary, token, existing_snapshot = preflight()
+        try:
+            systemctl, systemd_run, sleep_binary, token, existing_snapshot = preflight()
+        except ProbeFailure:
+            statuses["preflight"] = "BLOCKED"
+            raise
         units = (
             f"app-scopeprobe-generic-{token}.scope",
             f"app-scopeprobe-interactive-{token}.scope",
@@ -675,15 +706,20 @@ def main() -> int:
         error_code = "INTERRUPTED"
     finally:
         cleanup_units_passed = True
-        for unit, process in reversed(list(processes.items())):
-            if not stop_scope(systemctl, unit, process):
-                cleanup_units_passed = False
-        statuses["probe_scopes_stopped"] = "PASS" if cleanup_units_passed else "FAIL"
+        if processes:
+            for unit, process in reversed(list(processes.items())):
+                if not stop_scope(systemctl, unit, process):
+                    cleanup_units_passed = False
+            statuses["probe_scopes_stopped"] = (
+                "PASS" if cleanup_units_passed else "FAIL"
+            )
+        else:
+            statuses["probe_scopes_stopped"] = "NOT_REQUIRED"
 
         files_removed = True
         directories_removed = True
         reload_status = "NOT_REQUIRED"
-        if cleanup_units_passed:
+        if created_files and cleanup_units_passed:
             for path, device, inode in reversed(created_files):
                 if not remove_file_if_identity(path, device, inode):
                     files_removed = False
@@ -691,14 +727,19 @@ def main() -> int:
                 for path, device, inode in reversed(created_directories):
                     if not remove_directory_if_identity(path, device, inode):
                         directories_removed = False
-            else:
+            elif created_directories:
                 directories_removed = False
-        elif created_files:
+        elif created_files and not cleanup_units_passed:
             files_removed = False
-            directories_removed = False
+            directories_removed = not bool(created_directories)
 
-        statuses["temporary_dropins_removed"] = "PASS" if files_removed else "FAIL"
-        statuses["probe_directories_removed"] = "PASS" if directories_removed else "FAIL"
+        statuses["temporary_dropins_removed"] = (
+            ("PASS" if files_removed else "FAIL") if created_files else "NOT_REQUIRED"
+        )
+        statuses["probe_directories_removed"] = (
+            ("PASS" if directories_removed else "FAIL")
+            if created_directories else "NOT_REQUIRED"
+        )
 
         if created_files and cleanup_units_passed and files_removed:
             try:
@@ -725,7 +766,7 @@ def main() -> int:
     ) + GENERIC_KEYS + OVERRIDE_KEYS + NEGATIVE_KEYS
     checks_passed = all(statuses[key] == "PASS" for key in required_keys)
     cleanup_passed = all(
-        statuses[key] == "PASS"
+        statuses[key] in {"PASS", "NOT_REQUIRED"}
         for key in (
             "probe_scopes_stopped",
             "temporary_dropins_removed",
@@ -734,7 +775,7 @@ def main() -> int:
         )
     ) and statuses["daemon_reload_after_cleanup"] in {"PASS", "NOT_REQUIRED"}
 
-    if statuses["preflight"] != "PASS":
+    if statuses["preflight"] != "PASS" or error_code == "OPERATION_NOT_CONFIRMED":
         result = "BLOCKED"
     elif checks_passed and cleanup_passed and error_code == "NONE":
         result = "PASS"
@@ -749,6 +790,7 @@ def main() -> int:
             result = "FAIL"
 
     print("Prova temporária de app-.scope — systemd 262")
+    print(f"Motivo/estado: {error_code}")
     print(f"Regra genérica graphical: {statuses['generic_dropin_loaded']}")
     print(f"Slice graphical / OOM none: {statuses['generic_slice_graphical']} / {statuses['generic_oom_none']}")
     print(f"Override interactive: {statuses['override_slice_interactive']} / {statuses['override_oom_avoid']}")

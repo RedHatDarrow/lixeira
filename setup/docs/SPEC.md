@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.59  
+**Versão:** 2.60  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2839,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** CI workflow 52503951304 aprovada com 542 testes em Python 3.12 e 542 em Python 3.14, compileall e Bash PASS. O próximo handoff será publicado em NEXT.sh isolado como último commit antes da execução. A ferramenta tools/maintenance/002_validar_dropin_app_scope.py exige TTY, usuário normal, systemd 262 e confirmação literal TESTAR SCOPES APP. Cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* graphical, app-* override interactive e controle fora do prefixo), consulta DropInPaths/Slice/ManagedOOMPreference e executa daemon-reload. Antes e depois compara as propriedades de scopes app-* já ativos; bloqueia se não puder preservar o estado existente. Para somente seus scopes, remove arquivos/diretórios por identidade e recarrega o user manager. Relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico em código, auditoria, matcher, preflight, instalador e testes e remover do TOML os padrões graphical app-*.scope redundantes, preservando exceções interactive/session_graphical. Não cadastrar aplicações gráficas individualmente sob app-*.scope. Avaliar separadamente nomes fora de app- e não fixar tmux-spawn em uma slice.
+27. [ ] **Prova host temporária de app-.scope:** as duas tentativas registradas em `log/info/028_validar_dropin_generico_app_scope_20261229T115724_242186Z.txt` e `...115734_419621Z.txt` terminaram BLOCKED antes da prova: a primeira por ausência de TTY; a segunda por comando obrigatório ausente. Nenhum drop-in foi criado nem scope de teste iniciado. A versão anterior exigia o executável `systemd` pelo PATH apesar de usar o user manager via `systemctl`; a correção deve descobrir somente `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, e ler a versão por `systemctl --version`, com causa específica por comando ausente. Também distinguir stdin/stdout sem TTY e registrar `NOT_REQUIRED` em limpeza quando nada foi criado. O novo handoff `NEXT.sh` deverá exigir terminal interativo, usuário normal, systemd 262 e confirmação literal TESTAR SCOPES APP. Mantém os três cenários, preservação dos scopes existentes, limpeza por identidade e relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico e remover os padrões graphical app-*.scope redundantes do TOML, preservando exceções.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3079,5 +3079,7 @@ oomctl --no-pager dump
 
 | 2.58 | 29/12/2026 | Prepara prova temporária e controlada da busca de drop-ins em scopes app-*; adiciona ferramenta 002, testes, documentação e contrato de handoff. A validação no host permanece pendente; nenhuma política persistente ou catálogo é alterado. |
 | 2.59 | 29/12/2026 | Registra a CI #52503951304 aprovada para a ferramenta temporária de validação app-.scope.d: 542 testes em Python 3.12 e 542 em Python 3.14, compileall e checks Bash PASS. Prepara publicação do NEXT.sh como último commit do handoff host; nenhuma política persistente ou catálogo é alterado. |
+
+| 2.60 | 29/12/2026 | Analisa duas tentativas host da prova app-.scope bloqueadas antes da mutação. Corrige a descoberta de dependências para usar `systemctl --version` e comandos estritamente necessários, distingue falhas de TTY e torna estados de limpeza NOT_REQUIRED quando nenhuma sonda foi criada; prepara nova execução via handoff. Nenhuma política persistente foi alterada. |
 
 **Fim da especificação mestre do projeto setup.**

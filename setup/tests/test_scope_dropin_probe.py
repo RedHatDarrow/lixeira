@@ -17,6 +17,51 @@ SPEC.loader.exec_module(MODULE)
 
 
 class AppScopeDropinProbeTests(unittest.TestCase):
+    def test_tty_requirements_distinguish_stdin_and_stdout(self) -> None:
+        with self.assertRaises(MODULE.ProbeFailure) as stdin_error:
+            MODULE.require_interactive_tty(False, True)
+        self.assertEqual(stdin_error.exception.code, "INTERACTIVE_STDIN_REQUIRED")
+
+        with self.assertRaises(MODULE.ProbeFailure) as stdout_error:
+            MODULE.require_interactive_tty(True, False)
+        self.assertEqual(stdout_error.exception.code, "INTERACTIVE_STDOUT_REQUIRED")
+
+        MODULE.require_interactive_tty(True, True)
+
+    def test_systemd_version_is_read_from_systemctl_output(self) -> None:
+        self.assertEqual(
+            MODULE.systemd_major_version("systemd 262 (262.26-1-arch)\\n+PAM"),
+            262,
+        )
+        self.assertEqual(MODULE.systemd_major_version("systemd 261 (test)"), 261)
+        self.assertIsNone(MODULE.systemd_major_version("systemd unknown"))
+
+    def test_required_commands_do_not_require_daemon_binary_in_path(self) -> None:
+        available = {
+            "systemctl": "/usr/bin/systemctl",
+            "systemd-run": "/usr/bin/systemd-run",
+            "systemd-analyze": "/usr/bin/systemd-analyze",
+            "sleep": "/usr/bin/sleep",
+        }
+        from unittest.mock import patch
+        with patch.object(MODULE.shutil, "which", side_effect=lambda name: available.get(name)):
+            resolved = MODULE.resolve_required_commands()
+        self.assertEqual(resolved, available)
+        self.assertNotIn("systemd", resolved)
+
+    def test_missing_required_command_has_specific_sanitized_error(self) -> None:
+        from unittest.mock import patch
+        available = {
+            "systemctl": "/usr/bin/systemctl",
+            "systemd-run": None,
+            "systemd-analyze": "/usr/bin/systemd-analyze",
+            "sleep": "/usr/bin/sleep",
+        }
+        with patch.object(MODULE.shutil, "which", side_effect=lambda name: available.get(name)):
+            with self.assertRaises(MODULE.ProbeFailure) as caught:
+                MODULE.resolve_required_commands()
+        self.assertEqual(caught.exception.code, "SYSTEMD_RUN_NOT_FOUND")
+
     def test_systemctl_properties_preserve_dropin_paths(self) -> None:
         parsed = MODULE.parse_properties(
             "Id=app-test.scope\n"

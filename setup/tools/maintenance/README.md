@@ -26,3 +26,10 @@ A ferramenta exige usuário normal, TTY, systemd 262 e conexão ativa ao user ma
 Os diretórios de teste precisam estar ausentes ou vazios; symlinks, colisões e diretórios não vazios causam recusa. A confirmação literal TESTAR SCOPES APP é exigida. A ferramenta não altera catálogo, configurações persistentes nem controla aplicativos reais; pode executar daemon-reload e inicia/para somente os scopes aleatórios de teste. Relatório sanitizado: log/info/028_validar_dropin_generico_app_scope_<timestamp>.txt.
 
 Se não confirmar a parada dos scopes, os drop-ins não são removidos, evitando retirar uma regra enquanto o teste ainda estiver ativo. O relatório sinaliza falha; não repetir a ferramenta antes de revisar o estado. A execução host deve ocorrer somente pelo NEXT.sh publicado como último commit após CI aprovada.
+
+
+## Fase 09 — correção do preflight da prova temporária app-.scope
+
+Os relatórios 028 de 29/12 registraram duas tentativas BLOCKED antes da prova: TTY ausente e comando obrigatório ausente. A versão anterior exigia localizar o daemon `systemd` pelo PATH, embora somente o cliente `systemctl` seja necessário para ler `systemctl --version` e acessar o user manager. A versão corrigida exige apenas `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, com causa sanitizada específica quando faltar algum deles.
+
+A ferramenta distingue stdin e stdout sem TTY, imprime o motivo do bloqueio e registra limpeza como NOT_REQUIRED se nenhum artefato chegou a ser criado. Nenhuma tentativa anterior criou drop-ins ou scopes; ainda não existe evidência do comportamento de app-.scope.d. O handoff corrigido só será publicado após CI.

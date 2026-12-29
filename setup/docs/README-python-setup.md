@@ -1171,3 +1171,10 @@ Após confirmação literal TESTAR SCOPES APP, cria somente dois drop-ins tempor
 A limpeza para somente os scopes gerados pela própria ferramenta, remove arquivos apenas se device/inode continuam iguais aos objetos criados e remove diretórios somente quando foram criados pela ferramenta e continuam vazios. Executa daemon-reload após a limpeza e compara novamente as propriedades das unidades app-* que já existiam. Se não puder confirmar a parada/limpeza/preservação, marca FAIL e preserva objetos que não pode remover com segurança.
 
 O relatório agregado esperado é log/info/028_validar_dropin_generico_app_scope_<timestamp>.txt. Não registra nomes de unidades, PIDs, caminhos, saída de comandos, ambiente ou credenciais. A execução não altera app-policy.toml, drop-ins persistentes, o código de produção ou aplicativos existentes. Pode executar daemon-reload do user manager e iniciar/parar apenas scopes transitórios próprios. O handoff host deve ser publicado por NEXT.sh somente após a CI.
+
+
+## Correção do preflight da prova app-.scope
+
+Os relatórios 028 registraram uma tentativa sem TTY e outra com comando obrigatório ausente. A ferramenta agora lê a versão via `systemctl --version`, sem exigir o binário `systemd` no PATH. Exige os clientes `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, identificando individualmente o que faltar. TTY de stdin e stdout são verificados separadamente.
+
+Quando o preflight bloqueia antes de criar artefatos, a limpeza aparece como NOT_REQUIRED, e não PASS. Nenhuma das duas tentativas anteriores alterou o host; a regra app-.scope ainda não foi validada.
