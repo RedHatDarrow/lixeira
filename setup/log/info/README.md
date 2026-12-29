@@ -354,3 +354,6 @@ As duas execuções do coletor 022 geraram `026_auditar_firefox_proc_cgroups_202
 
 
 O coletor read-only 024 gera `029_inspecionar_diretorios_probe_app_scope_<timestamp>.txt`. Usa O_NOFOLLOW e registra somente estados/contagens e presença por metadados dos arquivos-alvo; não grava nomes, paths ou conteúdos e não altera o host. PASS significa inspeção concluída, não diretórios vazios.
+
+
+A prova temporária `002_validar_dropin_app_scope.py` aceita em `app-.scope.d` somente o drop-in OOMD legítimo da fase 06 (`10-desktop-oomd-defaults.conf`) quando o conteúdo coincide byte a byte com `SCOPE_CONTENT`. Identidade/metadados/hash ficam apenas em memória e são revalidados após reloads e limpeza. O relatório 029 não identificou a entrada não vazia; a nova validação não presume sua identidade. CI #52606206096 aprovada com 556 testes em Python 3.12 e 556 em Python 3.14. Registro 038.
