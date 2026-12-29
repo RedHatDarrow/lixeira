@@ -1148,11 +1148,15 @@ O coletor enumera apenas diretórios de processo pertencentes ao UID efetivo. Pa
 O relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` contém somente estados, contagens e buckets fixos para `Slice` e `ManagedOOMPreference`; nunca grava nomes de unidade, nomes de slices arbitrários, valores de política não allowlisted, rótulos `comm`, PIDs, starttimes, caminhos, UID, argumentos ou saída bruta. Em terminal TTY, a ferramenta mostra localmente o identificador do scope, a Slice efetiva validada, a preferência OOM e rótulos `comm` sanitizados; esses detalhes são efêmeros e não constituem identificação garantida do aplicativo. A presença de processo comprova apenas sua localização no cgroup observado naquela fotografia. A categoria app-prefix compara a política atual com graphical/none, sem afirmar que a regra genérica de scopes já esteja instalada. Não acrescentar padrões ao TOML sem revisar a evidência e confirmar a finalidade.
 
 
-## Handoff host — scopes não classificados
+## Handoff host — política efetiva de scopes não classificados
 
-A CI #247 aprovou o coletor 023: 533 testes em Python 3.12 e 533 em Python 3.14, compileall e sintaxe Bash PASS. Essa validação cobre código/testes, não o conteúdo atual do host.
+A CI #290 aprovou o coletor atualizado: 561 testes em Python 3.12 e 561 em Python 3.14, compileall e verificações Bash PASS. A CI #291 aprovou a sincronização documental.
 
-O `NEXT.sh` da raiz chama somente `023_auditar_scopes_process_cgroups_readonly.py`. Execute `./NEXT.sh` a partir da raiz do clone como usuário normal, sem sudo/Polkit. Não inicie ou feche aplicativos para produzir amostras, não execute `sync --install` e não altere configurações. O relatório esperado é `log/info/027_auditar_scopes_process_cgroups_<timestamp>.txt`. Nomes de unidade, Slice e rótulos `comm` serão exibidos somente no terminal local; o relatório mantém buckets fixos. Retorne o relatório sanitizado e descreva em termos de aplicativo apenas as associações que reconhecer com segurança. Enquanto a coleta aguarda execução e retorno, não haverá novos commits.
+O novo `NEXT.sh` será um handoff isolado e chamará somente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`. Execute `./NEXT.sh` na raiz do clone, como usuário normal e sem sudo/Polkit. Não é necessário fechar AppManager, o atualizador em background nem outros aplicativos/serviços; a coleta é somente leitura e observa o ambiente normal.
+
+O terminal local exibirá os nomes das unidades desconhecidas, a Slice efetiva validada, `ManagedOOMPreference` e rótulos `comm` sanitizados. O relatório `log/info/027_auditar_scopes_process_cgroups_<timestamp>.txt` registra somente contagens e buckets fixos, sem identificadores dinâmicos ou valores arbitrários. Nenhuma política, unidade, processo ou cgroup será alterado.
+
+Depois de executar, sincronize o relatório 027. Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta etapa. A regra genérica `app-.scope` continua inativa até que os scopes ativos e suas políticas efetivas sejam entendidos e a prova temporária possa demonstrar preservação integral. Não haverá commits adicionais enquanto o relatório host estiver pendente.
 
 
 ## Correção do preflight do NEXT.sh — symlink PROJETO

@@ -42,4 +42,4 @@ Não encerrar processos, não alterar propriedades manualmente e não remover o 
 
 ## CI e próximo handoff
 
-A revisão diagnóstica foi aprovada pela CI #284 (execução 52615184592): 558 testes em Python 3.12 e 558 em Python 3.14, além de compileall, sintaxe Bash e validação de sintaxe do NEXT quando presente. O NEXT.sh fica ausente durante esta validação documental e será publicado como commit final isolado antes da próxima execução host.
+A CI #284 (#52615184592) validou a revisão anterior da prova mutável (558 testes por versão); ela não autoriza executar essa prova nesta etapa. A ampliação read-only do coletor 023 foi aprovada na CI #290 (#52634276204), com 561 testes em Python 3.12 e 561 em Python 3.14, compileall e Bash PASS; a atualização documental passou na CI #291. O NEXT.sh antigo, que chamava a prova mutável, é retirado durante a preparação. O novo NEXT.sh será publicado isoladamente e executará somente o coletor 023.

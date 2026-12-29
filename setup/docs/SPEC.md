@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.76  
+**Versão:** 2.77  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -3129,5 +3129,6 @@ oomctl --no-pager dump
 | 2.74 | 29/12/2026 | Registra a prova 028 bloqueada antes de qualquer mutação por scope app-* ativo sem override protetor; aprimora o diagnóstico com identidade/propriedades apenas no terminal local, preservação da major systemd CLI no relatório e testes de sanitização. Mantém a regra genérica de scopes inativa até prova host PASS. |
 | 2.75 | 29/12/2026 | Registra CI #284 (52615184592) aprovada para o diagnóstico de bloqueadores da prova app-.scope: 558 testes em Python 3.12 e 558 em Python 3.14, compileall e Bash PASS. O NEXT.sh permanece ausente até ser publicado como handoff final isolado. |
 | 2.76 | 29/12/2026 | Amplia o coletor read-only 023 para consultar Slice e ManagedOOMPreference dos scopes ativos não classificados; agrega somente buckets fixos no relatório e exibe nomes/propriedades validadas exclusivamente no terminal local. Atualiza testes de privacidade e o handoff para coleta antes de decidir o tratamento dos scopes persistentes. CI pendente nesta revisão. |
+| 2.77 | 29/12/2026 | Registra a CI #290 (52634276204) do coletor 023: 561 testes aprovados em Python 3.12 e 561 em Python 3.14, compileall e verificações Bash PASS. A CI #291 (52634523748) também aprova a sincronização documental. O NEXT.sh antigo da prova mutável é retirado durante a preparação; o novo handoff read-only será publicado em commit isolado final. |
 
 **Fim da especificação mestre do projeto setup.**
