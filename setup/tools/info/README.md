@@ -273,3 +273,5 @@ NEXT.sh será removido no encerramento; sem ação host pendente, não publicar
 outro NEXT.sh até que uma nova etapa esteja preparada e validada.
 
 A primeira CI do contrato incremental Ghostty apontou uma única fixture de relatório 014 com valores históricos 4/9. A fixture e o texto de interpretação do coletor foram corrigidos para CREATE=1/KEEP=13/UPDATE=1/REMOVE=0; aguardar CI aprovada antes do handoff.
+
+A revisão após a CI aprovada do preflight incremental detectou duas strings de interpretação do renderer 014 concatenadas por ausência de vírgulas. O renderer e o teste foram corrigidos para exigir linhas independentes; a sequência da pendência host também foi ordenada. Nova CI antes do handoff.

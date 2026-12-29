@@ -139,8 +139,22 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             app_count=11,
             scope_rule_count=6,
         )
-        self.assertIn("dry_run_action_counts: CREATE=1,KEEP=13,UPDATE=1,REMOVE=0", report)
-        self.assertIn("RESULTADO_GLOBAL: PASS", report)
+        report_lines = report.splitlines()
+        self.assertIn("dry_run_action_counts: CREATE=1,KEEP=13,UPDATE=1,REMOVE=0", report_lines)
+        self.assertIn(
+            "- O plano incremental esperado contém um CREATE para o novo scope Ghostty, treze KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE.",
+            report_lines,
+        )
+        self.assertIn(
+            "- Qualquer contagem diferente exige revisão; este coletor nunca aplica o plano.",
+            report_lines,
+        )
+        self.assertIn(
+            "- A fotografia não confirma workers KIO nem autoriza um padrão Firefox; o prefixo Ghostty foi comprovado na auditoria host e está cadastrado no grupo interactive.",
+            report_lines,
+        )
+        self.assertIn("- Nenhuma unidade é iniciada, parada, recarregada ou modificada.", report_lines)
+        self.assertIn("RESULTADO_GLOBAL: PASS", report_lines)
         self.assertNotIn("/home/", report)
         self.assertNotIn("generation=", report)
         self.assertNotIn("app-org.chromium", report)

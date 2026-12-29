@@ -1117,3 +1117,8 @@ A coleta host registrada em `docs/stats/014_resultado_auditoria_ghostty_firefox.
 ## Correção da primeira CI do preflight incremental — 2026-12-28
 
 A primeira CI após o cadastro do prefixo Ghostty identificou uma única falha em `test_info_collector_014`: a fixture de `render_report` ainda usava as contagens históricas 4 CREATE/9 KEEP, embora o contrato incremental fosse 1 CREATE/13 KEEP/UPDATE=1/REMOVE=0. As duas frases interpretativas do coletor 014 também foram atualizadas. Nenhum código de instalação, catálogo, matcher ou estado do host foi alterado nesta correção. O resultado da nova CI será registrado antes do handoff final.
+
+
+## Correção do renderer e ordenação da pendência — 2026-12-28
+
+A revisão posterior à CI aprovada de 193f3a02 encontrou duas strings adjacentes sem vírgula no renderer 014; Python as concatenava em uma linha. As vírgulas foram acrescentadas e o teste agora verifica que cada item interpretativo é uma linha separada. A pendência de instalação foi recolocada na sequência da seção 16.1 da SPEC. Nenhuma alteração host/política foi executada.
