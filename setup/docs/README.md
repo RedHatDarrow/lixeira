@@ -50,3 +50,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md](stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md): corrige os defeitos encontrados pela CI #274 no coletor read-only 024; nova CI pendente.
 
 - [stats/036_correcao_ci_anchor_regex_coletor_app_scope.md](stats/036_correcao_ci_anchor_regex_coletor_app_scope.md): corrige o anchor final das regex dinâmicas e o alias de módulo dos testes após a CI #275.
+
+- [stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md](stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md): registra CI #276 aprovada (551 testes em Python 3.12/3.14); falta executar o coletor no host.

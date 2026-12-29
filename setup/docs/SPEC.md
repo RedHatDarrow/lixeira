@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.71  
+**Versão:** 2.72  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2842,7 +2842,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY; nenhuma mutação ocorreu. O coletor read-only 024 está preparado com regex corrigidas, inspeção por descritores/O_NOFOLLOW e HOME temporário nos testes. A CI #275 ainda apontou um escape duplicado no anchor final das regex dinâmicas e referência antiga MODULE na fixture; ambos foram corrigidos no commit seguinte, CI pendente. Após CI aprovada, publicar NEXT.sh isolado para executar somente o coletor e revisar o relatório 029. Não apagar/modificar diretórios desconhecidos nem repetir a prova de mutação antes da revisão. Somente PASS em todos os testes funcionais e de limpeza do relatório 028 autoriza a implementação genérica.
+27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY; nenhuma mutação ocorreu. O coletor read-only 024 foi corrigido após as duas rodadas iniciais de CI e aprovado na CI #276 (551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS). O diagnóstico abre a cadeia HOME/.config/systemd/user com O_NOFOLLOW, valida identidade device/inode, classifica os quatro diretórios fixos e agrega os diretórios dinâmicos sem registrar nomes/paths/conteúdo. Próximo passo: publicar NEXT.sh isolado para executar somente o coletor e revisar o relatório sanitizado 029. Não apagar/modificar diretórios desconhecidos nem repetir a prova de mutação antes da revisão. Somente PASS em todos os testes funcionais e de limpeza do relatório 028 autoriza implementar a regra genérica.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3102,5 +3102,7 @@ oomctl --no-pager dump
 | 2.70 | 29/12/2026 | Corrige o coletor read-only 024 após a CI #274: regex dinâmicas, HOME temporário dos testes e inspeção nofollow com identidade device/inode. CI da correção pendente; sem execução host. |
 
 | 2.71 | 29/12/2026 | Corrige os dois defeitos identificados pela CI #275 no coletor 024: anchor final das regex e alias do módulo nos testes. CI da segunda correção pendente; sem execução host. |
+
+| 2.72 | 29/12/2026 | Registra CI #52585643841 (#276) aprovada para o coletor read-only 024: 551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS. O diagnóstico host 029 ainda está pendente. |
 
 **Fim da especificação mestre do projeto setup.**
