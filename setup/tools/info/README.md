@@ -295,3 +295,5 @@ A CI #247 aprovou o coletor 023 (533 testes por versão Python 3.12/3.14, compil
 
 
 **Correção NEXT.sh (29/12/2026):** o symlink versionado `PROJETO` tem alvo `setup` (sem barra final). A validação usa `realpath -e` para comparar o caminho resolvido do link com o diretório canônico `setup/`; a comparação textual anterior com `setup/` era incorreta. A tentativa bloqueada não chegou a executar o coletor 023 e não alterou o host.
+
+- `024_inspecionar_diretorios_probe_app_scope.py`: inspeciona somente leitura os quatro diretórios fixos da prova app-.scope e agrega diretórios dinâmicos no formato aleatório conhecido. Registra estados/contagens e presença por metadados dos arquivos-alvo; não registra nomes, paths, conteúdo, UID, ambiente ou processos. Gera relatório sanitizado 029 e não altera o host.

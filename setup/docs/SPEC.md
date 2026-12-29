@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.68  
+**Versão:** 2.69  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -200,6 +200,8 @@ setup/
     │   ├── 016_auditar_runtime_politica_apps_readonly.py
     │   ├── 017_diagnosticar_io_controller_readonly.py
     │   ├── 018_diagnosticar_capacidade_io_readonly.py
+    │   ├── 023_auditar_scopes_process_cgroups_readonly.py
+    │   ├── 024_inspecionar_diretorios_probe_app_scope.py
     │   └── README.md
     ├── maintenance/
     │   ├── 001_reparar_modo_diretorio_fase08.py
@@ -2675,6 +2677,7 @@ Ferramentas em tools/ não são etapas do runner.
 | info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
 | info/013_diagnosticar_falha_migracao_legacy_readonly.py | Após falha da tentativa host da fase 08, classifica metadados/schema/identidades, valida o plano por dry-run e executa somente sync --status/--dry-run; grava relatório sanitizado 015 em log/info/. |
 | info/023_auditar_scopes_process_cgroups_readonly.py | Correlaciona scopes ativos não reconhecidos com processos do usuário pelo ControlGroup exato; nomes de unidade e rótulos comm somente no terminal local, relatório agregado 027. Read-only, sem inferir identidade de aplicativo nem alterar catálogo/configuração. |
+| info/024_inspecionar_diretorios_probe_app_scope.py | Inspeciona por metadados os diretórios fixos e dinâmicos da prova app-.scope; registra apenas estados/contagens no relatório 029. |
 | maintenance/002_validar_dropin_app_scope.py | Prova temporária de app-.scope.d com systemd CLI >=248: valida regra genérica, override interactive e controle não-app no user manager conectado; não é read-only, é iniciada pela execução manual do NEXT.sh, não exige TTY nem frase adicional, preserva scopes existentes, usa objetos aleatórios, registra a versão CLI detectada, limpa por identidade e grava relatório agregado 028. |
 
 Coletores:
@@ -2839,7 +2842,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o relatório 028 mais recente permanece BLOCKED antes da mutação, e nenhuma tentativa criou drop-ins ou scopes. A frase extra e a exigência de TTY foram removidas porque a execução manual do NEXT.sh dedicado já é autorização suficiente. CI #52579420473 (#270) aprovou a alteração: 547 testes em Python 3.12 e 547 em Python 3.14, compileall e checks Bash PASS. A CI não executa a prova host; o comportamento efetivo do user manager ainda precisa ser comprovado. Os gates técnicos permanecem: usuário normal (nunca root), systemd CLI >=248, user manager ativo, unit search path, slices de destino, ausência de colisões, snapshot e preservação dos scopes ativos, criação exclusiva e limpeza por identidade. Próximo passo: publicar NEXT.sh isolado e executar como usuário normal, sem frase adicional nem requisito de TTY. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* ativos após reload e limpeza, para apenas seus scopes e remove artefatos próprios. Não altera catálogo nem política persistente. Somente após PASS em todos os gates funcionais e de limpeza, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
+27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY. A execução parou antes de criar drop-ins/scopes ou executar daemon-reload; nenhuma configuração persistente foi alterada e a limpeza ficou NOT_REQUIRED. O relatório não identifica qual categoria de diretório estava ocupada. O próximo passo é executar o coletor read-only 024 para classificar os quatro diretórios fixos e agregar diretórios dinâmicos, sem gravar nomes, paths ou conteúdos. Não apagar nem modificar diretórios desconhecidos; revisar o relatório 029 antes de adaptar ou repetir a prova. A regra genérica só será implementada após PASS dos testes funcionais e de limpeza.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3093,5 +3096,7 @@ oomctl --no-pager dump
 | 2.67 | 29/12/2026 | Remove a confirmação textual redundante e o requisito de TTY da prova app-.scope. A execução manual do NEXT.sh dedicado é suficiente; os gates técnicos permanecem. CI pendente, sem execução host. |
 
 | 2.68 | 29/12/2026 | Registra CI #52579420473 (#270) aprovada para remover confirmação textual e TTY da prova app-.scope: 547 testes em Python 3.12/3.14, compileall e Bash PASS. A validação host continua pendente; NEXT.sh será publicado em commit isolado. |
+
+| 2.69 | 29/12/2026 | Registra a prova app-.scope bloqueada por diretório não vazio e acrescenta o coletor read-only 024; nenhuma limpeza ou mudança de política é autorizada. |
 
 **Fim da especificação mestre do projeto setup.**

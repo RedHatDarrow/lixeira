@@ -351,3 +351,6 @@ O coletor 022 gera `026_auditar_firefox_proc_cgroups_<timestamp>.txt`. O relató
 
 
 As duas execuções do coletor 022 geraram `026_auditar_firefox_proc_cgroups_20261229T021753_655831Z.txt` e `026_auditar_firefox_proc_cgroups_20261229T021834_732908Z.txt`. Ambas retornaram PASS, com um processo Firefox em `APP_GRAPHICAL` e unidade classificada como `FIREFOX_SERVICE`, sem falhas de leitura/parse/identidade. A família de serviço já é coberta pelo drop-in genérico `app-.service.d` do grupo `graphical`; nenhum mapeamento novo foi adicionado. Os relatórios não distinguem qual dos dois templates Firefox conhecidos ocorreu e não persistem nome de unidade. Nenhuma configuração ou política host foi alterada.
+
+
+O coletor read-only 024 gera `029_inspecionar_diretorios_probe_app_scope_<timestamp>.txt`. Registra somente estados/contagens e presença por metadados dos arquivos-alvo; não grava nomes, paths ou conteúdos e não altera o host. PASS significa inspeção concluída, não diretórios vazios.
