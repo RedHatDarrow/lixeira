@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import importlib.util
 import sys
 import tempfile
@@ -17,16 +18,65 @@ SPEC.loader.exec_module(MODULE)
 
 
 class AppScopeDropinProbeTests(unittest.TestCase):
-    def test_tty_requirements_distinguish_stdin_and_stdout(self) -> None:
-        with self.assertRaises(MODULE.ProbeFailure) as stdin_error:
-            MODULE.require_interactive_tty(False, True)
-        self.assertEqual(stdin_error.exception.code, "INTERACTIVE_STDIN_REQUIRED")
+    def test_tty_requirements_use_controlling_terminal_not_stdin(self) -> None:
+        from unittest.mock import patch
 
-        with self.assertRaises(MODULE.ProbeFailure) as stdout_error:
-            MODULE.require_interactive_tty(True, False)
-        self.assertEqual(stdout_error.exception.code, "INTERACTIVE_STDOUT_REQUIRED")
+        with (
+            patch.object(MODULE.sys, "stdin", io.StringIO("")),
+            patch.object(MODULE, "open_controlling_tty", return_value=io.StringIO()) as opener,
+        ):
+            MODULE.require_interactive_tty(stdout_is_tty=True)
+        opener.assert_called_once_with()
 
-        MODULE.require_interactive_tty(True, True)
+    def test_tty_requirements_still_require_terminal_output(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(MODULE, "open_controlling_tty") as opener:
+            with self.assertRaises(MODULE.ProbeFailure) as caught:
+                MODULE.require_interactive_tty(stdout_is_tty=False)
+        self.assertEqual(caught.exception.code, "INTERACTIVE_STDOUT_REQUIRED")
+        opener.assert_not_called()
+
+    def test_open_controlling_tty_rejects_missing_or_non_tty_device(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(MODULE.os, "open", side_effect=OSError):
+            with self.assertRaises(MODULE.ProbeFailure) as missing:
+                MODULE.open_controlling_tty()
+        self.assertEqual(missing.exception.code, "CONTROLLING_TTY_REQUIRED")
+
+        with (
+            patch.object(MODULE.os, "open", return_value=17),
+            patch.object(MODULE.os, "isatty", return_value=False),
+            patch.object(MODULE.os, "close") as close,
+        ):
+            with self.assertRaises(MODULE.ProbeFailure) as non_tty:
+                MODULE.open_controlling_tty()
+        self.assertEqual(non_tty.exception.code, "CONTROLLING_TTY_REQUIRED")
+        close.assert_called_once_with(17)
+
+    def test_confirmation_is_read_from_controlling_terminal(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        terminal = MagicMock()
+        terminal.__enter__.return_value = terminal
+        terminal.readline.return_value = "TESTAR SCOPES APP\n"
+        with patch.object(MODULE, "open_controlling_tty", return_value=terminal):
+            answer = MODULE.read_confirmation("Confirmar: ")
+        self.assertEqual(answer, MODULE.CONFIRMATION)
+        terminal.write.assert_called_once_with("Confirmar: ")
+        terminal.flush.assert_called_once_with()
+
+    def test_confirmation_eof_is_a_blocked_operation(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        terminal = MagicMock()
+        terminal.__enter__.return_value = terminal
+        terminal.readline.return_value = ""
+        with patch.object(MODULE, "open_controlling_tty", return_value=terminal):
+            with self.assertRaises(MODULE.ProbeFailure) as caught:
+                MODULE.read_confirmation("Confirmar: ")
+        self.assertEqual(caught.exception.code, "CONFIRMATION_INPUT_UNAVAILABLE")
 
     def test_systemd_version_is_read_from_systemctl_output(self) -> None:
         self.assertEqual(

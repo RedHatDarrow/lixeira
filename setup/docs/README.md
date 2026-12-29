@@ -36,3 +36,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/028_correcao_compatibilidade_systemd_prova_scope.md](stats/028_correcao_compatibilidade_systemd_prova_scope.md): corrige o bloqueio excessivo por igualdade com systemd 262; o preflight passa a aceitar systemd CLI >=248 e registrar a versão detectada, mantendo a prova efetiva pendente.
 
 - [stats/029_ci_aprovada_prova_scope_systemd.md](stats/029_ci_aprovada_prova_scope_systemd.md): registra CI #52520718706 (#263), com 547 testes em Python 3.12/3.14, compileall e sintaxe Bash aprovados; prepara novo NEXT.sh isolado, sem validação host ainda.
+
+- [stats/030_confirmacao_prova_scope_terminal_controlador.md](stats/030_confirmacao_prova_scope_terminal_controlador.md): trata o bloqueio INTERACTIVE_STDIN_REQUIRED usando /dev/tty para a confirmação, sem dispensar terminal controlador; CI e nova prova host pendentes.

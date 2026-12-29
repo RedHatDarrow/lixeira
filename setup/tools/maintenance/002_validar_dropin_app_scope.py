@@ -17,7 +17,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 PROJECT_ROOT = Path(__file__).absolute().parents[2]
 REPORT_DIR = PROJECT_ROOT / "log" / "info"
@@ -455,16 +455,46 @@ def stop_scope(
     return process.returncode is not None
 
 
-def require_interactive_tty(
-    stdin_is_tty: bool | None = None,
-    stdout_is_tty: bool | None = None,
-) -> None:
-    stdin_ready = sys.stdin.isatty() if stdin_is_tty is None else stdin_is_tty
+def open_controlling_tty() -> TextIO:
+    flags = os.O_RDWR | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open("/dev/tty", flags)
+    except OSError as exc:
+        raise ProbeFailure("CONTROLLING_TTY_REQUIRED") from exc
+
+    try:
+        if not os.isatty(fd):
+            raise ProbeFailure("CONTROLLING_TTY_REQUIRED")
+        return os.fdopen(fd, "r+", encoding="utf-8", errors="replace", buffering=1)
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+
+
+def require_interactive_tty(stdout_is_tty: bool | None = None) -> None:
     stdout_ready = sys.stdout.isatty() if stdout_is_tty is None else stdout_is_tty
-    if not stdin_ready:
-        raise ProbeFailure("INTERACTIVE_STDIN_REQUIRED")
     if not stdout_ready:
         raise ProbeFailure("INTERACTIVE_STDOUT_REQUIRED")
+    with open_controlling_tty():
+        pass
+
+
+def read_confirmation(prompt: str) -> str:
+    try:
+        with open_controlling_tty() as terminal:
+            terminal.write(prompt)
+            terminal.flush()
+            answer = terminal.readline()
+    except ProbeFailure:
+        raise
+    except OSError as exc:
+        raise ProbeFailure("CONTROLLING_TTY_IO_FAILED") from exc
+    if not answer:
+        raise ProbeFailure("CONFIRMATION_INPUT_UNAVAILABLE")
+    return answer.strip()
 
 
 def resolve_required_commands() -> dict[str, str]:
@@ -672,7 +702,9 @@ def main() -> int:
         print("A prova criará dois drop-ins temporários no user manager, executará três scopes sleep de curta duração e fará daemon-reload.")
         print("Scopes app-* já ativos serão preservados; se não houver garantia, a prova será bloqueada.")
         print("Não abra nem feche aplicativos durante o teste.")
-        answer = input(f"Para autorizar esta prova temporária, digite {CONFIRMATION}: ").strip()
+        answer = read_confirmation(
+            f"Para autorizar esta prova temporária, digite {CONFIRMATION}: "
+        )
         if answer != CONFIRMATION:
             raise ProbeFailure("OPERATION_NOT_CONFIRMED")
 
@@ -804,7 +836,11 @@ def main() -> int:
         )
     ) and statuses["daemon_reload_after_cleanup"] in {"PASS", "NOT_REQUIRED"}
 
-    if statuses["preflight"] != "PASS" or error_code == "OPERATION_NOT_CONFIRMED":
+    if statuses["preflight"] != "PASS" or error_code in {
+        "OPERATION_NOT_CONFIRMED",
+        "CONFIRMATION_INPUT_UNAVAILABLE",
+        "CONTROLLING_TTY_IO_FAILED",
+    }:
         result = "BLOCKED"
     elif checks_passed and cleanup_passed and error_code == "NONE":
         result = "PASS"
