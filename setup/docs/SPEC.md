@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.57  
+**Versão:** 2.58  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -203,6 +203,7 @@ setup/
     │   └── README.md
     ├── maintenance/
     │   ├── 001_reparar_modo_diretorio_fase08.py
+    │   ├── 002_validar_dropin_app_scope.py
     │   └── README.md
     ├── 14_session_process_memory_v3.py
     ├── 15_io_weight_diagnostics.sh
@@ -2674,6 +2675,7 @@ Ferramentas em tools/ não são etapas do runner.
 | info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
 | info/013_diagnosticar_falha_migracao_legacy_readonly.py | Após falha da tentativa host da fase 08, classifica metadados/schema/identidades, valida o plano por dry-run e executa somente sync --status/--dry-run; grava relatório sanitizado 015 em log/info/. |
 | info/023_auditar_scopes_process_cgroups_readonly.py | Correlaciona scopes ativos não reconhecidos com processos do usuário pelo ControlGroup exato; nomes de unidade e rótulos comm somente no terminal local, relatório agregado 027. Read-only, sem inferir identidade de aplicativo nem alterar catálogo/configuração. |
+| maintenance/002_validar_dropin_app_scope.py | Prova temporária de app-.scope.d no systemd 262: valida regra genérica, override interactive e controle não-app; não é read-only, exige confirmação TTY, preserva scopes existentes, usa objetos aleatórios, limpa por identidade e grava relatório agregado 028. |
 
 Coletores:
 - Executar como usuário normal da sessão, não com sudo.
@@ -2837,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Próxima etapa de arquitetura:** validar de forma isolada no systemd 262 se app-.scope.d aplica drop-ins a scopes app-* e se overrides mais específicos prevalecem. Confirmar DropInPaths, Slice e ManagedOOMPreference e incluir controles negativos. Só após PASS, implementar o default gráfico de scopes em src/08_app_policy.py, matcher/runtime, preflight, instalador e testes; remover do TOML os mapeamentos graphical app-*.scope redundantes, preservando exceções interactive/session_graphical. Não criar entradas individuais para novos aplicativos gráficos sob app-*.scope. Avaliar separadamente nomes fora de app-, sem classificar tmux-spawn em slice fixa.
+27. [ ] **Prova host temporária de app-.scope:** executar tools/maintenance/002_validar_dropin_app_scope.py pelo NEXT.sh isolado, após CI aprovada. Exige TTY, usuário normal, systemd 262 e confirmação literal TESTAR SCOPES APP. Cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* graphical, app-* override interactive e controle fora do prefixo), consulta DropInPaths/Slice/ManagedOOMPreference e executa daemon-reload. Antes e depois compara as propriedades de scopes app-* já ativos; bloqueia se não puder preservar o estado existente. Para somente seus scopes, remove arquivos/diretórios por identidade e recarrega o user manager. Relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico em código, auditoria, matcher, preflight, instalador e testes e remover do TOML os padrões graphical app-*.scope redundantes, preservando exceções interactive/session_graphical. Não cadastrar aplicações gráficas individualmente sob app-*.scope. Avaliar separadamente nomes fora de app- e não fixar tmux-spawn em uma slice.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3074,5 +3076,7 @@ oomctl --no-pager dump
 | 2.49 | 28/12/2026 | Publica NEXT.sh como último commit do handoff host Ghostty: preflight read-only 014, instalação incremental 015 sob gates identity-v3, reabertura manual do Ghostty e auditoria read-only 012. CI #237 aprovada com 513 testes em cada runtime, compileall e sintaxe Bash PASS; aguardar relatórios 018/019/013 antes de novos commits. |
 
 | 2.57 | 29/12/2026 | Formaliza graphical como regra padrão para unidades app-*.service e app-*.scope, com validação pendente antes de ativar drop-ins genéricos de scopes. Define catálogo orientado a exceções, registra a auditoria 027 e a análise de Desktop Plus, AppManager/uruntime e tmux-spawn; encerra o handoff e remove NEXT.sh. |
+
+| 2.58 | 29/12/2026 | Prepara prova temporária e controlada da busca de drop-ins em scopes app-*; adiciona ferramenta 002, testes, documentação e contrato de handoff. A validação no host permanece pendente; nenhuma política persistente ou catálogo é alterado. |
 
 **Fim da especificação mestre do projeto setup.**

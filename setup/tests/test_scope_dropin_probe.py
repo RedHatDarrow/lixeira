@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[1]
+SCRIPT = PROJECT / "tools" / "maintenance" / "002_validar_dropin_app_scope.py"
+SPEC = importlib.util.spec_from_file_location("app_scope_dropin_probe", SCRIPT)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Unable to load the temporary app-scope drop-in probe.")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+
+class AppScopeDropinProbeTests(unittest.TestCase):
+    def test_systemctl_properties_preserve_dropin_paths(self) -> None:
+        parsed = MODULE.parse_properties(
+            "Id=app-test.scope\n"
+            "ActiveState=active\n"
+            "DropInPaths=/home/test/.config/systemd/user/app-.scope.d/10-test.conf /usr/lib/systemd/user/scope.d/20-vendor.conf\n"
+        )
+        self.assertEqual(parsed["Id"], "app-test.scope")
+        self.assertIn("app-.scope.d/10-test.conf", parsed["DropInPaths"])
+
+    def test_generic_scope_requires_dropin_slice_and_oom_preference(self) -> None:
+        generic = "/home/test/.config/systemd/user/app-.scope.d/10-cachyos-app-defaults.conf"
+        props = {
+            "ActiveState": "active",
+            "Slice": "app-graphical.slice",
+            "ManagedOOMPreference": "none",
+            "DropInPaths": generic,
+        }
+        self.assertTrue(all(value == "PASS" for value in MODULE.evaluate_generic_scope(props, generic).values()))
+        props["Slice"] = "app.slice"
+        self.assertEqual(MODULE.evaluate_generic_scope(props, generic)["generic_slice_graphical"], "FAIL")
+
+    def test_interactive_override_requires_both_dropins_and_effective_values(self) -> None:
+        generic = "/home/test/.config/systemd/user/app-.scope.d/10-cachyos-app-defaults.conf"
+        specific = "/home/test/.config/systemd/user/app-scopeprobe-interactive-.scope.d/90-cachyos-app-policy.conf"
+        props = {
+            "ActiveState": "active",
+            "Slice": "app-interactive.slice",
+            "ManagedOOMPreference": "avoid",
+            "DropInPaths": f"{generic} {specific}",
+        }
+        self.assertTrue(all(value == "PASS" for value in MODULE.evaluate_override_scope(props, generic, specific).values()))
+        props["ManagedOOMPreference"] = "none"
+        self.assertEqual(MODULE.evaluate_override_scope(props, generic, specific)["override_oom_avoid"], "FAIL")
+
+    def test_non_app_control_must_not_load_app_prefix_dropins(self) -> None:
+        generic = "/home/test/.config/systemd/user/app-.scope.d/10-cachyos-app-defaults.conf"
+        specific = "/home/test/.config/systemd/user/app-scopeprobe-interactive-.scope.d/90-cachyos-app-policy.conf"
+        props = {
+            "ActiveState": "active",
+            "DropInPaths": "/usr/lib/systemd/user/scope.d/20-vendor.conf",
+        }
+        self.assertTrue(all(value == "PASS" for value in MODULE.evaluate_negative_control(props, generic, specific).values()))
+        props["DropInPaths"] = generic
+        self.assertEqual(MODULE.evaluate_negative_control(props, generic, specific)["non_app_excludes_generic_dropin"], "FAIL")
+
+    def test_directory_state_distinguishes_missing_and_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            empty = root / "empty"
+            empty.mkdir()
+            self.assertEqual(MODULE.directory_state(root / "missing"), "ABSENT")
+            self.assertEqual(MODULE.directory_state(empty), "EMPTY")
+
+    def test_directory_state_refuses_nonempty_and_symlinked_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            occupied = root / "occupied"
+            occupied.mkdir()
+            (occupied / "keep.conf").write_text("[Scope]\nSlice=keep.slice\n", encoding="utf-8")
+            with self.assertRaises(MODULE.ProbeFailure):
+                MODULE.directory_state(occupied)
+            target = root / "target"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            with self.assertRaises(MODULE.ProbeFailure):
+                MODULE.directory_state(link)
+
+    def test_exclusive_dropin_creation_refuses_to_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "probe.conf"
+            identity = MODULE.create_exclusive_file(target, "[Scope]\nSlice=app-graphical.slice\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "[Scope]\nSlice=app-graphical.slice\n")
+            with self.assertRaises(MODULE.ProbeFailure):
+                MODULE.create_exclusive_file(target, "[Scope]\nSlice=wrong.slice\n")
+            self.assertEqual(target.read_text(encoding="utf-8"), "[Scope]\nSlice=app-graphical.slice\n")
+            self.assertTrue(MODULE.remove_file_if_identity(target, *identity))
+
+    def test_cleanup_refuses_to_remove_replaced_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "probe.conf"
+            device, inode = MODULE.create_exclusive_file(target, "original")
+            replacement = Path(temporary) / "replacement"
+            replacement.write_text("external", encoding="utf-8")
+            replacement.replace(target)
+            self.assertFalse(MODULE.remove_file_if_identity(target, device, inode))
+            self.assertEqual(target.read_text(encoding="utf-8"), "external")
+
+    def test_directory_cleanup_requires_original_identity_and_empty_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "probe.d"
+            directory.mkdir()
+            identity = directory.lstat()
+            (directory / "external.conf").write_text("keep", encoding="utf-8")
+            self.assertFalse(
+                MODULE.remove_directory_if_identity(
+                    directory, identity.st_dev, identity.st_ino
+                )
+            )
+            self.assertTrue((directory / "external.conf").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

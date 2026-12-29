@@ -1158,3 +1158,16 @@ O `NEXT.sh` da raiz chama somente `023_auditar_scopes_process_cgroups_readonly.p
 ## Correção do preflight do NEXT.sh — symlink PROJETO
 
 A árvore Git versiona `PROJETO` como symlink com alvo literal `setup` (sem barra final). O NEXT.sh não deve comparar a string retornada por `readlink` com uma grafia fixa. A validação correta resolve `PROJETO` e `setup/` com `realpath -e` e compara os caminhos canônicos, mantendo a exigência de que `PROJETO` seja symlink e `setup/` seja um diretório real, não symlink. A primeira tentativa de execução foi interrompida no preflight, antes de executar o coletor; nenhum estado do host foi alterado.
+
+
+## Prova temporária de drop-ins em scopes — systemd 262
+
+A ferramenta tools/maintenance/002_validar_dropin_app_scope.py é uma prova temporária e controlada, não um coletor read-only. Ela verifica se o diretório genérico app-.scope.d é carregado para scopes transitórios app-* e se o drop-in mais específico de um prefixo interativo prevalece.
+
+A ferramenta exige usuário normal, terminal TTY, systemd major 262, user manager ativo, slices de destino carregadas e ~/.config/systemd/user presente no unit search path. Antes de qualquer escrita, captura em memória as propriedades das unidades app-*.scope ativas. Se uma unidade existente puder ser afetada sem um drop-in específico, a prova é bloqueada. Depois do daemon-reload, verifica que Slice e ManagedOOMPreference dessas unidades não mudaram.
+
+Após confirmação literal TESTAR SCOPES APP, cria somente dois drop-ins temporários: regra graphical em app-.scope.d e override interactive em app-scopeprobe-interactive-.scope.d. Em seguida inicia três comandos sleep em scopes temporários: app-* padrão, app-* com exceção interactive e controle com nome fora de app-. Consulta DropInPaths, Slice e ManagedOOMPreference efetivos.
+
+A limpeza para somente os scopes gerados pela própria ferramenta, remove arquivos apenas se device/inode continuam iguais aos objetos criados e remove diretórios somente quando foram criados pela ferramenta e continuam vazios. Executa daemon-reload após a limpeza e compara novamente as propriedades das unidades app-* que já existiam. Se não puder confirmar a parada/limpeza/preservação, marca FAIL e preserva objetos que não pode remover com segurança.
+
+O relatório agregado esperado é log/info/028_validar_dropin_generico_app_scope_<timestamp>.txt. Não registra nomes de unidades, PIDs, caminhos, saída de comandos, ambiente ou credenciais. A execução não altera app-policy.toml, drop-ins persistentes, o código de produção ou aplicativos existentes. Pode executar daemon-reload do user manager e iniciar/parar apenas scopes transitórios próprios. O handoff host deve ser publicado por NEXT.sh somente após a CI.
