@@ -17,9 +17,9 @@ FIXED=(
  ("interactive_override","app-scopeprobe-interactive-.scope.d","90-cachyos-app-policy.conf"),
 )
 DYNAMIC=(
- ("generic_unit",re.compile(r"app-scopeprobe-generic-[0-9a-f]{12}\\.scope\\.d\\Z")),
- ("interactive_unit",re.compile(r"app-scopeprobe-interactive-[0-9a-f]{12}\\.scope\\.d\\Z")),
- ("control_unit",re.compile(r"scopeprobe-control-[0-9a-f]{12}\\.scope\\.d\\Z")),
+ ("generic_unit",re.compile(r"app-scopeprobe-generic-[0-9a-f]{12}\.scope\.d\\Z")),
+ ("interactive_unit",re.compile(r"app-scopeprobe-interactive-[0-9a-f]{12}\.scope\.d\\Z")),
+ ("control_unit",re.compile(r"scopeprobe-control-[0-9a-f]{12}\.scope\.d\\Z")),
 )
 
 def state(path,target=None):
@@ -28,16 +28,22 @@ def state(path,target=None):
  except OSError: return "ERROR",0,"NOT_CHECKED"
  if stat.S_ISLNK(info.st_mode): return "SYMLINK",0,"NOT_CHECKED"
  if not stat.S_ISDIR(info.st_mode): return "NOT_DIRECTORY",0,"NOT_CHECKED"
- try:
-  with os.scandir(path) as entries: count=sum(1 for _ in entries)
+ flags=os.O_RDONLY|getattr(os,"O_DIRECTORY",0)|getattr(os,"O_CLOEXEC",0)|getattr(os,"O_NOFOLLOW",0)
+ try: fd=os.open(path,flags)
  except OSError: return "ERROR",0,"NOT_CHECKED"
- target_state="NOT_APPLICABLE"
- if target:
-  try: fi=(path/target).lstat()
-  except FileNotFoundError: target_state="ABSENT"
-  except OSError: target_state="ERROR"
-  else: target_state="SYMLINK" if stat.S_ISLNK(fi.st_mode) else "REGULAR" if stat.S_ISREG(fi.st_mode) else "NON_REGULAR"
- return ("EMPTY" if count==0 else "NONEMPTY"),count,target_state
+ try:
+  current=os.fstat(fd)
+  if (info.st_dev,info.st_ino)!=(current.st_dev,current.st_ino): return "RACE",0,"NOT_CHECKED"
+  try: count=len(os.listdir(fd))
+  except OSError: return "ERROR",0,"NOT_CHECKED"
+  target_state="NOT_APPLICABLE"
+  if target:
+   try: item=os.stat(target,dir_fd=fd,follow_symlinks=False)
+   except FileNotFoundError: target_state="ABSENT"
+   except OSError: target_state="ERROR"
+   else: target_state="SYMLINK" if stat.S_ISLNK(item.st_mode) else "REGULAR" if stat.S_ISREG(item.st_mode) else "NON_REGULAR"
+  return ("EMPTY" if count==0 else "NONEMPTY"),count,target_state
+ finally: os.close(fd)
 
 def collect():
  out={"systemd_user_directory_state":"READY","dynamic_listing_state":"NOT_RUN"}
@@ -73,9 +79,9 @@ def render(data,stamp):
  lines += ["",f"systemd_user_directory_state: {data.get('systemd_user_directory_state')} ",f"dynamic_listing_state: {data.get('dynamic_listing_state')}"]
  for cat,_ in DYNAMIC:
   for suffix in ("total","empty","nonempty","unsafe","error"): lines.append(f"dynamic_{cat}_{suffix}: {data.get(f'dynamic_{cat}_{suffix}',0)}")
- complete=data.get("systemd_user_directory_state")=="READY" and data.get("dynamic_listing_state")=="PASS" and all(data.get(f"{k}_state") not in {"ERROR"} for k,_,_ in FIXED)
+ complete=data.get("systemd_user_directory_state")=="READY" and data.get("dynamic_listing_state")=="PASS" and all(data.get(f"{k}_state") not in {"ERROR", "RACE"} for k,_,_ in FIXED)
  lines += ["","directory_and_file_names_written: NO","contents_or_hashes_written: NO","paths_or_user_ids_written: NO","processes_or_environment_written: NO","configuration_changed: NO","systemd_reloaded: NO",f"RESULTADO_GLOBAL: {'PASS' if complete else 'REVIEW_REQUIRED'}",""]
- return "\\n".join(lines)
+ return "\n".join(lines)
 
 def write_report(content):
  absolute=Path(os.path.abspath(REPORT_DIR)); current=Path(absolute.anchor)

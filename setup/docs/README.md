@@ -46,3 +46,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/033_ci_remocao_confirmacao_textual_prova_app_scope.md](stats/033_ci_remocao_confirmacao_textual_prova_app_scope.md): registra CI #270 aprovada (547 testes em Python 3.12/3.14) para remoção da confirmação redundante; a prova host ainda aguarda o novo handoff.
 
 - [stats/034_diagnostico_diretorios_prova_app_scope.md](stats/034_diagnostico_diretorios_prova_app_scope.md): registra o relatório 028 BLOCKED por diretório não vazio e prepara inspeção sanitizada somente leitura antes de nova tentativa.
+
+- [stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md](stats/035_correcao_ci_coletor_diretorios_probe_app_scope.md): corrige os defeitos encontrados pela CI #274 no coletor read-only 024; nova CI pendente.

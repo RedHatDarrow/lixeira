@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.69  
+**Versão:** 2.70  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2842,7 +2842,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY. A execução parou antes de criar drop-ins/scopes ou executar daemon-reload; nenhuma configuração persistente foi alterada e a limpeza ficou NOT_REQUIRED. O relatório não identifica qual categoria de diretório estava ocupada. O próximo passo é executar o coletor read-only 024 para classificar os quatro diretórios fixos e agregar diretórios dinâmicos, sem gravar nomes, paths ou conteúdos. Não apagar nem modificar diretórios desconhecidos; revisar o relatório 029 antes de adaptar ou repetir a prova. A regra genérica só será implementada após PASS dos testes funcionais e de limpeza.
+27. [ ] **Prova host temporária de app-.scope:** o relatório 028 de 29/12 às 18:03:11 UTC foi BLOCKED por PROBE_DIRECTORY_NOT_EMPTY. Nenhum drop-in/scope temporário foi criado e nenhum daemon-reload ocorreu. A primeira versão do coletor read-only 024 foi reprovada pela CI #274 por regex com escape duplicado e fixture sem HOME isolado. A revisão corrige regex, renderização e fixture; acrescenta O_NOFOLLOW e validação device/inode ao abrir cada diretório. CI da correção pendente. Após CI aprovada, publicar NEXT.sh isolado para executar somente o coletor e revisar o relatório 029. Não apagar/modificar diretórios desconhecidos nem repetir a prova de mutação antes da revisão. Somente PASS em todos os testes funcionais e de limpeza do relatório 028 autoriza a implementação genérica.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3098,5 +3098,7 @@ oomctl --no-pager dump
 | 2.68 | 29/12/2026 | Registra CI #52579420473 (#270) aprovada para remover confirmação textual e TTY da prova app-.scope: 547 testes em Python 3.12/3.14, compileall e Bash PASS. A validação host continua pendente; NEXT.sh será publicado em commit isolado. |
 
 | 2.69 | 29/12/2026 | Registra a prova app-.scope bloqueada por diretório não vazio e acrescenta o coletor read-only 024; nenhuma limpeza ou mudança de política é autorizada. |
+
+| 2.70 | 29/12/2026 | Corrige o coletor read-only 024 após a CI #274: regex dinâmicas, HOME temporário dos testes e inspeção nofollow com identidade device/inode. CI da correção pendente; sem execução host. |
 
 **Fim da especificação mestre do projeto setup.**

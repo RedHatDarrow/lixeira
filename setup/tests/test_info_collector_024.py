@@ -22,18 +22,25 @@ class ProbeDirectoryTests(unittest.TestCase):
   self.assertIsNone(next((cat for cat,pat in M.DYNAMIC if pat.fullmatch("app-scopeprobe-generic-private.scope.d")),None))
  def test_report_aggregates_without_names_or_contents(self):
   with tempfile.TemporaryDirectory() as t:
-   p=Path(t); (p/"app-.scope.d").mkdir(); (p/"app-.scope.d/private.conf").write_text("secret-content")
-   (p/"app-scopeprobe-interactive-.scope.d").mkdir(); (p/"app-scopeprobe-interactive-.scope.d/90-cachyos-app-policy.conf").touch()
-   d=p/"app-scopeprobe-generic-0123456789ab.scope.d"; d.mkdir(); (d/"leftover").touch()
-   old=M.SYSTEMD_DIR
+   p=Path(t); home=p/"home"; systemd_dir=home/".config"/"systemd"/"user"
+   systemd_dir.mkdir(parents=True)
+   (systemd_dir/"app-.scope.d").mkdir()
+   (systemd_dir/"app-.scope.d/private.conf").write_text("secret-content")
+   (systemd_dir/"app-scopeprobe-interactive-.scope.d").mkdir()
+   (systemd_dir/"app-scopeprobe-interactive-.scope.d/90-cachyos-app-policy.conf").touch()
+   dynamic=systemd_dir/"app-scopeprobe-generic-0123456789ab.scope.d"; dynamic.mkdir()
+   (dynamic/"private-leftover.conf").touch()
+   old_home,old_systemd=MODULE.HOME,MODULE.SYSTEMD_DIR
    try:
-    M.SYSTEMD_DIR=p
-    data=M.collect(); report=M.render(data,"2026-12-29T00:00:00Z")
-   finally: M.SYSTEMD_DIR=old
+    MODULE.HOME=home; MODULE.SYSTEMD_DIR=systemd_dir
+    data=MODULE.collect(); report=MODULE.render(data,"2026-12-29T00:00:00+00:00")
+   finally:
+    MODULE.HOME,MODULE.SYSTEMD_DIR=old_home,old_systemd
    self.assertEqual(data["generic_scope_dropin_state"],"NONEMPTY")
    self.assertEqual(data["generic_scope_dropin_expected_file_state"],"ABSENT")
    self.assertEqual(data["dynamic_generic_unit_nonempty"],1)
-   for x in ("private.conf","secret-content","leftover","0123456789ab",str(p)): self.assertNotIn(x,report)
+   self.assertIn("RESULTADO_GLOBAL: PASS",report)
+   for private in ("private.conf","secret-content","private-leftover.conf","0123456789ab",str(p)): self.assertNotIn(private,report)
  def test_report_writer_private_and_symlink_safe(self):
   with tempfile.TemporaryDirectory() as t:
    root=Path(t); dest=root/"log/info"; dest.mkdir(parents=True,mode=0o700)
