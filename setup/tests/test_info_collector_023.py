@@ -184,7 +184,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
 
     def test_report_contains_only_fixed_counts_and_states(self):
         uid = os.getuid()
-        private_unit = "tmux-spawn-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope"
+        private_unit = "app-private-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope"
         group = (*MODULE.PROC_AUDIT.user_cgroup_root(uid), "app.slice", private_unit)
         candidates = [
             MODULE.ScopeCandidate(private_unit, group, "READY", "APP", "NONE", "app.slice")
