@@ -360,3 +360,5 @@ A prova temporária `002_validar_dropin_app_scope.py` aceita em `app-.scope.d` s
 
 
 A execução 028 de 2026-12-29T21:04:58Z foi bloqueada em preflight por `EXISTING_APP_SCOPE_WOULD_CHANGE`, antes de qualquer mutação. A revisão seguinte mostra nomes dos scopes bloqueadores e suas propriedades `Slice`/`ManagedOOMPreference` somente no terminal local para orientar a revisão manual; esses valores não são persistidos. O relatório permanece sanitizado e conserva a major de `systemctl --version` mesmo quando o bloqueio ocorre numa etapa posterior.
+
+A revisão da prova 002 foi aprovada na CI #284 (execução 52615184592): Python 3.12 e Python 3.14, 558 testes aprovados em cada runtime; `compileall`, sintaxe Bash e validação do NEXT passaram. A prova host continua pendente e o `NEXT.sh` será publicado em commit isolado após o registro desta aprovação.

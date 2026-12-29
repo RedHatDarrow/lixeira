@@ -39,3 +39,7 @@ A ausência de terminal interativo não bloqueia o preflight. Se nenhum artefato
 A execução registrada no relatório 028 de 29/12/2026 às 21:04:58 UTC foi bloqueada antes de qualquer mutação por `EXISTING_APP_SCOPE_WOULD_CHANGE`. A próxima revisão mantém esse gate e apresenta no terminal local os nomes dos scopes ativos que o acionam, junto de `Slice` e `ManagedOOMPreference`, para que o usuário possa identificar o aplicativo e fechá-lo normalmente. Esses dados são efêmeros e não são gravados no relatório sanitizado; o relatório continua registrando apenas o código estático de causa. A major do systemd CLI é preservada no relatório mesmo quando a falha ocorre depois da leitura da versão.
 
 Não encerrar processos, não alterar propriedades manualmente e não remover o drop-in OOMD da fase 06. Se houver vários scopes bloqueadores, todos serão apresentados. A prova continua parada antes de criar os arquivos temporários até uma nova execução manual do handoff.
+
+## CI e próximo handoff
+
+A revisão diagnóstica foi aprovada pela CI #284 (execução 52615184592): 558 testes em Python 3.12 e 558 em Python 3.14, além de compileall, sintaxe Bash e validação de sintaxe do NEXT quando presente. O NEXT.sh fica ausente durante esta validação documental e será publicado como commit final isolado antes da próxima execução host.
