@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.55  
+**Versão:** 2.56  
 **Data:** 28/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -3052,6 +3052,7 @@ oomctl --no-pager dump
 | 2.47 | 28/12/2026 | Corrige a fixture e as interpretações do preflight 014: a CI inicial expôs uma única fixture de relatório ainda com o plano histórico 4/9; agora o teste e o texto acompanham CREATE=1/KEEP=13/UPDATE=1/REMOVE=0. Nenhuma política ou estado do host foi alterado. |
 | 2.48 | 28/12/2026 | Corrige a separação de linhas no renderer 014 e acrescenta asserções que verificam as interpretações individualmente; ordena a pendência de instalação Ghostty na lista 16.1. A CI do commit 193f3a02 passou em Python 3.12/3.14. |
 | 2.55 | 28/12/2026 | Aprova o coletor 023 na CI #247 (533 testes em Python 3.12 e 3.14, compileall e Bash PASS) e publica NEXT.sh isolado para correlação read-only dos scopes ativos não classificados com processos por ControlGroup; coleta host pendente. Nenhuma alteração de catálogo ou configuração. |
+| 2.56 | 29/12/2026 | Corrige o preflight do NEXT.sh: valida o destino real do symlink PROJETO comparando caminhos canônicos com realpath, aceitando o link versionado cujo alvo literal é `setup` sem barra final. A tentativa anterior foi bloqueada antes do coletor; nenhuma coleta ou alteração host ocorreu. Publica novo handoff após CI. |
 | 2.54 | 28/12/2026 | Implementa diagnóstico read-only de scopes não allowlisted por correlação exata entre ControlGroup do systemd e cgroups de processos do usuário; nomes dinâmicos/comm somente no terminal e relatório fixo sanitizado. Adiciona testes de privacidade, integridade de processo e limites de atribuição; CI e handoff host pendentes. Nenhuma política/configuração é alterada. |
 | 2.53 | 28/12/2026 | Conclui a avaliação da integração dos launchers com base nas auditorias de unidade/cgroup: os caminhos observados já estão cobertos pelo catálogo e pelos drop-ins systemd; Rofi permanece explicitamente mapeado por evidência anterior via runapp, e snapshots sem unidade não são tratados como falha. Nenhuma mudança de launcher, atalho, classificador, política ou host. Registra a conclusão da etapa 10 e suas limitações. |
 | 2.52 | 28/12/2026 | Analisa as duas fotografias Firefox: processo identificado em app-graphical.slice e serviço coberto pelo drop-in genérico app-.service.d; nenhuma regra nova; encerra o handoff e remove NEXT.sh. |

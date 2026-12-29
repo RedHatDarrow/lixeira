@@ -1153,3 +1153,8 @@ O relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` contém soment
 A CI #247 aprovou o coletor 023: 533 testes em Python 3.12 e 533 em Python 3.14, compileall e sintaxe Bash PASS. Essa validação cobre código/testes, não o conteúdo atual do host.
 
 O `NEXT.sh` da raiz chama somente `023_auditar_scopes_process_cgroups_readonly.py`. Execute `./NEXT.sh` a partir da raiz do clone, em terminal TTY, como usuário normal e sem sudo/Polkit. Não inicie ou feche aplicativos para produzir amostras, não execute `sync --install` e não altere configurações. O relatório esperado é `log/info/027_auditar_scopes_process_cgroups_<timestamp>.txt`. Os nomes de unidade e rótulos `comm` serão mostrados somente no terminal local; não copie esses identificadores para o relatório. Retorne o relatório sanitizado e descreva em termos de aplicativo apenas as associações que reconhecer com segurança. Enquanto a coleta aguarda execução e retorno, não haverá novos commits.
+
+
+## Correção do preflight do NEXT.sh — symlink PROJETO
+
+A árvore Git versiona `PROJETO` como symlink com alvo literal `setup` (sem barra final). O NEXT.sh não deve comparar a string retornada por `readlink` com uma grafia fixa. A validação correta resolve `PROJETO` e `setup/` com `realpath -e` e compara os caminhos canônicos, mantendo a exigência de que `PROJETO` seja symlink e `setup/` seja um diretório real, não symlink. A primeira tentativa de execução foi interrompida no preflight, antes de executar o coletor; nenhum estado do host foi alterado.

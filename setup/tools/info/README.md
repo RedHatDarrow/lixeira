@@ -292,3 +292,6 @@ A auditoria Firefox por /proc foi executada em duas fotografias (relatórios 026
 
 
 A CI #247 aprovou o coletor 023 (533 testes por versão Python 3.12/3.14, compileall e Bash PASS). O handoff host é feito pelo NEXT.sh isolado da raiz e executa somente esse coletor, em terminal TTY como usuário normal, sem sudo. O resultado esperado é `027_auditar_scopes_process_cgroups_<timestamp>.txt`. Nenhum commit adicional deve ser publicado até a análise do relatório host.
+
+
+**Correção NEXT.sh (29/12/2026):** o symlink versionado `PROJETO` tem alvo `setup` (sem barra final). A validação usa `realpath -e` para comparar o caminho resolvido do link com o diretório canônico `setup/`; a comparação textual anterior com `setup/` era incorreta. A tentativa bloqueada não chegou a executar o coletor 023 e não alterou o host.

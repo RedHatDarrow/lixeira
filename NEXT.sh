@@ -16,14 +16,23 @@ if [[ ! -L "${PROJECT_LINK}" ]]; then
     exit 1
 fi
 
-PROJECT_TARGET="$(readlink -- "${PROJECT_LINK}")"
-if [[ "${PROJECT_TARGET}" != "setup/" ]]; then
-    printf 'ERRO: o symlink PROJETO não aponta para setup/.\n' >&2
+if [[ -L "${PROJECT_DIR}" || ! -d "${PROJECT_DIR}" ]]; then
+    printf 'ERRO: o diretório setup/ não é válido.\n' >&2
     exit 1
 fi
 
-if [[ -L "${PROJECT_DIR}" || ! -d "${PROJECT_DIR}" ]]; then
-    printf 'ERRO: o diretório setup/ não é válido.\n' >&2
+if ! command -v realpath >/dev/null 2>&1; then
+    printf 'ERRO: realpath não foi encontrado no PATH.\n' >&2
+    exit 1
+fi
+
+if ! PROJECT_TARGET="$(realpath -e -- "${PROJECT_LINK}")" || ! PROJECT_EXPECTED="$(realpath -e -- "${PROJECT_DIR}")"; then
+    printf 'ERRO: não foi possível resolver o symlink PROJETO com segurança.\n' >&2
+    exit 1
+fi
+
+if [[ "${PROJECT_TARGET}" != "${PROJECT_EXPECTED}" ]]; then
+    printf 'ERRO: o symlink PROJETO não resolve para o diretório setup/.\n' >&2
     exit 1
 fi
 
