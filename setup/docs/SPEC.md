@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.67  
+**Versão:** 2.68  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2839,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** o último relatório 028 (17:10:17 UTC) foi BLOCKED por INTERACTIVE_STDIN_REQUIRED, antes de qualquer mutação; os testes de escopo ficaram NOT_RUN e todos os itens de limpeza NOT_REQUIRED. A frase literal e a exigência de TTY eram confirmações redundantes após a execução manual do NEXT.sh dedicado, que já representa o opt-in explícito para esta prova delimitada. A ferramenta remove ambas, sem enfraquecer os gates técnicos: usuário normal (nunca root), systemd CLI >=248, user manager, unit search path, slices de destino, ausência de colisões, snapshot e preservação dos scopes ativos, arquivos exclusivos e limpeza por identidade. Código/testes/documentação aguardam CI; depois, publicar NEXT.sh isolado e executar como usuário normal. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Não altera catálogo nem política persistente. Somente após PASS em todos os gates funcionais e limpeza, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
+27. [ ] **Prova host temporária de app-.scope:** o relatório 028 mais recente permanece BLOCKED antes da mutação, e nenhuma tentativa criou drop-ins ou scopes. A frase extra e a exigência de TTY foram removidas porque a execução manual do NEXT.sh dedicado já é autorização suficiente. CI #52579420473 (#270) aprovou a alteração: 547 testes em Python 3.12 e 547 em Python 3.14, compileall e checks Bash PASS. A CI não executa a prova host; o comportamento efetivo do user manager ainda precisa ser comprovado. Os gates técnicos permanecem: usuário normal (nunca root), systemd CLI >=248, user manager ativo, unit search path, slices de destino, ausência de colisões, snapshot e preservação dos scopes ativos, criação exclusiva e limpeza por identidade. Próximo passo: publicar NEXT.sh isolado e executar como usuário normal, sem frase adicional nem requisito de TTY. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* ativos após reload e limpeza, para apenas seus scopes e remove artefatos próprios. Não altera catálogo nem política persistente. Somente após PASS em todos os gates funcionais e de limpeza, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3091,5 +3091,7 @@ oomctl --no-pager dump
 | 2.66 | 29/12/2026 | Registra CI #52575843420 (#267) aprovada para a confirmação via terminal controlador: 551 testes em Python 3.12 e 551 em Python 3.14, compileall e Bash PASS. A prova host segue pendente; o handoff será publicado após a CI desta atualização documental. |
 
 | 2.67 | 29/12/2026 | Remove a confirmação textual redundante e o requisito de TTY da prova app-.scope. A execução manual do NEXT.sh dedicado é suficiente; os gates técnicos permanecem. CI pendente, sem execução host. |
+
+| 2.68 | 29/12/2026 | Registra CI #52579420473 (#270) aprovada para remover confirmação textual e TTY da prova app-.scope: 547 testes em Python 3.12/3.14, compileall e Bash PASS. A validação host continua pendente; NEXT.sh será publicado em commit isolado. |
 
 **Fim da especificação mestre do projeto setup.**
