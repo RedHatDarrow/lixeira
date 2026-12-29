@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.63  
+**Versão:** 2.64  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2839,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** as tentativas 028 anteriores foram bloqueadas antes da mutação por limitações de TTY, descoberta de comandos e, mais recentemente, pela exigência indevida de igualdade com systemd 262. Essa versão era uma fotografia histórica, não um requisito funcional. A documentação upstream registra drop-ins por prefixo no systemd 247 e ManagedOOMPreference no 248; por isso o preflight passa a exigir systemd CLI >=248 e registra a major do cliente detectada. Esse número não comprova, por si só, a versão do daemon em execução; a prova consulta as propriedades efetivas do user manager conectado. Após CI aprovada, publicar `NEXT.sh` isolado e executar em terminal TTY, como usuário normal, com confirmação literal `TESTAR SCOPES APP`. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
+27. [ ] **Prova host temporária de app-.scope:** as tentativas 028 anteriores foram bloqueadas antes da mutação por limitações de TTY, descoberta de comandos e, mais recentemente, pela exigência indevida de igualdade com systemd 262. Essa versão era uma fotografia histórica, não um requisito funcional. A documentação upstream registra drop-ins por prefixo no systemd 247 e ManagedOOMPreference no 248; por isso o preflight passa a exigir systemd CLI >=248 e registra a major do cliente detectada. Esse número não comprova, por si só, a versão do daemon em execução; a prova consulta as propriedades efetivas do user manager conectado. CI #52520718706 (#263) aprovada: 547 testes em Python 3.12 e 547 em Python 3.14, compileall, sintaxe Bash e verificação de ausência intencional do NEXT.sh PASS. A CI valida código/testes, não o comportamento do user manager no host. Próximo passo: publicar `NEXT.sh` isolado e executar em terminal TTY, como usuário normal, com confirmação literal `TESTAR SCOPES APP`. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3086,5 +3086,6 @@ oomctl --no-pager dump
 
 | 2.62 | 29/12/2026 | Registra CI #52516453270 aprovada para a correção do preflight: 546 testes em Python 3.12 e 546 em Python 3.14, compileall e Bash PASS. A validação no host permanece pendente; o novo NEXT.sh será o último commit do handoff. |
 | 2.63 | 29/12/2026 | Corrige a exigência indevida de igualdade com systemd 262: o preflight passa a aceitar systemd CLI >=248, registra a major detectada e distingue versão não detectada de versão abaixo do mínimo. A prova efetiva no user manager continua pendente. |
+| 2.64 | 29/12/2026 | Registra CI #52520718706 (#263) aprovada após a flexibilização da versão mínima: 547 testes em Python 3.12 e 547 em Python 3.14, compileall e checks Bash PASS. Prepara novo handoff isolado; a prova host ainda não ocorreu. |
 
 **Fim da especificação mestre do projeto setup.**
