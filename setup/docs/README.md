@@ -49,6 +49,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/043_diagnostico_falhas_consulta_scopes.md](stats/043_diagnostico_falhas_consulta_scopes.md): discrimina falhas systemd no coletor 023 e apresenta a unidade/motivo somente no terminal local.
 - [stats/044_relatorio_autossuficiente_scopes.md](stats/044_relatorio_autossuficiente_scopes.md): torna o relatório 027 autossuficiente por candidato, com categorias fixas e sem dependência da saída terminal.
 - [stats/045_ci_relatorio_autossuficiente_scopes.md](stats/045_ci_relatorio_autossuficiente_scopes.md): registra CI #296 aprovada e a regressão adicional que garante a correlação sem leitura de `comm`; CI #297 pendente.
+- [stats/046_ci_regressao_sem_comm_e_handoff.md](stats/046_ci_regressao_sem_comm_e_handoff.md): CI #297 aprovada com 563 testes nos dois runtimes; registra o resultado antes da CI documental #298 e do handoff final.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

@@ -1150,7 +1150,7 @@ O relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` é autossufici
 
 ## Handoff host — política efetiva de scopes não classificados
 
-A CI #296 aprovou o relatório autossuficiente: 563 testes em Python 3.12 e 563 em Python 3.14, compileall e Bash PASS. Esta revisão acrescenta uma regressão para demonstrar a correlação mesmo quando `/proc/PID/comm` não existe e alinha os guias; aguarda CI #297.
+A CI #296 aprovou a implementação do relatório autossuficiente (563 testes em Python 3.12/3.14). A CI #297 aprovou a regressão que remove `/proc/PID/comm` da evidência necessária: 563 testes em cada versão, compileall e Bash PASS. A sincronização documental desta etapa está em validação CI #298.
 
 O novo `NEXT.sh` será um handoff isolado e chamará somente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`. Execute `./NEXT.sh` na raiz do clone, como usuário normal e sem sudo/Polkit. Não é necessário fechar AppManager, o atualizador em background nem outros aplicativos/serviços; a coleta é somente leitura e observa o ambiente normal.
 
