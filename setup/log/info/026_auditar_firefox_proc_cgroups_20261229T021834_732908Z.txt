@@ -1,0 +1,47 @@
+AUDITORIA SANITIZADA — PROCESSOS FIREFOX E CGROUP V2
+Coletado em UTC: 2026-12-29T02:18:34+00:00
+Escopo: processos do UID efetivo do usuário; leitura pontual de comm, stat e cgroup em /proc.
+
+INTEGRIDADE DA VARREDURA
+proc_scan_state: PASS
+proc_root_read_failed_total: 0
+proc_entries_seen_total: 444
+proc_entry_limit_exceeded_total: 0
+proc_process_directory_open_failed_total: 0
+proc_current_uid_comm_read_failed_total: 0
+proc_firefox_processes_identified_total: 1
+proc_firefox_stat_read_failed_total: 0
+proc_firefox_stat_invalid_total: 0
+proc_firefox_cgroup_read_failed_total: 0
+proc_firefox_cgroup_invalid_total: 0
+proc_firefox_identity_changed_total: 0
+
+PROCESSOS IDENTIFICADOS — CONTAGENS
+firefox_process_observations_total: 1
+firefox_unique_processes_total: 1
+firefox_process_variant_distribution: FIREFOX=1,FIREFOX_BIN=0
+
+DISTRIBUIÇÃO POR SLICE — AMOSTRAS DE PROCESSO
+firefox_slice_distribution: APP_INTERACTIVE=0,APP_GRAPHICAL=1,SESSION_GRAPHICAL=0,SESSION=0,APP=0,OTHER_USER_TREE=0,OUTSIDE_USER_TREE=0,UNAVAILABLE=0
+
+DISTRIBUIÇÃO POR UNIDADE — AMOSTRAS DE PROCESSO
+firefox_unit_distribution: FIREFOX_SERVICE=1,FIREFOX_SCOPE=0,OTHER_SERVICE=0,OTHER_SCOPE=0,DIRECT_NO_UNIT=0,OUTSIDE_USER_TREE=0,UNAVAILABLE=0
+
+PRIVACIDADE E ESCOPO
+process_names_or_executable_paths_written: NO
+pids_ppids_or_starttimes_written: NO
+command_lines_or_environment_written: NO
+cgroup_paths_or_unit_names_written: NO
+raw_proc_contents_written: NO
+systemd_commands_invoked: NO
+configuration_or_runtime_state_changed: NO
+processes_or_units_started_stopped_or_controlled: NO
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- Somente comm exatamente igual a firefox ou firefox-bin é considerado; nomes inesperados não são inferidos.
+- Zero correspondências significa apenas que nenhum processo desta allowlist foi encontrado nesta fotografia.
+- O nome exato da unidade é exibido somente no terminal local; ele não é escrito neste relatório.
+- Os buckets OTHER_* indicam unidade/cgroup não reconhecidos e exigem revisão antes de qualquer alteração no catálogo.
+- A coleta não lê cmdline, environ, executáveis, arquivos do perfil, histórico ou conteúdo do usuário.
+- PASS indica leitura completa dentro dos limites, não prova que o Firefox esteja ausente quando a contagem é zero.
