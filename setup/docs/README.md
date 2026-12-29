@@ -20,5 +20,6 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/015_correcao_ci_preflight_incremental.md](stats/015_correcao_ci_preflight_incremental.md): correção da fixture/textos do preflight após a primeira CI identificar expectativa histórica.
 - [stats/016_correcao_renderer_e_pendencia.md](stats/016_correcao_renderer_e_pendencia.md): separação de linhas da interpretação do preflight e ordenação da pendência host.
 - [stats/017_handoff_instalacao_scope_ghostty.md](stats/017_handoff_instalacao_scope_ghostty.md): handoff final do preflight, instalação incremental Ghostty e auditoria posterior.
+- [stats/018_fechamento_ghostty_e_auditoria_firefox.md](stats/018_fechamento_ghostty_e_auditoria_firefox.md): fechamento da instalação Ghostty, análise das execuções repetidas e preparação da coleta Firefox por /proc.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.

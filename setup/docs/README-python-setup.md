@@ -1127,3 +1127,8 @@ A revisão posterior à CI aprovada de 193f3a02 encontrou duas strings adjacente
 ## Handoff host — sincronização incremental Ghostty (2026-12-28)
 
 A CI #237 aprovou a base (513 testes em Python 3.12 e 513 em Python 3.14, compileall e Bash PASS). O último commit da etapa publica `NEXT.sh`. Execute `./NEXT.sh` na raiz do clone, como usuário normal, em terminal interativo diferente do Ghostty (por exemplo, Kitty). O script executa primeiro o preflight read-only 014; exige o plano incremental `CREATE=1/KEEP=13/UPDATE=1/REMOVE=0`. Só então chama o instalador 015, que repete os gates identity-v3 e executa a sincronização uma vez. Se algum gate falhar, a execução para. Depois de instalação PASS, feche/reabra todas as janelas do Ghostty manualmente, mantenha o Firefox aberto se possível e confirme no terminal para executar o coletor read-only 012. Retorne os relatórios 018, 019 e 013. O script não controla processos; não feche o terminal que o executa. Nenhum commit adicional deve ser publicado até a análise desses relatórios.
+
+
+## Auditoria read-only de processos Firefox
+
+`tools/info/022_auditar_firefox_proc_cgroups_readonly.py` correlaciona processos do usuário atual cujo `/proc/PID/comm` seja exatamente `firefox` ou `firefox-bin` com o cgroup v2. A coleta pontual lê somente `comm`, `stat` e `cgroup`, valida PID/starttime antes/depois e mantém nomes exatos de unidades somente em memória. O relatório 026 contém apenas contagens e buckets fixos. A unidade associada aparece temporariamente no terminal local, sem PID ou caminho de cgroup, nunca no relatório. Não lê cmdline, environ, executáveis, perfil ou histórico e não altera processos, unidades, cgroups, catálogo ou política.
