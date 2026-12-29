@@ -27,7 +27,7 @@ GENERIC_DIR = SYSTEMD_DIR / "app-.scope.d"
 OVERRIDE_DIR = SYSTEMD_DIR / "app-scopeprobe-interactive-.scope.d"
 GENERIC_FILE = "10-cachyos-app-defaults.conf"
 OVERRIDE_FILE = "90-cachyos-app-policy.conf"
-REQUIRED_SYSTEMD_MAJOR = 262
+MINIMUM_SYSTEMD_CLI_MAJOR = 248
 SCOPE_SECONDS = "45"
 PROPERTY_LIST = "Id,LoadState,ActiveState,Slice,ManagedOOMPreference,DropInPaths"
 CONFIRMATION = "TESTAR SCOPES APP"
@@ -53,9 +53,10 @@ NEGATIVE_KEYS = (
 
 
 class ProbeFailure(RuntimeError):
-    def __init__(self, code: str):
+    def __init__(self, code: str, *, systemd_cli_major: int | None = None):
         super().__init__(code)
         self.code = code
+        self.systemd_cli_major = systemd_cli_major
 
 
 def parse_properties(output: str) -> dict[str, str]:
@@ -482,7 +483,13 @@ def systemd_major_version(output: str) -> int | None:
     return int(match.group(1)) if match is not None else None
 
 
-def preflight() -> tuple[str, str, str, str, dict[str, tuple[str, str, str]]]:
+def systemd_cli_version_supported(major: int | None) -> bool:
+    return major is not None and major >= MINIMUM_SYSTEMD_CLI_MAJOR
+
+
+def preflight() -> tuple[
+    str, str, str, str, dict[str, tuple[str, str, str]], int
+]:
     if os.geteuid() == 0:
         raise ProbeFailure("ROOT_EXECUTION_REFUSED")
     require_interactive_tty()
@@ -504,12 +511,18 @@ def preflight() -> tuple[str, str, str, str, dict[str, tuple[str, str, str]]]:
     systemd_analyze = commands["systemd-analyze"]
     sleep_binary = commands["sleep"]
 
-    # systemctl is part of the user-manager interface and exposes the version
-    # of the connected systemd installation. The daemon binary itself is not
-    # required to be present in PATH.
+    # systemctl --version reports the installed client/toolchain version.
+    # This is a minimum compatibility preflight only; the temporary scope
+    # checks below verify behavior in the connected user manager itself.
     _, version_output = run_command([systemctl, "--version"])
-    if systemd_major_version(version_output) != REQUIRED_SYSTEMD_MAJOR:
-        raise ProbeFailure("SYSTEMD_VERSION_MISMATCH")
+    detected_cli_major = systemd_major_version(version_output)
+    if detected_cli_major is None:
+        raise ProbeFailure("SYSTEMD_CLI_VERSION_UNDETECTED")
+    if not systemd_cli_version_supported(detected_cli_major):
+        raise ProbeFailure(
+            "SYSTEMD_CLI_VERSION_UNSUPPORTED",
+            systemd_cli_major=detected_cli_major,
+        )
 
     run_command([systemctl, "--user", "show-environment"], timeout=8)
     _, paths_output = run_command([systemd_analyze, "--user", "unit-paths"], timeout=8)
@@ -543,7 +556,7 @@ def preflight() -> tuple[str, str, str, str, dict[str, tuple[str, str, str]]]:
         directory_state(directory)
 
     existing = capture_active_app_scope_state(systemctl, set(units))
-    return systemctl, systemd_run, sleep_binary, token, existing
+    return systemctl, systemd_run, sleep_binary, token, existing, detected_cli_major
 
 
 def ensure_probe_directory(
@@ -561,14 +574,21 @@ def ensure_probe_directory(
         created_directories.append((path, current.st_dev, current.st_ino))
 
 
-def write_sanitized_report(statuses: dict[str, str], error_code: str, result: str) -> str:
+def write_sanitized_report(
+    statuses: dict[str, str],
+    error_code: str,
+    result: str,
+    systemd_cli_major: int | None,
+) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     name = f"028_validar_dropin_generico_app_scope_{stamp}.txt"
     path = REPORT_DIR / name
     lines = [
         "VALIDACAO TEMPORARIA — DROP-IN GENERICO DE SCOPES APP",
         f"coletado_utc: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
-        "systemd_major_expected: 262",
+        f"systemd_cli_major_minimum: {MINIMUM_SYSTEMD_CLI_MAJOR}",
+        "systemd_cli_major_detected: "
+        + (str(systemd_cli_major) if systemd_cli_major is not None else "UNKNOWN"),
     ]
     lines.extend(f"{key}={value}" for key, value in statuses.items())
     lines.extend(
@@ -625,12 +645,21 @@ def main() -> int:
     systemctl = ""
     error_code = "NONE"
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
+    systemd_cli_major: int | None = None
 
     try:
         try:
-            systemctl, systemd_run, sleep_binary, token, existing_snapshot = preflight()
-        except ProbeFailure:
+            (
+                systemctl,
+                systemd_run,
+                sleep_binary,
+                token,
+                existing_snapshot,
+                systemd_cli_major,
+            ) = preflight()
+        except ProbeFailure as exc:
             statuses["preflight"] = "BLOCKED"
+            systemd_cli_major = exc.systemd_cli_major
             raise
         units = (
             f"app-scopeprobe-generic-{token}.scope",
@@ -783,13 +812,22 @@ def main() -> int:
         result = "FAIL"
 
     try:
-        report_name = write_sanitized_report(statuses, error_code, result)
+        report_name = write_sanitized_report(
+            statuses, error_code, result, systemd_cli_major
+        )
     except ProbeFailure:
         report_name = "NOT_WRITTEN"
         if result == "PASS":
             result = "FAIL"
 
-    print("Prova temporária de app-.scope — systemd 262")
+    print("Prova temporária de app-.scope — systemd CLI >=248")
+    detected_label = (
+        str(systemd_cli_major) if systemd_cli_major is not None else "desconhecida"
+    )
+    print(
+        f"Versão do cliente systemd detectada: {detected_label} "
+        f"(mínimo compatível: {MINIMUM_SYSTEMD_CLI_MAJOR})"
+    )
     print(f"Motivo/estado: {error_code}")
     print(f"Regra genérica graphical: {statuses['generic_dropin_loaded']}")
     print(f"Slice graphical / OOM none: {statuses['generic_slice_graphical']} / {statuses['generic_oom_none']}")

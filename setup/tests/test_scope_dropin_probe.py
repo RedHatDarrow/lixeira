@@ -36,6 +36,13 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertEqual(MODULE.systemd_major_version("systemd 261 (test)"), 261)
         self.assertIsNone(MODULE.systemd_major_version("systemd unknown"))
 
+    def test_systemd_cli_minimum_accepts_248_and_newer(self) -> None:
+        self.assertFalse(MODULE.systemd_cli_version_supported(None))
+        self.assertFalse(MODULE.systemd_cli_version_supported(247))
+        for major in (248, 249, 261, 262, 263):
+            with self.subTest(major=major):
+                self.assertTrue(MODULE.systemd_cli_version_supported(major))
+
     def test_required_commands_do_not_require_daemon_binary_in_path(self) -> None:
         available = {
             "systemctl": "/usr/bin/systemctl",
