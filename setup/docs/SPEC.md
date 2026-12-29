@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.61  
+**Versão:** 2.62  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2839,7 +2839,7 @@ A instalação fase 09, a auditoria runtime pós-instalação e a auditoria read
 26. [ ] **Adiado no host atual:** projetar diagnóstico read-only para atribuir a pressão de I/O ao cgroup SERVICE INTERACTIVE. Reconsiderar apenas em outro host/cenário com balanceamento proporcional de I/O efetivamente disponível e habilitado, se ainda houver uma questão operacional concreta. Não alterar políticas, cgroups, controladores, pesos, scheduler ou configuração para viabilizar essa investigação.
 
 
-27. [ ] **Prova host temporária de app-.scope:** as duas tentativas registradas em `log/info/028_validar_dropin_generico_app_scope_20261229T115724_242186Z.txt` e `...115734_419621Z.txt` terminaram BLOCKED antes da prova: a primeira por ausência de TTY; a segunda por comando obrigatório ausente. Nenhum drop-in foi criado nem scope de teste iniciado. A versão anterior exigia o executável `systemd` pelo PATH apesar de usar o user manager via `systemctl`; a correção deve descobrir somente `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, e ler a versão por `systemctl --version`, com causa específica por comando ausente. Também distinguir stdin/stdout sem TTY e registrar `NOT_REQUIRED` em limpeza quando nada foi criado. O novo handoff `NEXT.sh` deverá exigir terminal interativo, usuário normal, systemd 262 e confirmação literal TESTAR SCOPES APP. Mantém os três cenários, preservação dos scopes existentes, limpeza por identidade e relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico e remover os padrões graphical app-*.scope redundantes do TOML, preservando exceções.
+27. [ ] **Prova host temporária de app-.scope:** as duas tentativas 028 anteriores foram BLOCKED antes da mutação (TTY ausente; comando obrigatório ausente). O preflight foi corrigido: lê a versão por `systemctl --version`, exige somente `systemctl`, `systemd-run`, `systemd-analyze` e `sleep`, distingue stdin/stdout sem TTY e registra NOT_REQUIRED quando não há artefatos de teste. CI #52516453270 aprovada com 546 testes em Python 3.12 e 546 em Python 3.14, compileall e checks Bash PASS. Próximo passo: handoff isolado por `NEXT.sh` e nova execução em terminal TTY, usuário normal, systemd 262, com confirmação literal TESTAR SCOPES APP. A prova cria dois drop-ins temporários, inicia três scopes sleep próprios (app-* padrão, exceção interactive e controle não-app), consulta DropInPaths/Slice/ManagedOOMPreference, compara as propriedades dos scopes app-* já ativos antes/depois, para somente seus scopes e remove arquivos/diretórios por identidade. Relatório agregado 028. Não altera catálogo nem política persistente. Somente após PASS no host, implementar app-.scope genérico e remover os mapeamentos graphical app-*.scope redundantes do TOML, preservando exceções.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -3083,5 +3083,7 @@ oomctl --no-pager dump
 | 2.60 | 29/12/2026 | Analisa duas tentativas host da prova app-.scope bloqueadas antes da mutação. Corrige a descoberta de dependências para usar `systemctl --version` e comandos estritamente necessários, distingue falhas de TTY e torna estados de limpeza NOT_REQUIRED quando nenhuma sonda foi criada; prepara nova execução via handoff. Nenhuma política persistente foi alterada. |
 
 | 2.61 | 29/12/2026 | Corrige o escape da expressão regular e da fixture que validam a versão extraída de `systemctl --version`; revisão estática encontrou o escape duplicado antes do handoff. Nenhuma alteração host ou política persistente. |
+
+| 2.62 | 29/12/2026 | Registra CI #52516453270 aprovada para a correção do preflight: 546 testes em Python 3.12 e 546 em Python 3.14, compileall e Bash PASS. A validação no host permanece pendente; o novo NEXT.sh será o último commit do handoff. |
 
 **Fim da especificação mestre do projeto setup.**

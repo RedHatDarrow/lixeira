@@ -42,3 +42,8 @@ Nenhum código de produção `src/08_app_policy.py`, TOML, drop-in persistente o
 ## Revisão adicional
 
 A CI #52516223576 encontrou exclusivamente o escape duplicado na expressão regular e na fixture da versão systemd (um teste falhou em cada runtime; os demais 545 passaram). Ambos foram corrigidos; a CI desta revisão será a validação de referência.
+
+
+## Validação automatizada
+
+CI #52516453270 aprovada: 546 testes em Python 3.12 e 546 em Python 3.14; `compileall` e checks Bash PASS. O parser corrigido identifica a versão através de `systemctl --version`, e a suíte cobre os códigos específicos de TTY/comandos ausentes. A prova efetiva no host ainda está pendente.
