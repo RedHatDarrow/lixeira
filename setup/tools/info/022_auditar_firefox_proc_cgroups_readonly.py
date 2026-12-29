@@ -102,7 +102,7 @@ def parse_proc_cgroup(content: str) -> tuple[str, ...] | None:
 def process_variant(comm: str) -> str | None:
     if not isinstance(comm, str):
         return None
-    return PROCESS_VARIANTS.get(comm.strip().casefold())
+    return PROCESS_VARIANTS.get(comm)
 
 
 def user_cgroup_root(uid: int) -> tuple[str, str, str]:
@@ -159,7 +159,7 @@ def read_proc_file(directory_fd: int, filename: str) -> tuple[str, str]:
             if total > MAX_PROC_FILE_BYTES:
                 return "OUTPUT_LIMIT", ""
         try:
-            return "PASS", b"".join(chunks).decode("ascii").strip()
+            return "PASS", b"".join(chunks).decode("ascii").rstrip(chr(10))
         except UnicodeError:
             return "INVALID_ENCODING", ""
     except OSError:

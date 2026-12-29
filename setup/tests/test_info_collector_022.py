@@ -36,7 +36,7 @@ class FirefoxProcCgroupCollectorTests(unittest.TestCase):
     def test_process_allowlist_is_exact(self):
         self.assertEqual(MODULE.process_variant("firefox"), "FIREFOX")
         self.assertEqual(MODULE.process_variant("firefox-bin"), "FIREFOX_BIN")
-        for name in ("firefox-esr", "firefox (deleted)", "Web Content", "not-firefox"):
+        for name in ("firefox-esr", "firefox (deleted)", "Web Content", "not-firefox", " firefox", "firefox ", "FIREFOX"):
             self.assertIsNone(MODULE.process_variant(name))
 
     def test_proc_stat_parser_uses_final_parenthesis_and_checks_pid(self):
