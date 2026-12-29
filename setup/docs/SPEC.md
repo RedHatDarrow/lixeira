@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.77  
+**Versão:** 2.78  
 **Data:** 29/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2696,7 +2696,7 @@ Ferramentas em tools/ não são etapas do runner.
 | info/004_inspectar_fase01_runtime_user_control.py | Primeira inspeção dos DropInPaths de session.slice, comparando raízes user.control com XDG_CONFIG_HOME/XDG_RUNTIME_DIR do processo coletor; relatório 002 revelou três caminhos não classificados e não permite concluir ausência de overrides nessas origens. |
 | info/005_validar_fase01_user_control_paths.py | Reavalia todo DropInPath que contenha user.control, inclusive origens não previstas nos XDG paths do coletor; valida arquivos sem exibir caminhos/conteúdo e grava relatório sanitizado em log/info/. |
 | info/013_diagnosticar_falha_migracao_legacy_readonly.py | Após falha da tentativa host da fase 08, classifica metadados/schema/identidades, valida o plano por dry-run e executa somente sync --status/--dry-run; grava relatório sanitizado 015 em log/info/. |
-| info/023_auditar_scopes_process_cgroups_readonly.py | Correlaciona scopes ativos não reconhecidos com processos do usuário pelo ControlGroup exato e consulta Slice/ManagedOOMPreference efetivas. O relatório 027 mantém somente buckets fixos; unidade, Slice validada e comm aparecem apenas no terminal local. Read-only, sem inferir identidade de aplicativo nem alterar catálogo/configuração. |
+| info/023_auditar_scopes_process_cgroups_readonly.py | Correlaciona scopes ativos não reconhecidos com processos do usuário pelo ControlGroup exato e consulta Slice/ManagedOOMPreference efetivas. Classifica falhas de consulta em buckets fixos e exibe unidade validada/motivo apenas no terminal. O relatório 027 mantém contagens/buckets, sem identidade ou saída bruta. Read-only, sem inferir identidade de aplicativo nem alterar catálogo/configuração. |
 | info/024_inspecionar_diretorios_probe_app_scope.py | Inspeciona por metadados os diretórios fixos e dinâmicos da prova app-.scope; registra apenas estados/contagens no relatório 029. |
 | maintenance/002_validar_dropin_app_scope.py | Prova temporária de app-.scope.d com systemd CLI >=248: valida regra genérica, override interactive e controle não-app no user manager conectado; não é read-only, é iniciada pela execução manual do NEXT.sh, não exige TTY nem frase adicional, preserva scopes existentes, usa objetos aleatórios, registra a versão CLI detectada, limpa por identidade e grava relatório agregado 028. |
 
@@ -2710,7 +2710,7 @@ Coletores:
 - Preservar relatórios antigos; se o nome já existir, acrescentar timestamp.
 - Relatórios de coletores legados devem ser tratados com cautela e revisados antes de compartilhar, pois podem conter detalhes de host.
 - Coletores em tools/info/ obedecem à regra 14 do README da raiz: somente leitura quanto ao sistema, escopo mínimo e allowlist explícita de dados não privados. Não podem registrar nome de usuário, UID/GID, hostname, caminhos reais do usuário, lista de processos, argumentos, variáveis de ambiente, identificadores de máquina, conteúdo arbitrário de arquivos ou credenciais.
-- O coletor 023 pode exibir no terminal local a identidade da unidade, Slice efetiva validada e rótulos comm sanitizados. Seu relatório persiste apenas buckets fixos de Slice/ManagedOOMPreference, nunca nomes de unidades, valores arbitrários de política, caminhos ou identidades de processos.
+- O coletor 023 pode exibir no terminal local a identidade da unidade, Slice efetiva validada, rótulos comm sanitizados e códigos fixos de falha de consulta. Seu relatório persiste apenas contagens e buckets allowlisted; nunca nomes de unidades, valores arbitrários de política, caminhos, saídas brutas ou credenciais.
 - O relatório de info/001_estado_fase02.py é intencionalmente sanitizado: registra apenas estados dos cinco arquivos gerenciados, categorias genéricas de ownership/permissões e valores numéricos MemoryLow esperados/efetivos. Não imprime conteúdo, nomes de usuário, IDs ou caminhos concretos.
 - Se não for possível determinar com segurança se um dado é privado, não o coletar; perguntar ao usuário antes de ampliar o escopo.
 - Relatórios de tools/info/ devem ser gravados exclusivamente em log/info/; se o nome já existir, acrescentar timestamp sem substituir a evidência anterior.
@@ -3130,5 +3130,6 @@ oomctl --no-pager dump
 | 2.75 | 29/12/2026 | Registra CI #284 (52615184592) aprovada para o diagnóstico de bloqueadores da prova app-.scope: 558 testes em Python 3.12 e 558 em Python 3.14, compileall e Bash PASS. O NEXT.sh permanece ausente até ser publicado como handoff final isolado. |
 | 2.76 | 29/12/2026 | Amplia o coletor read-only 023 para consultar Slice e ManagedOOMPreference dos scopes ativos não classificados; agrega somente buckets fixos no relatório e exibe nomes/propriedades validadas exclusivamente no terminal local. Atualiza testes de privacidade e o handoff para coleta antes de decidir o tratamento dos scopes persistentes. CI pendente nesta revisão. |
 | 2.77 | 29/12/2026 | Registra a CI #290 (52634276204) do coletor 023: 561 testes aprovados em Python 3.12 e 561 em Python 3.14, compileall e verificações Bash PASS. A CI #291 (52634523748) também aprova a sincronização documental. O NEXT.sh antigo da prova mutável é retirado durante a preparação; o novo handoff read-only será publicado em commit isolado final. |
+| 2.78 | 29/12/2026 | Amplia o coletor 023 para classificar falhas de consulta systemd com códigos fixos e mostrar a unidade validada/motivo somente no terminal local. Inclui scopes com ControlGroup inválido na visão local, sem associá-los a processos; relatório permanece agregado. CI pendente. |
 
 **Fim da especificação mestre do projeto setup.**

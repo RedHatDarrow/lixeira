@@ -44,6 +44,17 @@ SLICE_BUCKETS = (*SLICE_CODES.values(), "UNSET", "OTHER", "UNAVAILABLE")
 OOM_CODES = {"none": "NONE", "avoid": "AVOID", "omit": "OMIT"}
 OOM_BUCKETS = (*OOM_CODES.values(), "UNSET", "OTHER", "UNAVAILABLE")
 SLICE_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.slice\Z")
+QUERY_FAILURE_STATS = {
+    "INVALID_UNIT_NAME": "scope_query_invalid_unit_name_total",
+    "COMMAND_TIMEOUT": "scope_query_command_timeout_total",
+    "COMMAND_SPAWN_ERROR": "scope_query_command_spawn_error_total",
+    "COMMAND_OUTPUT_LIMIT": "scope_query_command_output_limit_total",
+    "COMMAND_NONZERO_EXIT": "scope_query_command_nonzero_exit_total",
+    "PROPERTIES_INVALID": "scope_query_properties_invalid_total",
+    "ID_MISMATCH": "scope_query_id_mismatch_total",
+    "NOT_ACTIVE": "scope_query_not_active_total",
+}
+POLICY_QUERY_STATES = {"READY", "AMBIGUOUS", "CONTROL_GROUP_INVALID"}
 ASSOCIATION_BUCKETS = ("WITH_PROCESS", "WITHOUT_PROCESS", "AMBIGUOUS", "UNVERIFIED")
 
 
@@ -244,6 +255,29 @@ def parse_control_group(value: str, uid: int, unit: str) -> tuple[str, ...] | No
     return tuple(parts)
 
 
+def record_scope_query_failure(
+    unit: str,
+    reason: str,
+    stats: dict[str, int],
+    candidates: list[ScopeCandidate],
+) -> None:
+    """Keep failure reasons fixed; keep a valid unit name only for local TTY output."""
+    stats["scope_query_failed_total"] += 1
+    stats[QUERY_FAILURE_STATS[reason]] += 1
+    if UNIT_COMPONENT_RE.fullmatch(unit):
+        candidates.append(ScopeCandidate(unit, None, reason))
+
+
+def scope_query_command_failure(result: CommandResult) -> str:
+    if result.timed_out:
+        return "COMMAND_TIMEOUT"
+    if result.spawn_error:
+        return "COMMAND_SPAWN_ERROR"
+    if result.output_limit:
+        return "COMMAND_OUTPUT_LIMIT"
+    return "COMMAND_NONZERO_EXIT"
+
+
 def resolve_unknown_scopes(
     *, env: dict[str, str], uid: int
 ) -> tuple[str, list[ScopeCandidate], dict[str, int]]:
@@ -253,6 +287,7 @@ def resolve_unknown_scopes(
         "scope_unknown_candidates_total": 0,
         "scope_query_passed_total": 0,
         "scope_query_failed_total": 0,
+        **{key: 0 for key in QUERY_FAILURE_STATS.values()},
         "scope_policy_slice_unavailable_total": 0,
         "scope_policy_oom_unavailable_total": 0,
         "scope_control_group_invalid_total": 0,
@@ -275,7 +310,7 @@ def resolve_unknown_scopes(
             continue
         if SCOPE_AUDIT.identify_family(unit, "scope") is None:
             if not UNIT_COMPONENT_RE.fullmatch(unit):
-                stats["scope_query_failed_total"] += 1
+                record_scope_query_failure(unit, "INVALID_UNIT_NAME", stats, [])
                 continue
             unknown.append(unit)
         else:
@@ -290,14 +325,22 @@ def resolve_unknown_scopes(
         try:
             result = run_command(show_scope_command(unit), env=env)
         except ValueError:
-            stats["scope_query_failed_total"] += 1
+            record_scope_query_failure(unit, "INVALID_UNIT_NAME", stats, candidates)
             continue
         if command_state(result) != "PASS":
-            stats["scope_query_failed_total"] += 1
+            record_scope_query_failure(
+                unit, scope_query_command_failure(result), stats, candidates
+            )
             continue
         values = parse_scope_properties(result.output)
-        if values is None or values["Id"] != unit or values["ActiveState"] != "active":
-            stats["scope_query_failed_total"] += 1
+        if values is None:
+            record_scope_query_failure(unit, "PROPERTIES_INVALID", stats, candidates)
+            continue
+        if values["Id"] != unit:
+            record_scope_query_failure(unit, "ID_MISMATCH", stats, candidates)
+            continue
+        if values["ActiveState"] != "active":
+            record_scope_query_failure(unit, "NOT_ACTIVE", stats, candidates)
             continue
         control_group = parse_control_group(values["ControlGroup"], uid, unit)
         if control_group is None:
@@ -306,6 +349,16 @@ def resolve_unknown_scopes(
                 parts = values["ControlGroup"].split("/")[1:]
                 if tuple(parts[:3]) != PROC_AUDIT.user_cgroup_root(uid):
                     stats["scope_outside_user_tree_total"] += 1
+            candidates.append(
+                ScopeCandidate(
+                    unit=unit,
+                    control_group=None,
+                    query_state="CONTROL_GROUP_INVALID",
+                    slice_code=slice_code(values.get("Slice")),
+                    oom_code=oom_code(values.get("ManagedOOMPreference")),
+                    slice_label=safe_slice_label(values.get("Slice")),
+                )
+            )
             continue
         stats["scope_query_passed_total"] += 1
         if "Slice" not in values:
@@ -325,7 +378,8 @@ def resolve_unknown_scopes(
 
     path_counts: dict[tuple[str, ...], int] = {}
     for item in candidates:
-        assert item.control_group is not None
+        if item.control_group is None:
+            continue
         path_counts[item.control_group] = path_counts.get(item.control_group, 0) + 1
     duplicated = {path for path, count in path_counts.items() if count > 1}
     if duplicated:
@@ -502,6 +556,8 @@ def scope_policy_summary(candidates: list[ScopeCandidate]) -> dict[str, Any]:
     app_prefix_other_policy = 0
     app_prefix_policy_unavailable = 0
     for item in candidates:
+        if item.query_state not in POLICY_QUERY_STATES:
+            continue
         slice_counts[item.slice_code] += 1
         oom_counts[item.oom_code] += 1
         if item.unit.startswith("app-"):
@@ -602,6 +658,7 @@ def render_report(
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
         "- O campo comm é curto, pode ser truncado ou alterado pela aplicação e não identifica necessariamente o produto ou sua finalidade.",
         "- Nomes de unidade, Slice validada e rótulos comm aparecem somente no terminal local interativo; nunca são gravados.",
+        "- Falhas de consulta são classificadas por códigos fixos; a unidade validada e o motivo aparecem somente no terminal local, nunca a saída bruta.",
         "- Scopes sem processo associado, caminhos duplicados ou falhas permanecem sem atribuição.",
         "- Nenhuma associação autoriza automaticamente mudança em data/app-policy.toml.",
         "",
@@ -620,10 +677,20 @@ def render_terminal_candidates(
         "SCOPES DESCONHECIDOS — DETALHES SOMENTE NESTE TERMINAL; NÃO SÃO GRAVADOS",
         "Slice e ManagedOOMPreference são efetivas; comm não garante identidade do aplicativo.",
     ]
-    displayable = [item for item in candidates if item.query_state in {"READY", "AMBIGUOUS"}]
+    displayable = [
+        item for item in candidates
+        if item.query_state in POLICY_QUERY_STATES
+        or item.query_state in QUERY_FAILURE_STATS
+    ]
     if not displayable:
         lines.append("Nenhum scope não classificado pôde ser correlacionado nesta fotografia.")
     for item in displayable:
+        if item.query_state in QUERY_FAILURE_STATS:
+            lines.append(
+                f"scope={item.unit} | consulta={item.query_state} "
+                "| propriedades/política indisponíveis; saída bruta omitida"
+            )
+            continue
         labels = sorted(by_unit.get(item.unit, set()))
         shown = labels[:MAX_TERMINAL_LABELS]
         label_text = ", ".join(shown) if shown else "nenhum processo associado"
@@ -693,6 +760,7 @@ def collect(proc_root: Path = PROC_ROOT) -> tuple[str, list[ScopeCandidate], lis
         "scope_unknown_candidates_total": 0,
         "scope_query_passed_total": 0,
         "scope_query_failed_total": 0,
+        **{key: 0 for key in QUERY_FAILURE_STATS.values()},
         "scope_policy_slice_unavailable_total": 0,
         "scope_policy_oom_unavailable_total": 0,
         "scope_control_group_invalid_total": 0,

@@ -121,10 +121,84 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(stats["scope_known_allowlist_total"], 1)
         self.assertEqual(stats["scope_unknown_candidates_total"], 1)
         self.assertEqual(stats["scope_query_passed_total"], 1)
+        self.assertEqual(stats["scope_query_failed_total"], 0)
         self.assertEqual(stats["scope_policy_slice_unavailable_total"], 0)
         self.assertEqual(stats["scope_policy_oom_unavailable_total"], 0)
         self.assertEqual(runner.call_count, 2)
         self.assertNotIn(unit, str(stats))
+
+    def test_query_failure_reason_is_fixed_and_scope_identity_is_terminal_only(self):
+        uid = os.getuid()
+        unit = "app-private-app-123.scope"
+        listing = f"{unit} loaded active running unknown description\\n"
+        failure_output = "Failed to get properties: private bus diagnostic"
+        with patch.object(MODULE, "run_command", side_effect=[
+            MODULE.CommandResult(0, listing),
+            MODULE.CommandResult(1, failure_output),
+        ]) as runner:
+            state, candidates, stats = MODULE.resolve_unknown_scopes(env={}, uid=uid)
+        self.assertEqual(state, "PASS")
+        self.assertEqual(runner.call_count, 2)
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0].unit, unit)
+        self.assertEqual(candidates[0].query_state, "COMMAND_NONZERO_EXIT")
+        self.assertEqual(stats["scope_query_failed_total"], 1)
+        self.assertEqual(stats["scope_query_command_nonzero_exit_total"], 1)
+        terminal = MODULE.render_terminal_candidates(candidates, [])
+        self.assertIn(unit, terminal)
+        self.assertIn("consulta=COMMAND_NONZERO_EXIT", terminal)
+        scope_stats = {
+            "scope_units_listed_total": 1,
+            "scope_known_allowlist_total": 0,
+            "scope_unknown_candidates_total": 1,
+            "scope_query_passed_total": 0,
+            "scope_query_failed_total": 1,
+            **{key: 0 for key in MODULE.QUERY_FAILURE_STATS.values()},
+            "scope_query_command_nonzero_exit_total": 1,
+            "scope_policy_slice_unavailable_total": 0,
+            "scope_policy_oom_unavailable_total": 0,
+            "scope_control_group_invalid_total": 0,
+            "scope_outside_user_tree_total": 0,
+            "scope_duplicate_control_group_total": 0,
+            "scope_candidate_limit_exceeded_total": 0,
+        }
+        report = MODULE.render_report(
+            collected_at="2026-12-29T00:00:00+00:00",
+            environment_state_value="READY",
+            scope_list_state="PASS",
+            scope_stats=scope_stats,
+            candidates=candidates,
+            proc_scan_state="PASS",
+            proc_stats=MODULE.empty_proc_stats(),
+            observations=[],
+        )
+        self.assertIn("scope_query_failed_total: 1", report)
+        self.assertNotIn(unit, report)
+        self.assertNotIn(failure_output, report)
+
+    def test_query_failure_classifier_separates_execution_failures(self):
+        cases = [
+            (MODULE.CommandResult(None, timed_out=True), "COMMAND_TIMEOUT"),
+            (MODULE.CommandResult(None, spawn_error=True), "COMMAND_SPAWN_ERROR"),
+            (MODULE.CommandResult(0, output_limit=True), "COMMAND_OUTPUT_LIMIT"),
+            (MODULE.CommandResult(1), "COMMAND_NONZERO_EXIT"),
+        ]
+        for result, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(MODULE.scope_query_command_failure(result), expected)
+
+    def test_failed_candidates_do_not_enter_policy_buckets(self):
+        candidates = [
+            MODULE.ScopeCandidate("app-policy-failed.scope", None, "COMMAND_NONZERO_EXIT"),
+            MODULE.ScopeCandidate(
+                "app-control-invalid.scope", None, "CONTROL_GROUP_INVALID",
+                "APP", "NONE", "app.slice",
+            ),
+        ]
+        summary = MODULE.scope_policy_summary(candidates)
+        self.assertEqual(summary["app_prefix_total"], 1)
+        self.assertEqual(summary["slice_counts"]["APP"], 1)
+        self.assertEqual(summary["oom_counts"]["NONE"], 1)
 
     def test_duplicate_candidate_mapping_is_treated_as_ambiguous(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -196,6 +270,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
             "scope_unknown_candidates_total": 1,
             "scope_query_passed_total": 1,
             "scope_query_failed_total": 0,
+            **{key: 0 for key in MODULE.QUERY_FAILURE_STATS.values()},
             "scope_policy_slice_unavailable_total": 0,
             "scope_policy_oom_unavailable_total": 0,
             "scope_control_group_invalid_total": 0,
