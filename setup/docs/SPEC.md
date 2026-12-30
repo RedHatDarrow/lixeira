@@ -3177,6 +3177,7 @@ oomctl --no-pager dump
 | 2.101 | 30/12/2026 | Registra CI #341 (52706314756) aprovada para o parser shell-quoted de DropInPaths: 587 testes em Python 3.12 e 587 em Python 3.14, compileall, sintaxe Bash e NEXT ausente PASS. |
 | 2.102 | 30/12/2026 | Prova host 028 integralmente PASS para app-.scope em systemd CLI 263; generaliza phase08, auditorias 012/016, catálogo, preflight e instalador para o default app-*.scope. Mantém Dolphin/Ghostty/Kando/Kitty como exceções explícitas. Plano incremental 1/12/1/2; instalação host depende da CI desta implementação e de handoff final isolado. |
 | 2.103 | 30/12/2026 | Corrige a distinção entre política e identidade: auditor 012/runtime 016 usam generic_scope como fallback graphical, enquanto coletor 023 continua correlacionando generic_scope como candidato sem identidade funcional. Ajusta fixture textual do preflight 014 após CI #342. Nova CI completa pendente. |
+| 2.104 | 30/12/2026 | CI #343 (52788265645) aprovada após a correção da integração generic_scope: 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash PASS. Publica NEXT.sh isolado como último commit para preflight 014, instalação guardada 015 e auditoria read-only 012; instalação host ainda não executada. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 

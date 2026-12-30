@@ -76,6 +76,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/070_correcao_parse_dropinpaths_shell_quoted.md](stats/070_correcao_parse_dropinpaths_shell_quoted.md): registra a falha host 028, a correção de parsing shell-quoted com `shlex` e os gates ainda pendentes.
 - [stats/071_implementacao_generica_app_scope.md](stats/071_implementacao_generica_app_scope.md): registra a prova host 028 aprovada e a implementação do default app-*.scope, preservando Kando/Dolphin/Ghostty/Kitty; instalação host pendente de CI e handoff final.
 - [stats/072_correcao_integracao_generic_scope_ci342.md](stats/072_correcao_integracao_generic_scope_ci342.md): separa fallback de política (generic_scope) de identidade funcional no coletor 023 e alinha a fixture de interpretação do preflight.
+- [stats/073_handoff_instalacao_generica_app_scope.md](stats/073_handoff_instalacao_generica_app_scope.md): CI #343 aprovada e NEXT.sh isolado para preflight, instalação guardada e auditoria posterior no host.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

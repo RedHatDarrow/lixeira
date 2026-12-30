@@ -1231,3 +1231,10 @@ A sincronização ainda não foi aplicada ao host. O preflight 014 e o instalado
 A CI #342 (execução 52787364581) identificou que o auditor 012 passou a classificar scopes app-* sem padrão específico como generic_scope, mas o coletor 023 ainda interpretava qualquer família reconhecida pelo 012 como identidade funcional allowlisted. Isso era incorreto: generic_scope indica somente que a política graphical padrão se aplica, não qual aplicativo criou a unidade.
 
 O coletor 023 continua tratando generic_scope como candidato sem identidade e faz correlação read-only com processos/cgroups. Isso preserva sua função investigativa e não contradiz DEFAULT_SCOPE nos auditores de política. A fixture do relatório 014 foi alinhada à interpretação atual de quatro exceções explícitas mais o fallback gráfico.
+
+
+## Handoff final — instalação genérica app-*.scope
+
+A CI #343 (execução 52788265645) aprovou 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash. O NEXT.sh foi publicado como commit isolado final: valida o symlink PROJETO, usuário normal, terminal e ferramentas; executa o preflight read-only 014, o instalador guardado 015 e a auditoria read-only 012. Não chama sudo/Polkit, não pede frase de confirmação e não encerra/reinicia aplicativos. A instalação no host ainda depende da execução manual do NEXT.sh pelo usuário.
+
+O plano exigido é CREATE=1, KEEP=12, UPDATE=1 e REMOVE=2, com 13 drop-ins gerenciados ao final. Os relatórios esperados são 018_fase09_preflight_catalogo_scopes_*, 019_fase09_instalacao_catalogo_scopes_* e 013_auditar_scopes_transitorios_*. Unidades já carregadas antes da sincronização não são movidas retroativamente; leia a auditoria antes de decidir se alguma aplicação precisa ser recriada naturalmente.
