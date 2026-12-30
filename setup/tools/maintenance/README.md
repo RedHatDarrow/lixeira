@@ -42,4 +42,4 @@ A proteção não altera propriedades em runtime, não move processos, não rein
 
 ## CI e próximo handoff
 
-A CI #313 aprovou a revisão anterior (571 testes por runtime), mas não valida os guards desta etapa. O NEXT.sh anterior instalava somente a regra específica AppManager e é removido durante esta preparação. Após a CI desta revisão, um NEXT.sh isolado executará somente a prova temporária 002. A regra genérica de produção continua inativa até um relatório 028 integralmente PASS.
+A CI #316 (execução 52669635863) aprovou a prova temporária revisada: 576 testes em Python 3.12 e 576 em Python 3.14, compileall e sintaxe Bash PASS. O NEXT.sh, ausente durante a validação, será publicado como commit isolado e executará somente a prova 002. A regra genérica de produção continua inativa até um relatório 028 integralmente PASS.
