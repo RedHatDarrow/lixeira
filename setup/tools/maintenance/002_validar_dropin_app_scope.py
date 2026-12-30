@@ -74,6 +74,9 @@ GUARD_DIAGNOSTIC_KEYS = (
     "existing_app_scope_guard_missing_unit_aliases_total",
     "existing_app_scope_guard_missing_unit_single_name_total",
     "existing_app_scope_guard_missing_names_unavailable_total",
+    "existing_app_scope_guard_transient_dropin_location_total",
+    "existing_app_scope_guard_user_config_dropin_location_total",
+    "existing_app_scope_guard_unknown_dropin_location_total",
 )
 GUARD_FILE_PREFIX = "zzzzzzzzzzzzzzzz-app-scopeprobe-preserve-"
 
@@ -610,6 +613,46 @@ def ensure_scope_guard_directory(
             os.close(fd)
 
 
+def scope_guard_directory(unit: str, properties: dict[str, str]) -> Path:
+    """Choose the drop-in search root matching a transient unit's fragment."""
+    fragment_value = properties.get("FragmentPath", "")
+    unit_file_state = properties.get("UnitFileState", "").casefold()
+    runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+    transient_root = (
+        Path(runtime_raw) / "systemd" / "transient" if runtime_raw else None
+    )
+    fragment_path = Path(fragment_value) if fragment_value else None
+    fragment_is_transient = bool(
+        transient_root is not None
+        and fragment_path is not None
+        and fragment_path.is_absolute()
+        and fragment_path.parent == transient_root
+        and fragment_path.name == unit
+    )
+    if unit_file_state == "transient" or fragment_is_transient:
+        if not fragment_is_transient or transient_root is None or runtime_raw is None:
+            raise ProbeFailure("SCOPE_GUARD_TRANSIENT_FRAGMENT_PATH_UNEXPECTED")
+        for directory in (
+            Path(runtime_raw),
+            Path(runtime_raw) / "systemd",
+            transient_root,
+        ):
+            try:
+                metadata = directory.lstat()
+            except OSError as exc:
+                raise ProbeFailure("SCOPE_GUARD_TRANSIENT_DIRECTORY_UNAVAILABLE") from exc
+            if (
+                stat.S_ISLNK(metadata.st_mode)
+                or not stat.S_ISDIR(metadata.st_mode)
+                or metadata.st_uid != os.geteuid()
+                or stat.S_IMODE(metadata.st_mode) & 0o022
+            ):
+                raise ProbeFailure("SCOPE_GUARD_TRANSIENT_DIRECTORY_UNSAFE")
+        return transient_root / f"{unit}.d"
+
+    return SYSTEMD_DIR / f"{unit}.d"
+
+
 def create_scope_preservation_guards(
     systemctl: str,
     snapshot: dict[str, tuple[str, str, str]],
@@ -644,7 +687,7 @@ def create_scope_preservation_guards(
         ):
             raise ProbeFailure("EXISTING_APP_SCOPE_CHANGED_BEFORE_GUARD")
 
-        directory = SYSTEMD_DIR / f"{unit}.d"
+        directory = scope_guard_directory(unit, current)
         ensure_scope_guard_directory(directory, created_directories)
         path = directory / f"{GUARD_FILE_PREFIX}{token}.conf"
         content = (
@@ -720,6 +763,22 @@ def guard_file_identity_state(
     return "MATCH"
 
 
+def expected_guard_file_path(
+    unit: str,
+    token: str,
+    created_files: list[tuple[Path, int, int]] | None,
+) -> Path | None:
+    filename = f"{GUARD_FILE_PREFIX}{token}.conf"
+    if created_files is None:
+        return SYSTEMD_DIR / f"{unit}.d" / filename
+    matches = [
+        path
+        for path, _device, _inode in created_files
+        if path.name == filename and path.parent.name == f"{unit}.d"
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def preservation_guards_diagnostics(
     systemctl: str,
     snapshot: dict[str, tuple[str, str, str]],
@@ -758,8 +817,24 @@ def preservation_guards_diagnostics(
         if escaped_name:
             diagnostics["existing_app_scope_guard_unit_name_escaped_total"] += 1
 
-        expected_path = SYSTEMD_DIR / f"{unit}.d" / f"{GUARD_FILE_PREFIX}{token}.conf"
-        if created_files is not None:
+        expected_path = expected_guard_file_path(unit, token, created_files)
+        if expected_path is None:
+            diagnostics["existing_app_scope_guard_file_identity_mismatch_total"] += 1
+            expected_filename = f"{GUARD_FILE_PREFIX}{token}.conf"
+        else:
+            expected_filename = expected_path.name
+            if expected_path.parent.parent == SYSTEMD_DIR:
+                diagnostics["existing_app_scope_guard_user_config_dropin_location_total"] += 1
+            else:
+                runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+                transient_root = (
+                    Path(runtime_raw) / "systemd" / "transient" if runtime_raw else None
+                )
+                if transient_root is not None and expected_path.parent.parent == transient_root:
+                    diagnostics["existing_app_scope_guard_transient_dropin_location_total"] += 1
+                else:
+                    diagnostics["existing_app_scope_guard_unknown_dropin_location_total"] += 1
+        if created_files is not None and expected_path is not None:
             file_state = guard_file_identity_state(expected_path, created_files)
             if file_state == "MATCH":
                 diagnostics["existing_app_scope_guard_file_identity_match_total"] += 1
@@ -772,9 +847,8 @@ def preservation_guards_diagnostics(
             diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"] += 1
             continue
 
-        expected_filename = expected_path.name
         dropins = _dropin_set(properties)
-        path_present = str(expected_path) in dropins
+        path_present = expected_path is not None and str(expected_path) in dropins
         filename_present = any(Path(item).name == expected_filename for item in dropins)
         if path_present:
             diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"] += 1
@@ -859,9 +933,11 @@ def preservation_guards_match(
     token: str,
     *,
     should_be_loaded: bool,
+    created_files: list[tuple[Path, int, int]] | None = None,
 ) -> bool:
     matches, _diagnostics, _error_code = preservation_guards_diagnostics(
-        systemctl, snapshot, token, should_be_loaded=should_be_loaded
+        systemctl, snapshot, token, should_be_loaded=should_be_loaded,
+        created_files=created_files,
     )
     return matches
 
@@ -1334,7 +1410,8 @@ def main() -> int:
         statuses["daemon_reload_after_cleanup"] = reload_status
         if reload_status == "PASS":
             guards_removed = preservation_guards_match(
-                systemctl, existing_snapshot, token, should_be_loaded=False
+                systemctl, existing_snapshot, token, should_be_loaded=False,
+                created_files=created_files,
             )
             statuses["existing_app_scope_guards_removed"] = (
                 "PASS" if guards_removed else "FAIL"

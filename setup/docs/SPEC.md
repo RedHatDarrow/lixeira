@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.91  
+**Versão:** 2.92  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2094,6 +2094,8 @@ O relatório 028 preserva somente a contagem de guards temporários; não regist
 O commit `f9b86d60d4c5de35f1724edb352f46b6a09d85f1` foi validado pela CI #284, execução `52615184592`. Os jobs Python 3.12 e Python 3.14 concluíram com sucesso, cada um executando 558 testes; `compileall`, sintaxe dos scripts Bash mantidos e validação de sintaxe do `NEXT.sh` quando presente também passaram. Os testes novos cobrem a exibição efêmera dos scopes bloqueadores, a ausência desses nomes no relatório sanitizado e a preservação da major CLI em falhas posteriores do preflight.
 
 O `NEXT.sh` permanece ausente durante a revisão e será recolocado somente em um commit final isolado, que executará a prova 002 corrigida. Nenhuma configuração do host foi alterada pela CI. A regra genérica `app-.scope.d` continua inativa até a prova no host retornar PASS em todos os cenários e nos gates de preservação/limpeza.
+
+**Destino dos guards para unidades transitórias:** o relatório 028 de 30/12/2026 mostrou que um guard foi criado com identidade correta na configuração persistente do usuário, mas não apareceu em `DropInPaths`. A unidade correspondente tinha `UnitFileState=transient` e `FragmentPath` na árvore `$XDG_RUNTIME_DIR/systemd/transient`. A prova deve criar o guard dessa unidade no diretório `<unit>.scope.d` ao lado do fragmento transient, após validar que o fragmento é exatamente um filho direto da árvore runtime e que a cadeia de diretórios é segura. Para unidades não transitórias, permanece o diretório de configuração do usuário. O caminho efetivamente criado deve ser usado tanto na verificação de `DropInPaths` quanto na limpeza por device/inode; a prova jamais remove o fragmento da unidade. A regra continua fail-closed e nenhum diagnóstico de localização autoriza ignorar um guard não carregado.
 
 ## 9. zram e parâmetros de memória do kernel
 

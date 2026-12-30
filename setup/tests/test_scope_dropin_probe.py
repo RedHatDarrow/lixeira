@@ -195,6 +195,100 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             )
             self.assertFalse(guard_path.parent.exists())
 
+    def test_transient_scope_guard_uses_runtime_fragment_directory(self) -> None:
+        from unittest.mock import patch
+
+        unit = r"app-desktop\x2dplus-example.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime_dir = root / "runtime"
+            transient_root = runtime_dir / "systemd" / "transient"
+            transient_root.mkdir(parents=True)
+            persistent_dir = root / "config" / "systemd" / "user"
+            persistent_dir.mkdir(parents=True)
+            fragment = transient_root / unit
+            fragment.write_text("# transient scope fragment\n", encoding="utf-8")
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": "",
+                "FragmentPath": str(fragment),
+                "UnitFileState": "transient",
+                "NeedDaemonReload": "no",
+                "Names": unit,
+            }
+            files: list[tuple[Path, int, int]] = []
+            directories: list[tuple[Path, int, int]] = []
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", persistent_dir),
+                patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                count = MODULE.create_scope_preservation_guards(
+                    "/usr/bin/systemctl", snapshot, "token", files, directories
+                )
+                self.assertEqual(count, 1)
+                guard_path = files[0][0]
+                self.assertEqual(guard_path.parent, transient_root / f"{unit}.d")
+                self.assertFalse((persistent_dir / f"{unit}.d").exists())
+
+                properties["DropInPaths"] = str(guard_path)
+                matches, counts, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl",
+                    snapshot,
+                    "token",
+                    should_be_loaded=True,
+                    created_files=files,
+                )
+
+            self.assertTrue(matches)
+            self.assertEqual(reason, "NONE")
+            self.assertEqual(counts["existing_app_scope_guard_file_identity_match_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_transient_dropin_location_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_exact_path_present_total"], 1)
+            self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
+            self.assertTrue(
+                MODULE.remove_directory_if_identity(directories[0][0], *directories[0][1:])
+            )
+            self.assertTrue(fragment.is_file(), "cleanup must preserve the transient unit fragment")
+
+    def test_transient_scope_guard_rejects_unexpected_fragment_path(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-transient-invalid.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runtime_dir = root / "runtime"
+            (runtime_dir / "systemd" / "transient").mkdir(parents=True)
+            persistent_dir = root / "config" / "systemd" / "user"
+            persistent_dir.mkdir(parents=True)
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "FragmentPath": str(root / "unexpected" / unit),
+                "UnitFileState": "transient",
+            }
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", persistent_dir),
+                patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                with self.assertRaises(MODULE.ProbeFailure) as caught:
+                    MODULE.create_scope_preservation_guards(
+                        "/usr/bin/systemctl", snapshot, "token", [], []
+                    )
+            self.assertEqual(
+                caught.exception.code,
+                "SCOPE_GUARD_TRANSIENT_FRAGMENT_PATH_UNEXPECTED",
+            )
+            self.assertEqual(list(persistent_dir.iterdir()), [])
+
     def test_preservation_guard_verification_requires_loaded_and_removed_state(self) -> None:
         from unittest.mock import patch
 
@@ -465,6 +559,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"] = 2
         diagnostics["existing_app_scope_guard_missing_unit_name_escaped_total"] = 1
         diagnostics["existing_app_scope_guard_missing_fragment_user_transient_total"] = 1
+        diagnostics["existing_app_scope_guard_transient_dropin_location_total"] = 1
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(MODULE, "REPORT_DIR", Path(temporary)):
                 report_name = MODULE.write_sanitized_report(
@@ -480,6 +575,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertIn("existing_app_scope_guard_dropinpaths_exact_path_absent_total: 2", report)
         self.assertIn("existing_app_scope_guard_missing_unit_name_escaped_total: 1", report)
         self.assertIn("existing_app_scope_guard_missing_fragment_user_transient_total: 1", report)
+        self.assertIn("existing_app_scope_guard_transient_dropin_location_total: 1", report)
         self.assertNotIn(unit if "unit" in locals() else "app-desktop-plus", report)
         self.assertNotIn(str(temporary), report)
         self.assertNotIn("fragment", report.lower().replace("existing_app_scope_guard_missing_fragment_", ""))
