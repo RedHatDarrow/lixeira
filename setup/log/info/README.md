@@ -407,3 +407,8 @@ A enumeração dos scopes ativos usa systemctl --user list-units --type=scope --
 ### Próxima coleta preparada
 
 O próximo relatório esperado é `027_auditar_scopes_process_cgroups_<timestamp>.txt`, gerado pelo coletor read-only 023. A investigação inclui dois generic_scope e dois scopes sem família, sem pressupor que pertençam ao mesmo grupo. O relatório correlaciona unidades/cgroups e processos do usuário por categorias fixas; não grava nomes dinâmicos, PIDs, caminhos ou argv. A preparação não executou o coletor e não alterou o host. A instalação da Fase 09 não deve ser repetida.
+
+
+### Handoff final do coletor 023
+
+A CI da preparação (execução 52791723162) passou em Python 3.12/3.14, com 589 testes em cada runtime, compileall e verificações Bash. NEXT.sh foi publicado como último commit e chama exclusivamente o coletor read-only 023. Relatório esperado: `027_auditar_scopes_process_cgroups_<timestamp>.txt`. A coleta não altera processos, unidades, cgroups ou política. Não fazer novos commits até a análise do relatório.

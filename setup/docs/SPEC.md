@@ -3180,6 +3180,7 @@ oomctl --no-pager dump
 | 2.104 | 30/12/2026 | CI #343 (52788265645) aprovada após a correção da integração generic_scope: 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash PASS. Publica NEXT.sh isolado como último commit para preflight 014, instalação guardada 015 e auditoria read-only 012; instalação host ainda não executada. |
 | 2.105 | 30/12/2026 | Registra a instalação host genérica app-*.scope: preflight e sync PASS, 13 drop-ins EXACT, journal identity-v3 COMMITTED e auditoria pós-instalação alinhada; distingue dois generic_scope de outros dois scopes sem identidade e prepara auditoria 023 read-only. |
 | 2.106 | 30/12/2026 | Prepara auditoria read-only 023 após a instalação: investiga separadamente generic_scope (fallback de política) e scopes sem família via ControlGroup/processos; relatório 027 sanitizado, sem alteração de catálogo/host. NEXT.sh ausente durante CI. |
+| 2.107 | 30/12/2026 | CI da preparação 52791723162 aprovada (589 testes em Python 3.12/3.14, compileall e Bash PASS); publica NEXT.sh isolado para executar somente o coletor read-only 023. Aguardar o relatório 027 antes de novos commits. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
@@ -3223,5 +3224,13 @@ A auditoria 012 posterior à instalação genérica terminou PASS. Foram vistos 
 A ferramenta existente `tools/info/023_auditar_scopes_process_cgroups_readonly.py` foi concebida para investigar tanto scopes sem família (`None`) quanto `generic_scope`. O coletor correlaciona ControlGroup de unidades do systemd --user com cgroups de processos pertencentes ao usuário, e registra apenas buckets fixos/ordinais. Também categoriza a origem executável e reconhece por comparação minimizada a assinatura do daemon AppManager `--background-update`; YES significa que o processo foi iniciado nesse modo, não que um download/instalação esteja ativo.
 
 A etapa atual é apenas preparação documental. O coletor não foi executado, não houve mudança no host/catálogo/manifesto/drop-ins e NEXT.sh permanece ausente durante a CI. Após CI PASS, um handoff final separado publicará NEXT.sh para chamar exclusivamente o coletor 023. Não repetir a instalação 014/015 nem a prova mutável 002.
+
+### 8.89 Handoff final do coletor read-only 023
+
+A preparação documental foi aprovada na CI (execução `52791723162`): Python 3.12 e Python 3.14, 589 testes em cada runtime, `compileall` e verificações Bash PASS. O NEXT.sh é publicado neste commit como último passo antes da coleta host.
+
+Execute `./NEXT.sh` a partir da raiz do repositório, após sincronizar este commit, em terminal interativo e como usuário normal. O script valida `PROJETO` → `setup/` e chama **somente** `tools/info/023_auditar_scopes_process_cgroups_readonly.py`. Ele não executa preflight/install da fase 08, rollback/recovery, daemon-reload ou controle de processos/unidades. O coletor é read-only e gera `log/info/027_auditar_scopes_process_cgroups_<timestamp>.txt`.
+
+A investigação inclui generic_scope e scopes sem família reconhecida; ela não autoriza por si só adicionar padrões ou exceções ao catálogo. Envie o relatório sanitizado 027 pelo fluxo normal do repositório. Depois deste commit, não fazer novos commits até analisar a coleta.
 
 **Fim da especificação mestre do projeto setup.**

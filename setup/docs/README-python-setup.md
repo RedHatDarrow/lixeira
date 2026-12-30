@@ -1250,4 +1250,7 @@ Próxima etapa: executar, via novo NEXT.sh isolado, somente `tools/info/023_audi
 
 ## Próxima auditoria de identidade de scopes
 
-A instalação genérica foi concluída; não repetir sync/install. A auditoria 012 encontrou dois scopes generic_scope (fallback graphical/none) e outros dois sem família conhecida. Para investigar a identidade sem inferir aplicativos, o próximo passo é o coletor read-only 023, que correlaciona ControlGroup e processos/cgroups e grava somente categorias/contagens sanitizadas no relatório 027. O handoff ainda está em preparação; NEXT.sh permanece ausente até a CI aprovar a documentação. A futura execução chamará somente o coletor 023, sem alterar a política.
+A instalação genérica foi concluída; não repetir sync/install. A auditoria 012 encontrou dois scopes generic_scope (fallback graphical/none) e outros dois sem família conhecida. Para investigar a identidade sem inferir aplicativos, o próximo passo é o coletor read-only 023, que correlaciona ControlGroup e processos/cgroups e grava somente categorias/contagens sanitizadas no relatório 027. A CI da preparação foi aprovada e o NEXT.sh final foi publicado como último commit do handoff. Depois de sincronizá-lo, execute `./NEXT.sh` como usuário normal em terminal interativo; ele chama exclusivamente o coletor 023 e produz o relatório sanitizado 027. Não repetir a instalação, a prova 002 ou qualquer ação de controle.
+
+
+O handoff final está registrado em `docs/stats/076_handoff_auditoria_identidade_scopes_023.md`. Não realizar novos commits até o relatório 027 ser analisado.
