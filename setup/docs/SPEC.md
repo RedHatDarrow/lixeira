@@ -3178,6 +3178,7 @@ oomctl --no-pager dump
 | 2.102 | 30/12/2026 | Prova host 028 integralmente PASS para app-.scope em systemd CLI 263; generaliza phase08, auditorias 012/016, catálogo, preflight e instalador para o default app-*.scope. Mantém Dolphin/Ghostty/Kando/Kitty como exceções explícitas. Plano incremental 1/12/1/2; instalação host depende da CI desta implementação e de handoff final isolado. |
 | 2.103 | 30/12/2026 | Corrige a distinção entre política e identidade: auditor 012/runtime 016 usam generic_scope como fallback graphical, enquanto coletor 023 continua correlacionando generic_scope como candidato sem identidade funcional. Ajusta fixture textual do preflight 014 após CI #342. Nova CI completa pendente. |
 | 2.104 | 30/12/2026 | CI #343 (52788265645) aprovada após a correção da integração generic_scope: 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash PASS. Publica NEXT.sh isolado como último commit para preflight 014, instalação guardada 015 e auditoria read-only 012; instalação host ainda não executada. |
+| 2.105 | 30/12/2026 | Registra a instalação host genérica app-*.scope: preflight e sync PASS, 13 drop-ins EXACT, journal identity-v3 COMMITTED e auditoria pós-instalação alinhada; distingue dois generic_scope de outros dois scopes sem identidade e prepara auditoria 023 read-only. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
@@ -3194,5 +3195,24 @@ A CI #341 (execução `52706314756`) aprovou o commit `6241b1b6ad669bde156eddcb9
 
 A regressão comprova que valores de `DropInPaths` com quoting de shell são reconstruídos sem perder barras invertidas de nomes escapados e que quoting malformado é rejeitado com `DROPIN_PATHS_PARSE_FAILED`. A fixture transient usa a mesma representação shell-quoted. A CI não representa validação do user manager real. O próximo handoff será publicado em commit isolado e executará somente a prova 002. A regra genérica de produção continua inativa até relatório 028 integralmente PASS.
 
+
+### 8.86 Instalação host e pós-auditoria de app-*.scope
+
+Os relatórios 018, 019 e 013, coletados em 30/12/2026 às 16:19:29–16:19:30 UTC, confirmam a conclusão da Fase 09. O preflight foi PASS e validou o plano exato CREATE=1/KEEP=12/UPDATE=1/REMOVE=2. A transação da fase 08 instalou a regra genérica de scope uma única vez, com exit code 0 e daemon-reload confirmado. O manifesto identity-v3 permaneceu COMMITTED e os 13 drop-ins gerenciados foram validados como EXACT, sem ausentes ou alterados. O contador de avisos de unidades carregadas foi zero; nenhum aplicativo foi encerrado ou reiniciado.
+
+A auditoria posterior 013 terminou com PASS. Dois scopes `generic_scope` estavam ativos, alinhados ao fallback graphical/none. Isso é classificação de política, não identidade funcional. O campo `scope_unclassified_total=2` contabiliza **outros dois scopes**, cuja família não foi reconhecida; não inclui os dois generic_scope. A coleta 012 preserva somente a contagem e não permite atribuí-los a aplicativos. Scopes/services allowlisted observados (Ghostty, Kitty, Kando, Chromium e Vivaldi) estavam alinhados com o catálogo. Contagens zero para Dolphin, AppManager, Firefox ou Rofi significam apenas que não houve match carregado nesta fotografia.
+
+Os relatórios sanitizados são:
+- `log/info/018_fase09_preflight_catalogo_scopes_20261230T161929_471056Z.txt`;
+- `log/info/019_fase09_instalacao_catalogo_scopes_20261230T161930_326339Z.txt`;
+- `log/info/013_auditar_scopes_transitorios_20261230T161930_469197Z.txt`.
+
+Não repetir o preflight/install como parte de diagnóstico, não executar novamente a prova mutável 002 e não alterar o catálogo com base nos dois contadores anônimos.
+
+### 8.87 Próxima auditoria de identidade read-only
+
+O próximo passo é o coletor existente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`. Ele precisa tratar tanto `generic_scope` (fallback de política sem identidade de aplicativo) quanto a família `None` (scope sem padrão conhecido) como candidatos à investigação; essa distinção foi preservada na CI #343. A correlação usa ControlGroup e cgroups de processos do usuário, mantendo buckets fixos no relatório. A assinatura minimizada `--background-update` identifica o modo de inicialização do daemon AppManager, nunca prova que uma atualização está ocorrendo.
+
+A coleta é read-only: não altera catálogo, configuração, processos, unidades ou slices. NEXT.sh será publicado em commit isolado final, depois da validação documental, e chamará exclusivamente esse coletor. A instalação de produção desta etapa está concluída.
 
 **Fim da especificação mestre do projeto setup.**

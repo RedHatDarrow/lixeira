@@ -394,3 +394,11 @@ A revisão da prova genérica app-.scope cria guards temporários exatos para os
 A prova temporária 002 enumera scopes com systemctl --user list-units --no-pager. A opção evita paginação em execução automatizada; nenhuma saída bruta do comando é gravada no relatório.
 
 A enumeração dos scopes ativos usa systemctl --user list-units --type=scope --state=active --full --no-pager --plain --no-legend. --full evita abreviar nomes longos e --no-pager evita paginação. O conteúdo bruto não é gravado no relatório.
+
+
+## Fase 09 — instalação genérica de app-*.scope (30/12/2026)
+
+- `018_fase09_preflight_catalogo_scopes_20261230T161929_471056Z.txt`: preflight PASS; plano CREATE=1/KEEP=12/UPDATE=1/REMOVE=2; nenhuma mutação.
+- `019_fase09_instalacao_catalogo_scopes_20261230T161930_326339Z.txt`: instalação PASS, exit 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT; zero avisos de reinício para unidades carregadas.
+- `013_auditar_scopes_transitorios_20261230T161930_469197Z.txt`: auditoria PASS; dois generic_scope alinhados em graphical/none e dois outros scopes sem família identificada. O relatório preserva somente buckets/contagens, sem nomes dinâmicos.
+- Próxima coleta: `027_auditar_scopes_process_cgroups_<timestamp>.txt`, pelo coletor read-only 023, para correlacionar scopes candidatos a processos/cgroups sem alterar configuração.

@@ -1238,3 +1238,11 @@ O coletor 023 continua tratando generic_scope como candidato sem identidade e fa
 A CI #343 (execução 52788265645) aprovou 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash. O NEXT.sh foi publicado como commit isolado final: valida o symlink PROJETO, usuário normal, terminal e ferramentas; executa o preflight read-only 014, o instalador guardado 015 e a auditoria read-only 012. Não chama sudo/Polkit, não pede frase de confirmação e não encerra/reinicia aplicativos. A instalação no host ainda depende da execução manual do NEXT.sh pelo usuário.
 
 O plano exigido é CREATE=1, KEEP=12, UPDATE=1 e REMOVE=2, com 13 drop-ins gerenciados ao final. Os relatórios esperados são 018_fase09_preflight_catalogo_scopes_*, 019_fase09_instalacao_catalogo_scopes_* e 013_auditar_scopes_transitorios_*. Unidades já carregadas antes da sincronização não são movidas retroativamente; leia a auditoria antes de decidir se alguma aplicação precisa ser recriada naturalmente.
+
+## Resultado da instalação genérica de app-*.scope
+
+A instalação host foi concluída em 30/12/2026: preflight PASS, plano CREATE=1/KEEP=12/UPDATE=1/REMOVE=2, journal identity-v3 COMMITTED, daemon-reload confirmado e 13 drop-ins EXACT. A auditoria 013 terminou PASS. Não houve avisos de unidades carregadas que exigissem reinício e nenhum aplicativo foi encerrado/reiniciado.
+
+Dois scopes foram classificados como `generic_scope` e alinhados em `app-graphical.slice`/OOM `none`. Outros dois scopes continuam sem família conhecida; `scope_unclassified_total=2` não inclui os genéricos. Contagem zero de outra família é somente ausência de match naquela fotografia.
+
+Próxima etapa: executar, via novo NEXT.sh isolado, somente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`, para investigar identidade/cgroups sem alterar política. Não repetir a instalação nem a prova mutável 002.

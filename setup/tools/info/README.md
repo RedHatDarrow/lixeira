@@ -303,3 +303,10 @@ A análise do relatório 027 coletado em 30/12/2026 01:32 UTC observou dois proc
 
 
 A família AppManager foi acrescentada à auditoria 012 com o padrão de scope `app-com.github.AppManager-<identificador>.scope`. O relatório continua guardando somente contagem, Slice/OOM e alinhamento com o catálogo. Esse reconhecimento é específico do desktop ID `com.github.AppManager`; não inclui Desktop Plus nem os scopes auxiliares `uruntime-fuse-AppManager-*`.
+
+
+## Auditoria 023 — próximo passo após a instalação genérica de scopes
+
+A instalação genérica de `app-*.scope` foi concluída e a auditoria 012 confirmou dois scopes genéricos alinhados ao fallback graphical/none, além de outros dois scopes sem família identificada. Não confundir `generic_scope` (classificação de política) com identidade funcional do aplicativo. O coletor 023 deve investigar ambos os tipos de candidato, correlacionando ControlGroup com processos/cgroups do usuário; nenhuma inferência de identidade é feita pela auditoria 012.
+
+O próximo handoff chama exclusivamente `023_auditar_scopes_process_cgroups_readonly.py`. A ferramenta é read-only, não altera TOML, manifesto, drop-ins, processos ou unidades e grava relatório agregado `027_auditar_scopes_process_cgroups_<timestamp>.txt`. O relatório pode identificar a assinatura minimizada do modo de inicialização do daemon AppManager, mas YES não demonstra download/instalação ativo. A instalação da fase 09 não deve ser repetida.

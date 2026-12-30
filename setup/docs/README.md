@@ -100,3 +100,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/036_correcao_ci_anchor_regex_coletor_app_scope.md](stats/036_correcao_ci_anchor_regex_coletor_app_scope.md): corrige o anchor final das regex dinâmicas e o alias de módulo dos testes após a CI #275.
 
 - [stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md](stats/037_ci_coletor_readonly_diretorios_probe_app_scope.md): registra CI #276 aprovada (551 testes em Python 3.12/3.14); falta executar o coletor no host.
+
+- [stats/074_resultado_instalacao_generica_app_scope.md](stats/074_resultado_instalacao_generica_app_scope.md): registra a instalação host da regra genérica app-*.scope (13 drop-ins EXACT, journal COMMITTED) e a auditoria 013 PASS; distingue os dois generic_scope dos outros dois scopes sem identidade.

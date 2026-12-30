@@ -96,3 +96,8 @@ Não repetir a prova mutável 002. O próximo handoff de host será a instalaç�
 Após CI #343 aprovada, NEXT.sh é o último commit antes da intervenção no host. Execute como usuário normal em um terminal interativo da sessão, nunca como root. O script valida PROJETO→setup/, executa em ordem o preflight read-only 014, o instalador guardado 015 e a auditoria read-only 012. Não exige entrada textual, não usa sudo/Polkit, não encerra nem reinicia aplicativos. O instalador pode executar daemon-reload somente após passar todos os gates identity-v3; em caso de falha, pare e envie o relatório correspondente, sem tentar rollback/recovery manual.
 
 O plano esperado é CREATE=1/KEEP=12/UPDATE=1/REMOVE=2 e total final de 13 drop-ins gerenciados. O drop-in OOMD da fase 06 deve permanecer intacto. Unidades que já estavam carregadas não são movidas retroativamente para outra slice; a auditoria posterior registra o estado efetivo. Não faça commits adicionais enquanto aguarda os relatórios do host.
+
+
+## Encerramento da prova e instalação da Fase 09
+
+A prova temporária 002 foi executada anteriormente e aprovada no relatório 028; não a execute novamente. A instalação produtiva da regra genérica app-*.scope foi concluída em 30/12/2026 e confirmada pelos relatórios 018/019/013. Não há ação de manutenção mutável pendente nesta pasta. A próxima atividade é uma coleta read-only no diretório `tools/info/`, usando somente o coletor 023 para investigar scopes genéricos e não classificados. Não repetir sync --install nem a prova 002.
