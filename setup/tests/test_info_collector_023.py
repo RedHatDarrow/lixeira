@@ -24,12 +24,22 @@ def proc_stat_text(pid: int, comm: str = "demo", starttime: int = 100) -> str:
     return f"{pid} ({comm}) " + " ".join(fields) + "\n"
 
 
-def make_process(root: Path, pid: int, cgroup: str, *, comm: str = "demo-app", starttime: int = 100) -> Path:
+def make_process(
+    root: Path,
+    pid: int,
+    cgroup: str,
+    *,
+    comm: str = "demo-app",
+    starttime: int = 100,
+    executable_target: str | None = None,
+) -> Path:
     directory = root / str(pid)
     directory.mkdir()
     (directory / "comm").write_text(comm + "\n", encoding="ascii")
     (directory / "stat").write_text(proc_stat_text(pid, comm, starttime), encoding="ascii")
     (directory / "cgroup").write_text("0::" + cgroup + "\n", encoding="ascii")
+    if executable_target is not None:
+        (directory / "exe").symlink_to(executable_target)
     return directory
 
 
@@ -73,6 +83,22 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
             set(MODULE.parse_scope_properties(valid.split("Slice=")[0])),
             {"Id", "ActiveState", "ControlGroup"},
         )
+
+    def test_executable_origin_classifier_returns_only_fixed_categories(self):
+        cases = (
+            ("/usr/bin/AppImageUpdate", "APPIMAGE_UPDATE_TOOL"),
+            ("/tmp/.mount_AppManager-random/usr/bin/AppManager (deleted)", "APPMANAGER_APPIMAGE_MOUNT"),
+            ("/tmp/.mount_other-random/AppRun", "APPIMAGE_MOUNT"),
+            ("/home/private/Downloads/tool.AppImage", "APPIMAGE_FILE"),
+            ("/usr/bin/firefox", "OTHER"),
+            ("relative/AppRun", "INVALID"),
+            ("/tmp/bad\npath", "INVALID"),
+        )
+        for target, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(MODULE.executable_origin_code("PASS", target), expected)
+        self.assertEqual(MODULE.executable_origin_code("PERMISSION_DENIED", ""), "UNAVAILABLE")
+        self.assertEqual(MODULE.executable_origin_code("INVALID", ""), "INVALID")
 
     def test_control_group_must_be_under_exact_user_root_and_end_in_unit(self):
         uid = os.getuid()
@@ -241,6 +267,44 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual({item.unit for item in observations}, {unit})
         self.assertEqual(stats["proc_matching_processes_total"], 2)
 
+    def test_proc_scan_classifies_appimage_origin_without_persisting_executable_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            uid = os.getuid()
+            unit = "uruntime-fuse-AppManager-123.scope"
+            group = (*MODULE.PROC_AUDIT.user_cgroup_root(uid), "app.slice", unit)
+            candidate = MODULE.ScopeCandidate(unit, group, "READY", "APP", "NONE", "app.slice")
+            target = "/tmp/.mount_AppManager-private-token/usr/bin/AppManager (deleted)"
+            make_process(root, 504, "/" + "/".join(group), executable_target=target)
+            stats, observations, state = MODULE.scan_proc_once([candidate], root, uid)
+
+        self.assertEqual(state, "PASS")
+        self.assertEqual(stats["proc_matching_processes_total"], 1)
+        self.assertEqual(observations[0].executable_code, "APPMANAGER_APPIMAGE_MOUNT")
+        detail = "\n".join(MODULE.render_candidate_details([candidate], observations))
+        self.assertIn("APPMANAGER_APPIMAGE_MOUNT:1", detail)
+        self.assertNotIn("/tmp/", detail)
+        self.assertNotIn("private-token", detail)
+        self.assertNotIn("AppManager", detail)
+
+    def test_executable_change_during_process_snapshot_is_unverified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            uid = os.getuid()
+            unit = "app-private-app-123.scope"
+            group = (*MODULE.PROC_AUDIT.user_cgroup_root(uid), "app.slice", unit)
+            candidate = MODULE.ScopeCandidate(unit, group, "READY", "APP", "NONE", "app.slice")
+            make_process(root, 505, "/" + "/".join(group))
+            with patch.object(MODULE, "read_proc_executable_target", side_effect=[
+                ("PASS", "/usr/bin/AppRun"),
+                ("PASS", "/tmp/.mount_other/AppRun"),
+            ]):
+                stats, observations, state = MODULE.scan_proc_once([candidate], root, uid)
+
+        self.assertEqual(state, "PASS")
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0].executable_code, "UNVERIFIED")
+
     def test_proc_scan_rejects_process_if_cgroup_is_outside_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -291,15 +355,24 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         )
         self.assertIn("scope_candidates_with_process_total: 1", report)
         self.assertIn("scope_process_association_total: 1", report)
+        self.assertIn(
+            "proc_executable_origin_distribution: APPIMAGE_UPDATE_TOOL=0,APPMANAGER_APPIMAGE_MOUNT=0,"
+            "APPIMAGE_MOUNT=0,APPIMAGE_FILE=0,OTHER=0,UNAVAILABLE=1,UNVERIFIED=0,INVALID=0",
+            report,
+        )
         self.assertIn("scope_policy_slice_distribution: APP=1", report)
         self.assertIn("scope_policy_oom_distribution: NONE=1", report)
         self.assertIn("scope_app_prefix_total: 1", report)
         self.assertIn("scope_app_prefix_other_policy_total: 1", report)
         self.assertIn(
-            "scope_candidate_01: family=APP_OTHER,prefix=APP,query=READY,slice=APP,oom=NONE,processes=1",
+            "scope_candidate_01: family=APP_OTHER,prefix=APP,query=READY,slice=APP,oom=NONE,processes=1,"
+            "executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:0,"
+            "APPIMAGE_FILE:0,OTHER:0,UNAVAILABLE:1,UNVERIFIED:0,INVALID:0",
             report,
         )
         self.assertIn("unit_family_codes_persisted_as_fixed_categories: YES", report)
+        self.assertIn("process_executable_paths_or_names_written: NO", report)
+        self.assertIn("process_executable_origins_persisted_as_fixed_buckets: YES", report)
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         for private_value in ("987654", "123456", "private-app", private_unit, "user-1000", "/user.slice", "ControlGroup="):
             self.assertNotIn(private_value, report)

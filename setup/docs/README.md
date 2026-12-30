@@ -50,6 +50,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/044_relatorio_autossuficiente_scopes.md](stats/044_relatorio_autossuficiente_scopes.md): torna o relatório 027 autossuficiente por candidato, com categorias fixas e sem dependência da saída terminal.
 - [stats/045_ci_relatorio_autossuficiente_scopes.md](stats/045_ci_relatorio_autossuficiente_scopes.md): registra CI #296 aprovada e a regressão adicional que garante a correlação sem leitura de `comm`; CI #297 pendente.
 - [stats/046_ci_regressao_sem_comm_e_handoff.md](stats/046_ci_regressao_sem_comm_e_handoff.md): CI #297 aprovada com 563 testes nos dois runtimes; registra o resultado antes da CI documental #298 e do handoff final.
+- [stats/047_classificacao_origem_executavel_appimage.md](stats/047_classificacao_origem_executavel_appimage.md): análise do relatório 027 e extensão sanitizada do coletor para classificar a origem executável AppImage sem armazenar caminho/basename; CI e handoff pendentes.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

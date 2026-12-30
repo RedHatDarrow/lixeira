@@ -25,6 +25,7 @@ MAX_OUTPUT_BYTES = 512 * 1024
 MAX_SCOPE_CANDIDATES = 128
 MAX_PROC_ENTRIES = 32768
 MAX_PROC_FILE_BYTES = 8192
+MAX_EXECUTABLE_LINK_BYTES = 8192
 
 DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
 UNIT_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.scope\Z")
@@ -60,6 +61,17 @@ UNIT_FAMILY_PREFIXES = (
     ("TMUX_SPAWN", ("tmux-spawn-",)),
 )
 ASSOCIATION_BUCKETS = ("WITH_PROCESS", "WITHOUT_PROCESS", "AMBIGUOUS", "UNVERIFIED")
+EXECUTABLE_BUCKETS = (
+    "APPIMAGE_UPDATE_TOOL",
+    "APPMANAGER_APPIMAGE_MOUNT",
+    "APPIMAGE_MOUNT",
+    "APPIMAGE_FILE",
+    "OTHER",
+    "UNAVAILABLE",
+    "UNVERIFIED",
+    "INVALID",
+)
+APPIMAGE_UPDATE_EXECUTABLES = frozenset({"appimageupdate", "appimageupdatetool"})
 
 
 @dataclass(frozen=True)
@@ -86,6 +98,7 @@ class ProcessAssociation:
     pid: int
     starttime: int
     unit: str
+    executable_code: str = "UNAVAILABLE"
 
 
 def load_collector(path: Path, module_name: str) -> Any:
@@ -280,6 +293,56 @@ def parse_control_group(value: str, uid: int, unit: str) -> tuple[str, ...] | No
     ):
         return None
     return tuple(parts)
+
+
+def read_proc_executable_target(pid_fd: int) -> tuple[str, str]:
+    """Read /proc/PID/exe as a symlink target, without opening the executable."""
+    try:
+        target = os.readlink("exe", dir_fd=pid_fd)
+    except FileNotFoundError:
+        return "MISSING", ""
+    except PermissionError:
+        return "PERMISSION_DENIED", ""
+    except OSError:
+        return "UNAVAILABLE", ""
+    if (
+        not isinstance(target, str)
+        or len(target.encode("utf-8", errors="replace")) > MAX_EXECUTABLE_LINK_BYTES
+        or not target.startswith("/")
+        or any(ord(character) < 32 or ord(character) == 127 for character in target)
+    ):
+        return "INVALID", ""
+    return "PASS", target
+
+
+def executable_origin_code(state: str, target: str) -> str:
+    """Reduce an executable symlink to a fixed origin category; never return its name/path."""
+    if state in {"MISSING", "PERMISSION_DENIED", "UNAVAILABLE"}:
+        return "UNAVAILABLE"
+    if state != "PASS" or not isinstance(target, str):
+        return "INVALID"
+    if (
+        not target.startswith("/")
+        or len(target.encode("utf-8", errors="replace")) > MAX_EXECUTABLE_LINK_BYTES
+        or any(ord(character) < 32 or ord(character) == 127 for character in target)
+    ):
+        return "INVALID"
+
+    normalized = target.removesuffix(" (deleted)")
+    components = [part for part in normalized.split("/") if part]
+    if not components:
+        return "INVALID"
+    basename = components[-1].casefold()
+    if basename in APPIMAGE_UPDATE_EXECUTABLES:
+        return "APPIMAGE_UPDATE_TOOL"
+    mount_components = [part for part in components if part.startswith(".mount_")]
+    if mount_components:
+        if any("appmanager" in part.casefold() for part in mount_components):
+            return "APPMANAGER_APPIMAGE_MOUNT"
+        return "APPIMAGE_MOUNT"
+    if basename.endswith(".appimage"):
+        return "APPIMAGE_FILE"
+    return "OTHER"
 
 
 def record_scope_query_failure(
@@ -518,22 +581,33 @@ def scan_proc_once(
                     else:
                         stats["proc_matching_process_stat_invalid_total"] += 1
                     continue
+                executable_before_state, executable_before_target = read_proc_executable_target(pid_fd)
                 after_cgroup_state, after_cgroup_text = PROC_AUDIT.read_proc_file(pid_fd, "cgroup")
                 after_parts = PROC_AUDIT.parse_proc_cgroup(after_cgroup_text) if after_cgroup_state == "PASS" else None
                 after_state, after_text = PROC_AUDIT.read_proc_file(pid_fd, "stat")
                 after = PROC_AUDIT.parse_proc_stat(after_text, pid) if after_state == "PASS" else None
+                executable_after_state, executable_after_target = read_proc_executable_target(pid_fd)
                 if after is None or after["starttime"] != before["starttime"]:
                     stats["proc_matching_process_identity_changed_total"] += 1
                     continue
                 if after_cgroup_state != "PASS" or after_parts != parts:
                     stats["proc_matching_process_cgroup_changed_total"] += 1
                     continue
+                if executable_before_state != "PASS" or executable_after_state != "PASS":
+                    executable_code = "UNAVAILABLE"
+                elif executable_before_target != executable_after_target:
+                    executable_code = "UNVERIFIED"
+                else:
+                    executable_code = executable_origin_code(
+                        executable_before_state, executable_before_target
+                    )
                 item = matches[0]
                 observations.append(
                     ProcessAssociation(
                         pid=pid,
                         starttime=int(before["starttime"]),
                         unit=item.unit,
+                        executable_code=executable_code,
                     )
                 )
                 stats["proc_matching_processes_total"] += 1
@@ -603,8 +677,11 @@ def render_candidate_details(
 ) -> list[str]:
     """Link anonymous candidate ordinals to fixed family/policy/process buckets."""
     process_counts: dict[str, set[tuple[int, int]]] = {}
+    executable_counts: dict[str, dict[str, int]] = {}
     for item in observations:
         process_counts.setdefault(item.unit, set()).add((item.pid, item.starttime))
+        counts = executable_counts.setdefault(item.unit, {bucket: 0 for bucket in EXECUTABLE_BUCKETS})
+        counts[item.executable_code] += 1
     lines = [f"scope_candidate_details_total: {len(candidates)}"]
     for index, item in enumerate(candidates, start=1):
         has_policy = item.query_state in POLICY_QUERY_STATES
@@ -615,7 +692,11 @@ def render_candidate_details(
             f"family={unit_family_code(item.unit)},"
             f"prefix={unit_prefix_code(item.unit)},"
             f"query={item.query_state},slice={slice_value},oom={oom_value},"
-            f"processes={len(process_counts.get(item.unit, set()))}"
+            f"processes={len(process_counts.get(item.unit, set()))},"
+            "executables=" + ",".join(
+                f"{bucket}:{executable_counts.get(item.unit, {}).get(bucket, 0)}"
+                for bucket in EXECUTABLE_BUCKETS
+            )
         )
     return lines
 
@@ -633,6 +714,9 @@ def render_report(
 ) -> str:
     association = association_summary(candidates, observations)
     policy = scope_policy_summary(candidates)
+    executable_distribution = {bucket: 0 for bucket in EXECUTABLE_BUCKETS}
+    for observation in observations:
+        executable_distribution[observation.executable_code] += 1
     complete = (
         environment_state_value == "READY"
         and scope_list_state == "PASS"
@@ -680,12 +764,17 @@ def render_report(
         f"scope_candidates_with_process_total: {association['scope_candidates_with_process_total']}",
         f"scope_candidates_without_process_total: {association['scope_candidates_without_process_total']}",
         f"scope_process_association_total: {association['scope_process_association_total']}",
+        "proc_executable_origin_distribution: " + ",".join(
+            f"{bucket}={executable_distribution[bucket]}" for bucket in EXECUTABLE_BUCKETS
+        ),
         "",
         "PRIVACIDADE E ESCOPO",
         "unit_names_written: NO",
         "unit_family_codes_persisted_as_fixed_categories: YES",
         "per_report_candidate_ordinals_written: YES",
         "process_comm_labels_written: NO",
+        "process_executable_paths_or_names_written: NO",
+        "process_executable_origins_persisted_as_fixed_buckets: YES",
         "pids_ppids_or_starttimes_written: NO",
         "control_group_paths_or_user_ids_written: NO",
         "command_lines_or_environment_written: NO",
@@ -701,9 +790,12 @@ def render_report(
         "- Para unidades app-*, a linha app_prefix compara a política efetiva observada com graphical/none, sem presumir que a regra genérica de scopes já esteja instalada.",
         "- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.",
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
+        "- O alvo de /proc/PID/exe é lido duas vezes somente para classificar a origem executável em categorias fixas; caminho e basename nunca são persistidos.",
+        "- APPIMAGE_MOUNT/APPMANAGER_APPIMAGE_MOUNT identificam execução sob um mountpoint AppImage; APPIMAGE_UPDATE_TOOL exige basename presente na allowlist. Nenhuma categoria prova que uma atualização estava em andamento.",
         "- Cada candidato é identificado no relatório por ordinal local à coleta e família/prefixo allowlisted, sem nome dinâmico.",
         "- Família, estado da consulta, Slice/OOM categorizados e quantidade de processos ficam vinculados ao mesmo ordinal.",
         "- O relatório é suficiente para revisão remota; não é necessário transcrever saída do terminal e nenhuma saída bruta é persistida.",
+        "- OTHER significa que o link observado não correspondeu a um padrão AppImage conhecido; não prova ausência de qualquer mecanismo AppImage.",
         "- Scopes sem processo associado, caminhos duplicados ou falhas permanecem sem atribuição.",
         "- Nenhuma associação autoriza automaticamente mudança em data/app-policy.toml.",
         "",
