@@ -338,23 +338,27 @@ def read_proc_background_update_mode(pid_fd: int) -> tuple[str, bool]:
             chunk = os.read(fd, 1)
             if chunk == b"":
                 return "INVALID", False
-            if chunk == b"\\0":
+            if chunk == b"\0":
                 break
             argv0_length += 1
-        if chunk != b"\\0" or argv0_length == 0 or argv0_length > MAX_COMMAND_LINE_ARG0_BYTES:
+        if chunk != b"\0" or argv0_length == 0 or argv0_length > MAX_COMMAND_LINE_ARG0_BYTES:
             return "INVALID", False
+
+        # A process with only argv[0] has a valid cmdline and is not the daemon.
+        chunk = os.read(fd, 1)
+        if chunk == b"":
+            return "PASS", False
 
         # Read only argv[1], bounded by the allowlisted flag length.
         second_argument = bytearray()
-        while len(second_argument) <= len(BACKGROUND_UPDATE_FLAG):
+        while chunk != b"\0":
+            if len(second_argument) >= len(BACKGROUND_UPDATE_FLAG):
+                return "PASS", False
+            second_argument.extend(chunk)
             chunk = os.read(fd, 1)
             if chunk == b"":
                 return "INVALID", False
-            if chunk == b"\\0":
-                break
-            second_argument.extend(chunk)
-        if chunk != b"\\0":
-            return "PASS", False
+
         if bytes(second_argument) != BACKGROUND_UPDATE_FLAG:
             return "PASS", False
 
@@ -365,7 +369,6 @@ def read_proc_background_update_mode(pid_fd: int) -> tuple[str, bool]:
         return "UNAVAILABLE", False
     finally:
         os.close(fd)
-
 
 def background_update_mode_code(
     before_state: str, before_match: bool, after_state: str, after_match: bool
@@ -878,7 +881,7 @@ def render_report(
         "- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.",
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
         "- O alvo de /proc/PID/exe é lido duas vezes somente para classificar a origem executável em categorias fixas; caminho e basename nunca são persistidos.",
-        "- /proc/PID/cmdline é inspecionado duas vezes com leitura limitada: argv[0] é descartado byte a byte, apenas argv[1] é comparado com --background-update e só um byte adicional é consultado para rejeitar argumentos extras; nenhum argumento bruto é guardado.",
+        "- /proc/PID/cmdline é inspecionado duas vezes com leitura limitada: argv[0] é descartado byte a byte, argv[1] é comparado com uma opção fixa da allowlist e só um byte adicional é consultado para rejeitar argumentos extras; nenhum argumento bruto é guardado.",
         "- appmanager_background_update_mode=YES identifica a assinatura de execução do daemon AppManager na fotografia, não uma atualização ativa. O daemon pode estar aguardando o próximo intervalo ou operando em modo apenas de notificação.",
         "- APPIMAGE_MOUNT/APPMANAGER_APPIMAGE_MOUNT identificam execução sob um mountpoint AppImage; APPIMAGE_UPDATE_TOOL exige basename presente na allowlist. Nenhuma categoria prova que uma atualização estava em andamento.",
         "- Cada candidato é identificado no relatório por ordinal local à coleta e família/prefixo allowlisted, sem nome dinâmico.",

@@ -43,7 +43,7 @@ def make_process(
         (directory / "exe").symlink_to(executable_target)
     if argv is not None:
         (directory / "cmdline").write_bytes(
-            b"\\0".join(argument.encode("utf-8") for argument in argv) + b"\\0"
+            b"\0".join(argument.encode("utf-8") for argument in argv) + b"\0"
         )
     return directory
 
@@ -120,7 +120,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
                 os.close(fd)
 
             (process / "cmdline").write_bytes(
-                b"/usr/bin/editor\\0--background-update\\0extra-private-value\\0"
+                b"/usr/bin/editor\0--background-update\0extra-private-value\0"
             )
             fd = os.open(process, MODULE.DIR_FLAGS)
             try:
@@ -132,7 +132,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             process = make_process(root, 481, "/test.scope", argv=None)
-            (process / "cmdline").write_bytes(b"/usr/bin/app\\0--background-update")
+            (process / "cmdline").write_bytes(b"/usr/bin/app\0--background-update")
             fd = os.open(process, MODULE.DIR_FLAGS)
             try:
                 self.assertEqual(MODULE.read_proc_background_update_mode(fd), ("INVALID", False))
@@ -140,7 +140,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
                 os.close(fd)
 
             (process / "cmdline").write_bytes(
-                (b"x" * (MODULE.MAX_COMMAND_LINE_ARG0_BYTES + 1)) + b"\\0--background-update\\0"
+                (b"x" * (MODULE.MAX_COMMAND_LINE_ARG0_BYTES + 1)) + b"\0--background-update\0"
             )
             fd = os.open(process, MODULE.DIR_FLAGS)
             try:
@@ -168,7 +168,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertEqual(state, "PASS")
         self.assertEqual(len(observations), 1)
         self.assertEqual(observations[0].background_update_code, "YES")
-        rendered = "\\n".join(MODULE.render_candidate_details([candidate], observations))
+        rendered = "\n".join(MODULE.render_candidate_details([candidate], observations))
         self.assertIn("appmanager_background_update_mode=YES:1", rendered)
         for private_value in (process_path, private_token, "--background-update"):
             self.assertNotIn(private_value, rendered)
@@ -246,7 +246,7 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
     def test_query_failure_reason_is_fixed_and_report_is_self_contained(self):
         uid = os.getuid()
         unit = "uruntime-AppManager-1471.scope"
-        listing = f"{unit} loaded active running unknown description\\n"
+        listing = f"{unit} loaded active running unknown description\n"
         failure_output = "Failed to get properties: private bus diagnostic"
         with patch.object(MODULE, "run_command", side_effect=[
             MODULE.CommandResult(0, listing),

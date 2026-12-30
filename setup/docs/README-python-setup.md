@@ -1157,9 +1157,9 @@ Os dois candidatos com prefixo `app-*` estavam fora de `app-graphical.slice`: De
 
 ## Handoff host — classificação da origem executável
 
-A coleta 027 de 30/12/2026 01:32 UTC foi analisada. Dois processos estavam sob mountpoints AppImage, mas a allowlist de binários externos não identificou AppImageUpdate/appimageupdatetool. O código upstream do AppManager confirmou uma assinatura própria para o daemon, e o coletor está sendo ampliado para verificá-la sem gravar argv. A CI da nova ampliação e uma fotografia host seguinte ainda estão pendentes.
+A coleta 027 de 30/12/2026 01:32 UTC foi analisada. A extensão para reconhecer o daemon próprio do AppManager foi submetida à CI #305, que apontou três falhas de teste reproduzidas nos dois runtimes: escaping incorreto dos separadores NUL nos fixtures, tratamento incorreto de processo sem argv[1] e presença do token de modo na explicação fixa do relatório. O coletor foi corrigido para considerar argv[1] ausente como NO, preservar INVALID para conteúdo truncado/malformado e omitir o token literal do relatório. CI de reteste pendente; não execute NEXT.sh.
 
-Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta etapa. A nova coleta deve apenas identificar o modo daemon associado aos scopes anônimos; não autoriza inferir que uma atualização estava ativa, alterar catálogo/política ou relaxar o gate de preservação.
+Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta etapa. A nova coleta deve apenas identificar o modo daemon associado aos scopes anônimos; não autoriza inferir que uma atualização estava ativa, alterar catálogo/política ou relaxar o gate de preservação. Não execute o handoff enquanto a CI de reteste não estiver integralmente aprovada.
 
 
 ## Correção do preflight do NEXT.sh — symlink PROJETO
