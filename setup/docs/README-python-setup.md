@@ -1205,6 +1205,13 @@ O código upstream do AppManager cria o arquivo de autostart `com.github.AppMana
 O auditor 012 também passa a reconhecer essa família e a comparar a política efetiva com o catálogo. O próximo handoff executará, em ordem, `sync --dry-run`, a transação `sync --install` e o auditor 012. O instalador da fase 08 preserva objetos não gerenciados, usa journal identity-v3 e valida a política de unidades já carregadas; scopes que já estavam carregados podem permanecer temporariamente na Slice antiga até a próxima inicialização. Não encerrar nem reiniciar o AppManager automaticamente. Envie somente o relatório sanitizado `013_auditar_scopes_transitorios_<timestamp>.txt`.
 
 
-### Correção da CI #310
+### Correção da CI #310 e aprovação #311
 
-A primeira CI da inclusão AppManager falhou em dois testes nos dois runtimes. O fixture novo de auditoria tinha separadores de linha Python duplamente escapados; o fixture agora produz cinco linhas de propriedades reais. O preflight 014 também mantinha os totais históricos do catálogo antes de AppManager; suas expectativas foram atualizadas para 12 aplicações, 7 regras de scope e 15 drop-ins desejados. As falhas eram exclusivamente de teste/expectativa, não do matcher nem da regra de produção. CI de reteste pendente; não execute o handoff antes da aprovação.
+A primeira CI da inclusão AppManager falhou em dois testes nos dois runtimes. O fixture de auditoria tinha separadores de linha Python duplamente escapados; o fixture agora produz cinco linhas de propriedades reais. O preflight 014 também mantinha os totais históricos do catálogo; suas expectativas foram atualizadas para 12 aplicações, 7 regras de scope e 15 drop-ins desejados. A CI #311 (execução 52661405596) aprovou as correções: 571 testes em Python 3.12 e 571 em Python 3.14, compileall e sintaxe Bash PASS.
+
+
+## Handoff host — instalação específica do AppManager
+
+O NEXT.sh isolado executará, como usuário normal, `08_app_policy.py sync --dry-run`; somente se o preflight terminar com sucesso, `sync --install`; e, após sucesso da transação, `012_auditar_scopes_transitorios_readonly.py`. Um conflito de identidade ou destino não gerenciado bloqueia a instalação. O auditor gera `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`; envie somente esse relatório.
+
+O sync poderá executar `daemon-reload` do user manager. Não encerra nem reinicia AppManager. Como o daemon já está ativo, a unidade antiga pode permanecer temporariamente em `app.slice` até ser criada novamente; o auditor registrará a política efetiva e o alinhamento. Não é preciso fechar o AppManager nesta etapa. Desktop Plus, TMUX e o runtime FUSE do AppManager permanecem inalterados; `app-.scope` global continua inativa.

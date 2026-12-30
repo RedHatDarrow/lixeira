@@ -384,3 +384,6 @@ O upstream do AppManager cria o autostart `com.github.AppManager.desktop`; a con
 
 
 A CI #310 (commit f351731) falhou nos dois runtimes com duas falhas: o fixture de propriedades do novo teste AppManager usava escapes duplos para as quebras de linha e o preflight 014 ainda esperava 11 aplicações, 6 regras de scope e 14 drop-ins. Sintaxe Bash e compileall passaram; 571 testes executados. Correção: fixture com separadores de linha corretos e expectativas atualizadas para 12 aplicações, 7 scopes e 15 drop-ins. Nenhum comando ou configuração host foi executado/alterado. CI de reteste pendente.
+
+
+A CI #311 (execução 52661405596, commit 2fbf0da) aprovou a inclusão do scope específico AppManager: 571 testes em Python 3.12 e 571 em Python 3.14, compileall e sintaxe Bash PASS. As falhas da CI #310 eram apenas fixture de propriedades e expectativas antigas dos totais do catálogo; ambas foram corrigidas. Nenhum host foi alterado. Próximo handoff: `sync --dry-run` como gate, `sync --install` via identity-v3 se passar, auditoria read-only 012 (relatório 013). Não reiniciar AppManager; `app-.scope` global permanece inativa.
