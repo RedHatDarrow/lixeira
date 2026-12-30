@@ -76,8 +76,14 @@ A CI #337 (execução `52700631439`) aprovou o commit `17ce204d8b28ae519bb42f360
 
 ### Relatório 028 de 30/12/2026 07:35 UTC — parsing de DropInPaths
 
-A execução host passou no preflight e na limpeza, mas terminou em FAIL com \`SCOPE_GUARD_REGISTRATION_NOT_LOADED\`; os cenários genérico, override e controle negativo não foram executados. Nenhuma política persistente ou catálogo foi alterado.
+A execução host passou no preflight e na limpeza, mas terminou em FAIL com `SCOPE_GUARD_REGISTRATION_NOT_LOADED`; os cenários genérico, override e controle negativo não foram executados. Nenhuma política persistente ou catálogo foi alterado.
 
-A causa está na representação da propriedade: \`systemctl show\` imprime arrays de strings usando quoting de shell (\`shell_maybe_quote\`), enquanto a prova separava \`DropInPaths\` apenas por espaços. Para caminhos com nome de unidade escapado, a barra invertida chega com quoting e escaping adicionais, impedindo a igualdade textual embora o arquivo-semente exista. A correção usa \`shlex.split(..., posix=True)\` para reconstruir os itens e continua exigindo igualdade do caminho completo, identidade device/inode e propriedades efetivas. Quoting malformado falha fechado com \`DROPIN_PATHS_PARSE_FAILED\`; não há fallback por basename.
+A causa está na representação da propriedade: `systemctl show` imprime arrays de strings usando quoting de shell (`shell_maybe_quote`), enquanto a prova separava `DropInPaths` apenas por espaços. Para caminhos com nome de unidade escapado, a barra invertida chega com quoting e escaping adicionais, impedindo a igualdade textual embora o arquivo-semente exista. A correção usa `shlex.split(..., posix=True)` para reconstruir os itens e continua exigindo igualdade do caminho completo, identidade device/inode e propriedades efetivas. Quoting malformado falha fechado com `DROPIN_PATHS_PARSE_FAILED`; não há fallback por basename.
 
-A regressão automatizada reproduz a saída shell-quoted de um caminho com \`\x2d\`. A CI da correção e a nova prova no host ainda são obrigatórias. A regra genérica de produção permanece inativa.
+A regressão automatizada reproduz a saída shell-quoted de um caminho com `\x2d`. A CI da correção e a nova prova no host ainda são obrigatórias. A regra genérica de produção permanece inativa.
+
+
+### CI #341 — parser shell-quoted aprovado
+
+A CI #341 (execução `52706314756`) aprovou o commit `6241b1b6ad669bde156eddcb94ad0d4866b0fc99`: **587 testes em Python 3.12 e 587 em Python 3.14**, `compileall`, sintaxe de todos os scripts Bash e validação de `NEXT.sh` ausente durante a preparação PASS. Os testes incluem caminho shell-quoted com nome escapado e rejeição fail-closed de quoting incompleto. A CI não substitui a nova prova do user manager no host. O próximo `NEXT.sh` será publicado isoladamente e executará somente a ferramenta 002; a regra genérica continua desativada até relatório 028 integralmente PASS.
+

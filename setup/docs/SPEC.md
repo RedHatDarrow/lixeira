@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 3.00  
+**Versão:** 3.01  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -634,21 +634,21 @@ A sequência de CI dessa camada está encerrada: a primeira execução `50974173
 
 ### 8.9 Primeiro núcleo file-level da transação identity mutation
 
-Foi introduzido \`src/setup_core/identity_mutation_transaction.py\`, com \`IdentityMutationRequest\` e \`IdentityMutationTransaction\`, sem alterar \`FileTransaction\` ou \`IdentityFileTransaction\`. O núcleo implementa CREATE/KEEP/UPDATE/REMOVE por identidade de objeto e dirfd:
+Foi introduzido `src/setup_core/identity_mutation_transaction.py`, com `IdentityMutationRequest` e `IdentityMutationTransaction`, sem alterar `FileTransaction` ou `IdentityFileTransaction`. O núcleo implementa CREATE/KEEP/UPDATE/REMOVE por identidade de objeto e dirfd:
 - CREATE usa stage e hard link no-replace;
 - KEEP verifica a identidade explícita de um objeto pré-existente;
-- UPDATE usa \`renameat2(RENAME_EXCHANGE)\` e mantém o objeto anterior como backup;
-- REMOVE usa \`renameat2(RENAME_NOREPLACE)\` para guardar o objeto em backup.
+- UPDATE usa `renameat2(RENAME_EXCHANGE)` e mantém o objeto anterior como backup;
+- REMOVE usa `renameat2(RENAME_NOREPLACE)` para guardar o objeto em backup.
 
-O primeiro commit usava journal \`identity-mutation-v1\`. O commit seguinte confirmou a CI desse núcleo: Python 3.12 e 3.14, \`compileall\`, sintaxe Bash e suíte completa passaram no workflow \`50987718803\`. O registro 066 preserva a descrição da primeira implementação. A implementação corrente avança o journal para v2, descrito em 8.10; não migrar automaticamente um formato desconhecido ou anterior.
+O primeiro commit usava journal `identity-mutation-v1`. O commit seguinte confirmou a CI desse núcleo: Python 3.12 e 3.14, `compileall`, sintaxe Bash e suíte completa passaram no workflow `50987718803`. O registro 066 preserva a descrição da primeira implementação. A implementação corrente avança o journal para v2, descrito em 8.10; não migrar automaticamente um formato desconhecido ou anterior.
 
 ### 8.10 Ciclo de vida identity-safe dos diretórios-pai
 
-O journal corrente usa \`identity-mutation-v2\` / schema 2 e possui uma tabela \`directories\`. Para cada diretório ausente usado por um CREATE, registra caminho, pai, identidade do pai, identidade capturada do diretório e nome temporário. A hierarquia permitida é percorrida componente a componente com \`DirectoryChain\`, \`O_DIRECTORY | O_NOFOLLOW\`, \`lstat\` e comparação de \`fstat\`. Symlinks e componentes que não sejam diretórios reais são recusados. KEEP/UPDATE/REMOVE não criam pais ausentes.
+O journal corrente usa `identity-mutation-v2` / schema 2 e possui uma tabela `directories`. Para cada diretório ausente usado por um CREATE, registra caminho, pai, identidade do pai, identidade capturada do diretório e nome temporário. A hierarquia permitida é percorrida componente a componente com `DirectoryChain`, `O_DIRECTORY | O_NOFOLLOW`, `lstat` e comparação de `fstat`. Symlinks e componentes que não sejam diretórios reais são recusados. KEEP/UPDATE/REMOVE não criam pais ausentes.
 
-Diretórios novos não são criados diretamente no nome final. Um stage oculto e imprevisível \`.identity-dir-<128-bit-hex>\` é criado no próprio pai, aberto sem seguir symlinks, fixado em modo 0755 e sincronizado. A identidade é persistida enquanto o FD está aberto; a promoção ao nome final usa \`renameat2(RENAME_NOREPLACE)\`. O nome final é verificado contra o mesmo descritor. Antes de criar stages de arquivos, as operações CREATE recebem a identidade do diretório-pai criado e essa associação é persistida.
+Diretórios novos não são criados diretamente no nome final. Um stage oculto e imprevisível `.identity-dir-<128-bit-hex>` é criado no próprio pai, aberto sem seguir symlinks, fixado em modo 0755 e sincronizado. A identidade é persistida enquanto o FD está aberto; a promoção ao nome final usa `renameat2(RENAME_NOREPLACE)`. O nome final é verificado contra o mesmo descritor. Antes de criar stages de arquivos, as operações CREATE recebem a identidade do diretório-pai criado e essa associação é persistida.
 
-Rollback remove primeiro os objetos de arquivo e depois os diretórios em ordem inversa. Um stage/nome final só é removido por \`rmdir\` depois de confirmar identidade device/inode/owner/mode e somente se estiver vazio. Diretórios preexistentes não entram no journal e nunca são removidos. Se o diretório/stage existir sem identidade persistida, ou tiver sido substituído, o objeto é preservado e a transação fica \`rollback_failed\`. Verificações das identidades dos diretórios são repetidas antes e depois dos callbacks de ativação/validação e antes de COMMITTED.
+Rollback remove primeiro os objetos de arquivo e depois os diretórios em ordem inversa. Um stage/nome final só é removido por `rmdir` depois de confirmar identidade device/inode/owner/mode e somente se estiver vazio. Diretórios preexistentes não entram no journal e nunca são removidos. Se o diretório/stage existir sem identidade persistida, ou tiver sido substituído, o objeto é preservado e a transação fica `rollback_failed`. Verificações das identidades dos diretórios são repetidas antes e depois dos callbacks de ativação/validação e antes de COMMITTED.
 
 A suíte tem 47 testes locais no harness temporário, ainda com a interface low-level substituída; a CI desta revisão com o módulo real está pendente. A implementação e suas fronteiras estão em docs/stats/001_estado_consolidado_setup.md. O formato v1 não é convertido automaticamente; a integração da fase 08 não deve ocorrer antes da CI e da conclusão da rotação de gerações/backups.
 
@@ -667,9 +667,9 @@ A implementação e a matriz de testes estão em docs/stats/001_estado_consolida
 
 ### 8.12 Integração da fase 08 ao transactor identity-v3
 
-A sincronização da fase 08 agora usa \`IdentityMutationTransaction\` como fonte de identidade e rollback dos arquivos de política e do próprio manifesto. Cada drop-in desejado recebe CREATE, KEEP ou UPDATE conforme o objeto registrado na geração atual; os drop-ins anteriormente gerenciados que saíram do catálogo recebem REMOVE. O manifesto é um alvo adicional da mesma transação, portanto escrita do catálogo aplicado, promoção dos arquivos e ativação systemd compartilham o rollback identity-safe.
+A sincronização da fase 08 agora usa `IdentityMutationTransaction` como fonte de identidade e rollback dos arquivos de política e do próprio manifesto. Cada drop-in desejado recebe CREATE, KEEP ou UPDATE conforme o objeto registrado na geração atual; os drop-ins anteriormente gerenciados que saíram do catálogo recebem REMOVE. O manifesto é um alvo adicional da mesma transação, portanto escrita do catálogo aplicado, promoção dos arquivos e ativação systemd compartilham o rollback identity-safe.
 
-O fluxo novo grava \`identity-transaction.json\` e marca o manifesto com \`transaction_kind=identity-mutation-v3\`. O arquivo legado \`last-transaction.json\` não é mais criado. Os comandos do CLI e a geração a partir do TOML são preservados. O modo status é somente leitura; dry-run usa o planner do transactor sem criar estado privado. A primeira instalação cria o diretório de estado privado em modo 0700 e o transactor pode criar os diretórios de drop-in necessários por stages identity-safe.
+O fluxo novo grava `identity-transaction.json` e marca o manifesto com `transaction_kind=identity-mutation-v3`. O arquivo legado `last-transaction.json` não é mais criado. Os comandos do CLI e a geração a partir do TOML são preservados. O modo status é somente leitura; dry-run usa o planner do transactor sem criar estado privado. A primeira instalação cria o diretório de estado privado em modo 0700 e o transactor pode criar os diretórios de drop-in necessários por stages identity-safe.
 
 Compatibilidade legada é deliberadamente estrita:
 - manifesto/transação antigos sem a marca identity-v3 são reconhecidos apenas como estado legado;
@@ -680,7 +680,7 @@ Compatibilidade legada é deliberadamente estrita:
 
 O único arquivo legado que pode ser removido na migração inicial é o override Kando com payload exato e caminho fixo previsto na especificação. Payload diferente é preservado e interrompe a sincronização. A ausência do override não cria esse arquivo. O catálogo TOML não foi modificado.
 
-A CI desta integração ainda está pendente. A suíte específica adiciona cenários de primeira instalação, atualização/rollback, estado legado exato e divergente, recusa de adoção, migração Kando exata e dry-run sem escrita. Não executar \`sync --install\` ou \`sync --rollback\` no host antes da CI e de um coletor somente leitura.
+A CI desta integração ainda está pendente. A suíte específica adiciona cenários de primeira instalação, atualização/rollback, estado legado exato e divergente, recusa de adoção, migração Kando exata e dry-run sem escrita. Não executar `sync --install` ou `sync --rollback` no host antes da CI e de um coletor somente leitura.
 
 O override Kando só é elegível à remoção quando o catálogo também gera a regra de scope substituta exata; o dry-run aplica a mesma condição. Um override sem regra substituta é preservado e bloqueia a operação.
 
@@ -3187,14 +3187,22 @@ oomctl --no-pager dump
 | 2.98 | 30/12/2026 | Corrige a CI #334: remove declaração duplicada/sem corpo do teste transient e normaliza o ID escapado da fixture para uma única barra invertida literal. Código funcional e política permanecem inalterados; CI retest pendente. |
 | 2.99 | 30/12/2026 | Registra CI #337 (execução 52700631439) aprovada para o registro de pastas específicas: 586 testes em Python 3.12 e 586 em Python 3.14, compileall e verificações Bash PASS. A prova real no host continua necessária; nenhuma regra de produção foi ativada. |
 | 2.100 | 30/12/2026 | Analisa o relatório host 028 de 07:35 UTC: preflight/cleanup PASS, registro do guard FAIL e cenários funcionais NOT_RUN. Identifica a representação shell-quoted de DropInPaths como incompatível com split por espaços; prepara parser shlex com comparação de caminho exato, regressões e documentação. CI e nova prova host pendentes; política produtiva inalterada. |
+| 2.101 | 30/12/2026 | Registra CI #341 (52706314756) aprovada para o parser shell-quoted de DropInPaths: 587 testes em Python 3.12 e 587 em Python 3.14, compileall, sintaxe Bash e NEXT ausente PASS. Prepara o próximo handoff host isolado; resultado real do user manager ainda pendente e regra genérica inativa. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
-O relatório host \`028_validar_dropin_generico_app_scope_20261230T073513_876889Z.txt\` terminou em FAIL com \`SCOPE_GUARD_REGISTRATION_NOT_LOADED\`. O preflight e a limpeza passaram; a prova não chegou aos cenários funcionais. A inspeção da implementação systemd mostra que \`systemctl show\` imprime arrays de strings usando \`shell_maybe_quote\`, não como uma lista simples separada por espaços. O parser anterior com \`str.split()\` preservava aspas e barras invertidas duplicadas em caminhos de unidade escapados, causando falha na comparação do caminho do seed/guard.
+O relatório host `028_validar_dropin_generico_app_scope_20261230T073513_876889Z.txt` terminou em FAIL com `SCOPE_GUARD_REGISTRATION_NOT_LOADED`. O preflight e a limpeza passaram; a prova não chegou aos cenários funcionais. A inspeção da implementação systemd mostra que `systemctl show` imprime arrays de strings usando `shell_maybe_quote`, não como uma lista simples separada por espaços. O parser anterior com `str.split()` preservava aspas e barras invertidas duplicadas em caminhos de unidade escapados, causando falha na comparação do caminho do seed/guard.
 
-A prova usa agora \`shlex.split(value, comments=False, posix=True)\` para reconstruir os itens de \`DropInPaths\`. A validação continua exigindo o caminho absoluto exato e identidade device/inode do arquivo criado; não aceita apenas o basename nem relaxa qualquer propriedade de preservação. Entrada com quoting inválido falha fechado com \`DROPIN_PATHS_PARSE_FAILED\`. Os testes simulam a representação shell-quoted com \`\x2d\` e a rejeição de aspas não terminadas.
+A prova usa agora `shlex.split(value, comments=False, posix=True)` para reconstruir os itens de `DropInPaths`. A validação continua exigindo o caminho absoluto exato e identidade device/inode do arquivo criado; não aceita apenas o basename nem relaxa qualquer propriedade de preservação. Entrada com quoting inválido falha fechado com `DROPIN_PATHS_PARSE_FAILED`. Os testes simulam a representação shell-quoted com `\x2d` e a rejeição de aspas não terminadas.
 
-Esta correção não ativa a regra genérica, não muda \`data/app-policy.toml\`, a fase 08, o drop-in OOMD da fase 06 ou qualquer configuração do host. CI e nova execução host são gates obrigatórios antes de qualquer alteração produtiva.
+Esta correção não ativa a regra genérica, não muda `data/app-policy.toml`, a fase 08, o drop-in OOMD da fase 06 ou qualquer configuração do host. CI e nova execução host são gates obrigatórios antes de qualquer alteração produtiva.
+
+
+### 8.85 CI #341 — parsing shell-quoted de DropInPaths
+
+A CI #341 (execução `52706314756`) aprovou o commit `6241b1b6ad669bde156eddcb94ad0d4866b0fc99`. Python 3.12 e Python 3.14 executaram **587 testes cada**, todos aprovados; `compileall`, sintaxe dos scripts Bash e validação de ausência de `NEXT.sh` durante a preparação também passaram.
+
+A regressão comprova que valores de `DropInPaths` com quoting de shell são reconstruídos sem perder barras invertidas de nomes escapados e que quoting malformado é rejeitado com `DROPIN_PATHS_PARSE_FAILED`. A fixture transient usa a mesma representação shell-quoted. A CI não representa validação do user manager real. O próximo handoff será publicado em commit isolado e executará somente a prova 002. A regra genérica de produção continua inativa até relatório 028 integralmente PASS.
 
 
 **Fim da especificação mestre do projeto setup.**
