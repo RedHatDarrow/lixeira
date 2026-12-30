@@ -376,3 +376,8 @@ A CI #305 (commit fe2d20c) falhou nos jobs Python 3.12 e 3.14: três asserções
 
 
 A CI #306 (execução 52657336763, commit eb902cfe) aprovou a extensão do coletor 023 nos dois runtimes: 570 testes em Python 3.12 e 570 em Python 3.14, compileall e sintaxe Bash PASS. A leitura de cmdline trata processo com apenas argv[0] como NO, mantém inválido o conteúdo truncado/malformado e grava somente buckets; nem caminhos nem argumentos brutos entram no relatório. Nenhuma coleta host ou alteração de política ocorreu. Handoff read-only pendente de NEXT.sh isolado.
+
+
+Relatório 027 de 30/12/2026 02:05:30 UTC: PASS; 9 scopes enumerados, 4 candidatos desconhecidos, 4 consultas aprovadas e 5 associações estáveis. O candidato 02 (APP_OTHER) continha um processo com origem APPIMAGE_MOUNT e assinatura appmanager_background_update_mode=YES; Slice APP e OOM NONE. Candidato 01 (DESKTOP_PLUS) e candidato 04 (APP_MANAGER_FUSE_RUNTIME) tiveram modo NO. TMUX teve NO/INVALID nas duas associações. Distribuição global do modo: YES=1, NO=3, UNAVAILABLE=0, UNVERIFIED=0, INVALID=1.
+
+O upstream do AppManager cria o autostart `com.github.AppManager.desktop`; a convenção XDG do systemd gera scopes no formato `app-<AppID>-<RANDOM>.scope`. O catálogo registra somente `app-com.github.AppManager-.scope` no grupo graphical. A regra não inclui Desktop Plus, TMUX ou `uruntime-fuse-AppManager-*`; `app-.scope` permanece suspensa. Instalação e pós-auditoria via transação identity-v3 estão no próximo handoff.

@@ -27,6 +27,7 @@ MAX_LIST_LINES = 4096
 MAX_MATCHED_UNITS = 128
 
 SCOPE_PATTERNS = {
+    "appmanager": (re.compile(r"^app-com\.github\.AppManager-[A-Za-z0-9_.:@-]+\.scope$"),),
     "dolphin": (re.compile(r"^app-org\.kde\.dolphin-[0-9]+\.scope$"),),
     "ghostty": (re.compile(r"^app-ghostty-surface-transient-[0-9]+\.scope$"),),
     "kitty": (re.compile(r"^kitty-[0-9]+-[0-9]+\.scope$"),),
@@ -93,7 +94,7 @@ ACTIVE_CODES = {
 }
 LOAD_CODES = {"loaded": "LOADED", "not-found": "NOT_FOUND", "masked": "MASKED"}
 QUERY_PROPERTIES = ("Id", "LoadState", "ActiveState", "Slice", "ManagedOOMPreference")
-FAMILIES = ("dolphin", "ghostty", "kitty", "vivaldi", "chromium", "firefox", "kando", "rofi")
+FAMILIES = ("appmanager", "dolphin", "ghostty", "kitty", "vivaldi", "chromium", "firefox", "kando", "rofi")
 SLICE_BUCKETS = ("APP", "APP_GRAPHICAL", "APP_INTERACTIVE", "SESSION", "SESSION_GRAPHICAL", "UNSET", "OTHER")
 OOM_BUCKETS = ("NONE", "AVOID", "OMIT", "UNSET", "OTHER")
 CATALOGUE_BUCKETS = ("EXPLICIT", "DEFAULT_SERVICE", "UNDECLARED", "ERROR")

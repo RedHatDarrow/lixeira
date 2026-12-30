@@ -23,6 +23,16 @@ oom_preference = "none"
 description = "Shell e componentes gráficos essenciais da sessão; permanecem fora da árvore app.slice monitorada pelo OOMD."
 
 [[applications]]
+id = "appmanager"
+name = "AppManager"
+group = "graphical"
+service_units = []
+scope_units = [
+    "app-com.github.AppManager-.scope",
+]
+notes = "Daemon de atualização em segundo plano confirmado pela assinatura de execução observada na coleta 027. O AppManager cria o autostart com desktop ID com.github.AppManager; o padrão cobre somente esse aplicativo e mantém o grupo graphical. O runtime uruntime-fuse-AppManager e outros scopes app-* não são abrangidos."
+
+[[applications]]
 id = "chromium"
 name = "Chromium"
 group = "graphical"

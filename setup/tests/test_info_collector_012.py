@@ -29,6 +29,8 @@ class TransientScopeCollectorTests(unittest.TestCase):
             "app-com.google.Chrome-1234.scope": "chromium",
             "app-org.mozilla.firefox-1234.scope": "firefox",
             "app-menu.kando.Kando-3827.scope": "kando",
+            "app-com.github.AppManager-12345.scope": "appmanager",
+            "app-com.github.AppManager-a1b2c3.scope": "appmanager",
         }
         for unit, family in examples.items():
             with self.subTest(unit_class=family):
@@ -41,6 +43,8 @@ class TransientScopeCollectorTests(unittest.TestCase):
             "app-desktop\\x2dplus-281129.scope",
             "app-org.kde.dolphin-123.scope.extra",
             "app-org.kde.dolphin-x.scope",
+            "app-com.github.AppManager-.scope",
+            "app-com.github.AppManagerX-12345.scope",
         ):
             with self.subTest(unit=unit):
                 self.assertIsNone(MODULE.identify_family(unit, "scope"))
@@ -143,6 +147,7 @@ class TransientScopeCollectorTests(unittest.TestCase):
             "kitty-validation-0.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
             "app-com.vivaldi.Vivaldi-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
             "app-org.chromium.Chromium-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
+            "app-com.github.AppManager-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
         }
         for unit, expected in cases.items():
             with self.subTest(unit=unit):
@@ -192,6 +197,35 @@ class TransientScopeCollectorTests(unittest.TestCase):
         self.assertEqual(observed.oom_code, "AVOID")
         self.assertEqual(observed.catalogue_code, "EXPLICIT")
         self.assertEqual(observed.alignment_code, "ALIGNED")
+
+    def test_registered_appmanager_daemon_scope_can_be_verified_aligned(self) -> None:
+        unit = "app-com.github.AppManager-12345.scope"
+        output = (
+            f"Id={unit}\\n"
+            "LoadState=loaded\\n"
+            "ActiveState=active\\n"
+            "Slice=app-graphical.slice\\n"
+            "ManagedOOMPreference=none\\n"
+        )
+        state, module, catalogue, patterns = MODULE.load_catalogue()
+        self.assertEqual(state, "PASS")
+        self.assertEqual(MODULE.identify_family(unit, "scope"), "appmanager")
+        with patch.object(MODULE, "run_command", return_value=MODULE.CommandResult(0, output)):
+            observed = MODULE.observe_unit(
+                unit,
+                "scope",
+                "appmanager",
+                env={},
+                module=module,
+                catalogue=catalogue,
+                patterns=patterns,
+            )
+        self.assertEqual(observed.query_state, "PASS")
+        self.assertEqual(observed.catalogue_code, "EXPLICIT")
+        self.assertEqual(observed.slice_code, "APP_GRAPHICAL")
+        self.assertEqual(observed.oom_code, "NONE")
+        self.assertEqual(observed.alignment_code, "ALIGNED")
+        self.assertNotIn("12345", str(observed))
 
     def test_observation_redacts_dynamic_unit_id_and_compares_policy(self) -> None:
         output = (

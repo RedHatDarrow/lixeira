@@ -76,7 +76,10 @@ class Phase08CatalogueTests(unittest.TestCase):
     def test_repository_catalogue_loads_and_contains_expected_kando_units(self) -> None:
         catalogue = MODULE.load_catalog(PROJECT / "data" / "app-policy.toml")
         self.assertEqual(catalogue["version"], 1)
-        self.assertEqual(len(catalogue["applications"]), 11)
+        self.assertEqual(len(catalogue["applications"]), 12)
+        appmanager = next(item for item in catalogue["applications"] if item["id"] == "appmanager")
+        self.assertEqual(appmanager["group"], "graphical")
+        self.assertEqual(appmanager["scope_units"], ["app-com.github.AppManager-.scope"])
         kando = next(item for item in catalogue["applications"] if item["id"] == "kando")
         self.assertIn("app-Hyprland-kando@.service", kando["service_units"])
         self.assertIn("app-menu.kando.Kando-.scope", kando["scope_units"])
@@ -110,6 +113,11 @@ class Phase08CatalogueTests(unittest.TestCase):
                 "graphical",
                 "app-org.chromium.Chromium-validation.scope",
             ),
+            "appmanager": (
+                "app-com.github.AppManager-.scope",
+                "graphical",
+                "app-com.github.AppManager-validation.scope",
+            ),
         }
         patterns = [
             ("scope", pattern, app["group"])
@@ -139,6 +147,7 @@ class Phase08CatalogueTests(unittest.TestCase):
         self.assertTrue(MODULE.valid_unit_pattern("app-example@.service", "service"))
         self.assertTrue(MODULE.valid_unit_pattern("app-menu.example-.scope", "scope"))
         self.assertTrue(MODULE.valid_unit_pattern("app-ghostty-surface-transient-.scope", "scope"))
+        self.assertTrue(MODULE.valid_unit_pattern("app-com.github.AppManager-.scope", "scope"))
 
     def test_valid_unit_patterns_reject_wildcards_and_wrong_suffixes(self) -> None:
         self.assertFalse(MODULE.valid_unit_pattern("app-*.service", "service"))
