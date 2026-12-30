@@ -1,180 +1,183 @@
 # Estado consolidado do projeto setup
 
-**Referência:** 24/12/2026 (America/Sao_Paulo). **Branch:** `main`. **HEAD-base:** `199656621c7b1ecdf4d2f5d6f4efb09165f73952`. **Projeto:** `setup/` (symlink `PROJETO`).
+**Atualização:** 30/12/2026 (America/Sao_Paulo)  
+**Branch:** main  
+**Base incorporada:** 9917ec1a2db28be3c9d825279b90fdd87125fdb9  
+**SPEC vigente:** versão 3.02  
+**Compactação:** consolidação anterior + 78 incrementais (002–079).
 
-> Este é a consolidação-base do ciclo atual de compactação. Incorpora os registros antigos 001–082, removendo repetições de handoffs, CIs e tentativas intermediárias superadas. Após esta consolidação, novas etapas materiais voltam a gerar registros incrementais 002, 003 etc. Os fatos, decisões de segurança, evidências, limitações e pendências necessários à continuidade permanecem aqui. Commits/diffs antigos continuam no histórico Git; relatórios em `log/` permanecem separados e intactos.
+> Esta é a referência operacional para continuar o projeto. A compactação preserva as decisões, evidências, limitações, correções importantes, riscos e pendências ainda relevantes. Tentativas intermediárias superadas e repetições de CI/handoff não são reproduzidas. Os commits e arquivos antigos continuam no histórico Git. Os relatórios operacionais de log/ permanecem separados e imutáveis.
 
-## 1. Autoridade e retomada
+## 1. Autoridade e protocolo
 
-O `README.md` da raiz é o protocolo obrigatório e deve ser lido a cada etapa. A SPEC define o contrato normativo; `data/app-policy.toml` é a fonte da verdade do mapeamento de aplicações; o código em `src/`, `src/setup_core/`, `tests/` e `tools/` revela o comportamento implementado; este arquivo é o estado operacional condensado; `log/migration/` e `log/info/` guardam evidências datadas, não especificações.
+O README.md da raiz do repositório é o protocolo obrigatório e deve ser lido a cada etapa. O diretório canônico é setup/ (symlink PROJETO). A SPEC.md define a especificação normativa; data/app-policy.toml é a fonte única da política de aplicações; src/, tests/, tools/ e log/ demonstram implementação, validação e evidências.
 
-Leia integralmente este arquivo, a SPEC e os READMEs antes de retomar; leia também todos os registros incrementais 002+ presentes, em ordem numérica. Este 001 é a consolidação-base, não o único arquivo permanente. Cada etapa material posterior gera o próximo registro incremental sem sobrescrever os anteriores. Quando o conjunto crescer ou acumular redundância, faça nova compactação: incorpore no 001 as informações ainda relevantes e remova da árvore corrente os incrementais absorvidos. A sequência recomeça em 002; o Git preserva o histórico granular. Não reescreva relatórios de log.
+Leia a SPEC integralmente, este 001 e todos os incrementais 002+ existentes antes de retomar. Depois desta compactação, docs/stats/ contém somente este 001. Cada nova etapa material cria o próximo incremental 002, 003 etc., sem sobrescrever anteriores. Quando volume ou redundância prejudicar a continuidade, incorpore no 001 somente as informações ainda relevantes, remova da árvore corrente os incrementais absorvidos e reinicie em 002. O histórico completo dos arquivos removidos permanece no Git. Relatórios em log/ não devem ser reescritos.
+
+Não atualize a SPEC por mera atualização do diário. Altere-a somente quando houver mudança normativa, de arquitetura, contrato ou salvaguarda.
 
 ## 2. Objetivo e arquitetura
 
-O projeto adapta ao CachyOS + Hyprland/UWSM uma política inspirada no Omarchy 4.6. O objetivo é preservar responsividade durante contenção de CPU/memória/I/O, proteger a infraestrutura essencial, priorizar relativamente aplicações interativas e deixar apps comuns elegíveis ao systemd-oomd sob pressão real.
+O projeto adapta seletivamente ideias de responsividade e gerenciamento de memória do Omarchy 4.6 ao CachyOS + Hyprland/UWSM. O objetivo não é apenas reduzir RAM: é preservar responsividade sob contenção de CPU/memória, proteger a sessão essencial, priorizar relativamente aplicativos interativos e permitir que aplicações comuns sejam candidatas do systemd-oomd sob pressão real.
 
-A política organiza processos em cgroups v2 e slices systemd. O mapeamento é centralizado em `data/app-policy.toml`; não duplicar classificadores em Lua, launchers ou aplicações. Launchers devem manter seus mecanismos nativos; o projeto classifica unidades que eles realmente criam.
+A organização utiliza cgroups v2 e systemd slices. A classificação é centralizada em data/app-policy.toml e deve refletir as unidades systemd realmente criadas. Launchers preservam seus mecanismos nativos; não criar classificadores paralelos por launcher, atalho ou aplicação sem lacuna comprovada.
 
-A instalação foi migrada gradualmente para Python e biblioteca padrão. `src/setup_core/` contém CLI, subprocessos, filesystem, locks, manifestos, systemd, privilégios e transações. `src/setup.py` tem registry allowlisted de fases Python, dependências, fingerprints e confirmação individual por etapa. Exige execução manual em TTY; não possui `--auto-install` nem rollback global. Não colocá-lo em autostart.
+A instalação migrou gradualmente de Bash para Python e biblioteca padrão. src/setup_core/ centraliza CLI, subprocessos, filesystem, locks, snapshots, systemd, manifestos e transações. src/setup.py possui registry allowlisted de fases Python e exige execução manual/interativa; não é autostart nem instalador unattended. Entradas Bash antigas são stubs fail-closed, não instaladores ativos.
 
-## 3. Política aprovada e preservada
+## 3. Host e capacidade de I/O
+
+Host investigado: CachyOS/Hyprland, AMD Cezanne/Radeon Vega, aproximadamente 58 GiB de RAM nas informações registradas, cgroups v2 e systemd user manager. A prova técnica de app-*.scope foi executada com systemd CLI 263.
+
+Os controladores vistos incluem cpuset, cpu, io, memory e pids; os habilitados na hierarquia observada incluem cpu, memory e pids. A presença do controlador io ou de io.stat não demonstra enforcement proporcional.
+
+O usuário confirmou que a configuração/hardware atual não oferece controle/balanceamento proporcional funcional de I/O. A inspeção anterior encontrou BFQ/IOCost AVAILABLE_INACTIVE, não ativos. Portanto:
+- PSI I/O e io.stat podem continuar como observação;
+- accounting, contadores e pressão PSI são distintos de controle proporcional;
+- não usar IOWeight como reação à PSI elevada neste host;
+- não ativar BFQ, IOCost, IOAccounting ou subtree_control manualmente;
+- manter IOWeight como intenção portátil, condicional a sistemas com enforcement proporcional efetivamente disponível.
+
+A trilha de tuning de I/O está suspensa neste host. MISSING/UNAVAILABLE nunca deve ser convertido em zero.
+
+## 4. Política de recursos preservada
 
 | Unidade | MemoryLow | Outras propriedades | Papel |
 |---|---:|---|---|
-| `user.slice` | 4 GiB | — | ancestral |
-| `user-<UID>.slice` | 4 GiB | — | ancestral |
-| `user@<UID>.service` | 4 GiB | — | user manager |
-| `session.slice` | 1 GiB | `MemorySwapMax=0`, `CPUWeight=500` | sessão essencial |
-| `session-graphical.slice` | 1 GiB | — | shell gráfico |
-| `app.slice` | 2 GiB | monitor OOMD agregado | pai dos apps |
-| `app-graphical.slice` | 1 GiB | — | apps comuns |
-| `app-interactive.slice` | 1 GiB | `CPUWeight=300`, `IOWeight=300` | apps prioritários |
+| user.slice | 4 GiB | — | ancestral |
+| user-<UID>.slice | 4 GiB | — | ancestral do usuário |
+| user@<UID>.service | 4 GiB | — | user manager |
+| session.slice | 1 GiB | MemorySwapMax=0; CPUWeight=500 | sessão essencial |
+| session-graphical.slice | 1 GiB | — | shell gráfico |
+| app.slice | 2 GiB | monitor de memória systemd-oomd | ramo dos aplicativos |
+| app-graphical.slice | 1 GiB | — | aplicações comuns |
+| app-interactive.slice | 1 GiB | CPUWeight=300; IOWeight=300 condicional | aplicações interativas |
 
-MemoryLow é proteção best-effort hierárquica, não reserva rígida nem limite. Não somar budgets pai/filho. Pesos de CPU/I/O são relativos entre irmãos sob contenção, não quotas.
+MemoryLow é proteção hierárquica best-effort, não reserva rígida nem limite. Não somar budgets de pais e filhos. CPUWeight/IOWeight são pesos relativos entre irmãos, não quotas; no host atual não presumir efeito proporcional do IOWeight.
 
-OOMD: `app.slice` é o único monitor de pressão no ramo user; `ManagedOOMMemoryPressure=kill`, limite 60%, duração 10 s e swap `auto`. Demais slices/scopes ficam `auto/auto`; não criar monitores concorrentes. Interativos usam `ManagedOOMPreference=avoid` (não é imunidade); comuns usam `none`; Noctalia/Quickshell ficam fora de `app.slice`.
+Somente app.slice monitora pressão de memória no ramo de aplicações: ManagedOOMMemoryPressure=kill, limite 60%, duração 10 s, swap auto. Não criar monitores concorrentes nem monitor de swap. Aplicações interativas usam ManagedOOMPreference=avoid; comuns usam none. avoid não é imunidade. Noctalia e Quickshell ficam em session-graphical.slice, fora do ramo app.slice monitorado.
 
-Políticas persistentes aprovadas:
-- ZRAM: `min(ram / 2, 8192)` MiB, `lzo-rle`, prioridade 100, `discard=pages`; não reiniciar o zram ativo durante sessão.
-- Sysctl/Udev: `vm.swappiness=1`, `vm.page-cluster=0`, `vm.watermark_boost_factor=0`, `vm.watermark_scale_factor=125`, `vm.dirty_background_bytes=67108864`, `vm.dirty_bytes=268435456`, `vm.dirty_writeback_centisecs=1500`.
-- Fase 03 (swapfile Btrfs) permanece em `src/dangerous/`, manual e fora do runner.
+ZRAM e sysctl das fases 04/05 permanecem sob as políticas/manifestos existentes. A configuração documentada de ZRAM usa min(ram / 2, 8192) MiB, lzo-rle, prioridade 100 e discard=pages; os valores persistentes de sysctl/Udev estão na SPEC e na fase 05. Não reiniciar, resetar, redimensionar ou desabilitar zram ativo durante diagnóstico.
 
-Não reinstalar fases nem alterar valores como parte de migração/refatoração de código.
+## 5. Fases e implementação
 
-## 4. Fases e transações
-
-| Fase | Código/estado |
+| Fase | Estado |
 |---|---|
-| 01 | `src/01_session_slice.py`, Python, validada |
-| 02 | `src/02_session_memory_low.py` + helper root estreito, Python, validada |
-| 03 | `src/dangerous/03_btrfs_swapfile.sh`, manual/perigosa |
-| 04 | `src/04_zram_memory_tuning.py` + helper, Python, validada |
-| 05 | `src/05_memory_sysctl.py` + helper, Python, validada |
-| 06 | `src/06_oomd_tuning.py`, Python, validada |
-| 07 | `src/07_app_memory_slices.py`, Python, validada |
-| 08 | `src/08_app_policy.py`, CLI Python especializado |
-| 09 | sync do catálogo/scope pela fase 08, concluída no host |
-| 10 | integração/validação de launchers, ainda não especificada/concluída |
+| 01 | session.slice: Python, instalada/validada |
+| 02 | MemoryLow dos ancestrais/sessão: Python, instalada/validada |
+| 03 | swapfile Btrfs: manual/perigosa em src/dangerous/, fora do runner |
+| 04 | ZRAM: Python, instalada/validada |
+| 05 | sysctl/Udev: Python, instalada/validada |
+| 06 | systemd-oomd: Python, instalada/validada |
+| 07 | app.slice e slices descendentes: Python, instalada/validada |
+| 08 | catálogo/drop-ins de aplicações, transação identity-v3 |
+| 09 | defaults genéricos app-*.service e app-*.scope: instalação host concluída e auditada |
+| 10 | avaliação de launchers concluída; mecanismos nativos preservados, sem classificador duplicado |
 
-Entradas Bash de instalação antigas e `setup.sh` são stubs fail-closed, não instaladores; ferramentas Bash soltas não pertencem ao registry.
+As fases transacionais usam manifestos, snapshots, locks, staging, validação e rollback limitado à identidade/estado comprovado. A fase 08 usa IdentityMutationTransaction identity-v3, operações fd-relative/no-follow e identidade device/inode para CREATE/KEEP/UPDATE/REMOVE, journal, recovery e rollback. O manifesto atual é identity-v3 e o journal está COMMITTED. Não adotar estado legado por igualdade de conteúdo; bytes iguais não provam identidade.
 
-Fases 01/02/04/05/06/07 usam transações com snapshots, manifestos/journals, locks, escrita atômica, validação e rollback limitado à identidade/estado que o componente prova possuir. Fase 07 usa `IdentityFileTransaction` (CREATE/KEEP).
+Não executar sync --install, sync --rollback, sync --migrate-legacy, recovery ou instaladores como teste. A fase 09 já foi instalada; não repetir preflight/install nem a prova temporária mutável.
 
-Fase 08 usa `IdentityMutationTransaction` identity-v3 para CREATE/KEEP/UPDATE/REMOVE, operações fd-relative/no-follow, identidade device/inode, staging, journal, rotação de gerações, recovery e rollback vinculados à identidade. O manifesto e drop-ins são geridos transacionalmente. O estado legado content-only não foi adotado automaticamente por igualdade de conteúdo: a reancoragem exigiu operação interativa e confirmação literal `REANCORAR FASE08 LEGADO`, pois o journal legado não preservava inode. A migração foi concluída: manifesto IDENTITY_V3, journal COMMITTED, journal legado ausente e `sync --status`/`sync --dry-run` PASS (relatório 017).
+## 6. Catálogo de aplicações e regra genérica app-*
 
-**Não executar** `sync --install`, `sync --migrate-legacy`, `sync --rollback`, recovery, `--install` ou `--rollback` como testes. Não adotar/reconstruir estado legado por tentativa e erro. Mudanças futuras no catálogo exigem evidência, revisão de plano, CI e handoff próprio se houver ação host.
+O catálogo atual é TOML versão 1, default_group=graphical, com 12 aplicações e três grupos:
 
-## 5. Catálogo atual
-
-TOML versão 1, 11 aplicações, três grupos:
-
-| Aplicativo | Grupo | Unidades explícitas |
+| Grupo | Slice / OOM | Aplicativos |
 |---|---|---|
-| Chromium | graphical | `app-org.chromium.Chromium-.scope` |
-| Dolphin | interactive | `app-Hyprland-dolphin@.service`; `app-org.kde.dolphin-.scope` |
-| Firefox | graphical | `app-*.service` padrão; scope específico não observado |
-| Ghostty | interactive | `app-Hyprland-ghostty@.service`; scope específico não observado |
-| Kando | interactive | `app-Hyprland-kando@.service`; `app-menu.kando.Kando-.scope` |
-| Kitty | interactive | `app-Hyprland-kitty@.service`; `kitty-.scope` |
-| Noctalia | session_graphical | `app-Hyprland-noctalia@.service` |
-| Qimgv | graphical | `app-qimgv@.service` |
-| Quickshell | session_graphical | `app-Hyprland-qs@.service` |
-| Rofi | interactive | `app-Hyprland-rofi@.service` |
-| Vivaldi | graphical | `app-com.vivaldi.Vivaldi-.scope`; serviço via regra padrão |
+| graphical | app-graphical.slice / none | AppManager, Chromium, Firefox, Qimgv, Vivaldi |
+| interactive | app-interactive.slice / avoid | Dolphin, Ghostty, Kando, Kitty, Rofi |
+| session_graphical | session-graphical.slice / none | Noctalia, Quickshell |
 
-`graphical`→`app-graphical.slice`/OOM none; `interactive`→`app-interactive.slice`/OOM avoid; `session_graphical`→`session-graphical.slice`/OOM none. Os quatro scopes adicionados com evidência foram Dolphin, Kitty, Vivaldi e variante observada de Chromium; Kando já tinha regra explícita.
+Os diretórios systemd app-.service.d e app-.scope.d fornecem defaults para unidades app-*.service e app-*.scope. Aplicativos comuns herdam graphical/none sem cadastro individual. Exceções específicas e unidades fora do prefixo continuam explícitas.
 
-Preflight fase 09: 4 CREATE / 9 KEEP / 1 UPDATE de manifesto / 0 REMOVE. Instalação host única e controlada: exit code 0, daemon-reload, journal COMMITTED e 13 drop-ins EXACT (relatório 019). Não adicionar regras para zerar contadores agregados.
+Scopes com política interativa específica: Dolphin (app-org.kde.dolphin-.scope), Ghostty (app-ghostty-surface-transient-.scope), Kando (app-menu.kando.Kando-.scope) e Kitty (kitty-.scope). Kitty usa prefixo próprio e não corresponde a app-*.scope. Serviços interativos de Dolphin, Ghostty, Kando, Kitty e Rofi continuam mapeados.
 
-## 6. Linha do tempo condensada dos registros antigos 001–082
+**Kando:** o antigo drop-in manual que apontava para session-graphical.slice foi removido pela migração identity-v3 da fase 08. Não recriá-lo. A política atual é app-interactive.slice / OOM avoid.
 
-### Fundação e migração (20–21/12)
-- Estabelecida arquitetura de cgroups v2, slices, MemoryLow e OOMD.
-- Criada `setup_core/`; fases 01, 02, 04, 05, 06 e 07 migradas gradualmente para Python, preservando política ativa. Helpers privilegiados usam destinos/operações fixos.
-- Fase 02 coordena journals separados system/user; falhas parciais exigem rollback/recovery coordenado.
-- Fase 08 levou à necessidade de identidade device/inode (não apenas hash/conteúdo), primitivas fd-relative/no-follow, transação identity-v3 e reancoragem KEEP recuperável. Testes de falha cobrem objetos com bytes iguais e inode diferente e interrupções em rollback/recovery.
+**AppManager:** não requer regra própria. O daemon foi identificado pela assinatura minimizada --background-update, que comprova apenas o modo de inicialização, não atividade de download/atualização. Seu scope app-* recebe o default graphical/none. Não adicionar app-com.github.AppManager- por inferência.
 
-### Catálogo e unidades (22–23/12)
-- Coletor 012 observou scopes/serviços allowlisted e variantes por códigos fixos, sem preservar identidades dinâmicas. Snapshots mudaram ao longo do tempo: quatro scopes não classificados numa coleta, dois em outra.
-- Matcher real comprovou quatro famílias de scopes (Dolphin, Kitty, Vivaldi, Chromium). Não generalizar por semelhança de prefixos.
-- Preflight 014 e instalador 015 foram protegidos por gate de catálogo, manifesto/journal, conexão do user manager, TTY e snapshot. Um handoff antigo falhou antes de install por TypeError no gate; regressão garante que gate BLOCKED nunca chama instalação. A instalação posterior teve uma única chamada, 13 drop-ins EXACT e journal COMMITTED.
+Desktop Plus também recebe o default por usar prefixo app-*. uruntime-FUSE do AppManager e tmux-spawn permanecem fora do prefixo e não devem ser movidos por inferência. generic_scope é fallback de política, não identidade funcional.
 
-### Runtime e I/O (23–24/12)
-- Coletor 016 cresceu para ler systemd, cgroup v2, OOMD, PSI, memory.events.low, reclaim/refault e contadores CPU/I/O. Estados por métrica: PASS/MISSING/UNAVAILABLE/INVALID/UNSAFE/OTHER. Janela ampliada a 60 s.
-- Relatório runtime de 23/12: 18 unidades, memory.current/cpu.stat PASS 18/18; io.stat MISSING 18/18. Não significa ausência de I/O. Políticas/slices/OOMD alinhados, sem OOM.
-- Coletor 017: controlador io disponível em ancestrais, mas sem propagação para filhos de `session.slice`, `app-graphical.slice` e `app-interactive.slice`. Não alterar manualmente `subtree_control`.
-- Coletor 018: leitura de mountinfo, sysfs, Btrfs e `/proc/filesystems` (inclui nodev), exigindo topologia completa. Coletas iniciais UNKNOWN por backing não resolvido; a final reportou COMPLETE, um dispositivo e BFQ/IOCost AVAILABLE_INACTIVE. Não é SUPPORTED nem enforcement.
-- Accounting (`IOAccounting`/`io.stat`) é distinto de enforcement (`IOWeight` aplicado por BFQ/IOCost ativo). `IOAccounting` não foi habilitado: propagação pode atingir toda a árvore do user manager e overhead não foi medido. Não ativar scheduler/IOCost/accounting sem projeto e autorização próprios.
+## 7. Fechamento da fase 09 e auditorias de scopes
 
-### Dolphin/KIO e deltas por unidade (24/12)
-- Coletor 019 observa `dolphin` e `kioworker` via `/proc`, allowlist, 60 s e saída agregada sem PID/PPID, nomes, paths, argv ou ambiente.
-- Relatório 023: Dolphin 1 processo em 61/61 amostras; cinco workers externos em 305 observações. Ambos em `app-interactive.slice` e padrões já cadastrados. Dolphin: 7.875.588.096 bytes lidos e 7.867.625.472 escritos; workers externos: zero nos contadores de bytes de armazenamento. PPID direto 0/305 não prova ausência de relação funcional; contadores pai/filho podem se sobrepor. KIO local `file://` pode executar dentro de Dolphin; auditoria não identifica a operação nem prova enforcement de IOWeight.
-- Coletor 016 passou a fazer duas varreduras allowlisted. Deltas só pareiam mesma unidade interna, `ControlGroup` e `InvocationID`; novas, encerradas, recriadas, grupo alterado ou identidade não verificada ficam em buckets separados. Ausência/reset nunca é zero.
-- Último relatório 020: janela 60.011 ms; envelope de varreduras 60.262 ms; scans baseline/final e `unit_metric_interval_state` PASS. Quatro scopes + doze services pareadas (16/16), zero entradas/saídas/recriações/grupo alterado/identidade não verificada/resets. memory.current e CPU usage 16/16; io.stat PASS 4/16 e MISSING 12/16; throttling CPU disponível 4/16 e indisponível 12/16. Não inferir zero de indisponibilidade.
-- Resultado global PASS; OOMD EXPECTED, um monitor de memória, nenhum swap monitor, sem OOM/oom_kill. memory.events.low e reclaim/refault avançaram; isso é observação, não benchmark nem prova de perda de responsividade. Quatro scopes não classificados no snapshot, sem identidade.
+A regra genérica foi instalada após prova técnica temporária e CI. O preflight 014, a transação guarded 015 e auditorias 012/013 foram concluídos. A transação terminou com exit code 0, daemon-reload confirmado, journal identity-v3 COMMITTED e 13 drop-ins EXACT; sem drop-ins ausentes/alterados e sem avisos de unidades carregadas que exigissem reinício. Nenhum aplicativo foi encerrado ou reiniciado.
 
-## 7. Evidências host e limites
+A auditoria pós-instalação terminou PASS. Dois scopes foram classificados como generic_scope e alinhados em app-graphical.slice/none. scope_unclassified_total=2 refere-se a outros dois scopes sem família reconhecida, não inclui os generic_scope. Não atribuir identidade ou alterar catálogo com base nesses contadores.
 
-| Evidência | Resultado | Limite |
-|---|---|---|
-| Fase 08 / estado privado | manutenção restrita do modo 0700; estado privado preservado; status/dry-run PASS | não é reinstalação |
-| Transição identity-v3 | manifesto identity-v3, journal COMMITTED, legado ausente | conteúdo legado não prova identidade histórica |
-| Fase 09 | 13 drop-ins EXACT; daemon-reload confirmado | não repetir install/rollback como teste |
-| Runtime 60 s | propriedades/slices alinhadas; OOMD EXPECTED; reclaim/refault | observação, não benchmark |
-| Capacidade I/O | topologia COMPLETE; BFQ/IOCost AVAILABLE_INACTIVE | sem controle proporcional ativo no dispositivo de referência |
-| Dolphin/KIO | processo e workers em unidades/cgroup interativos catalogados | não identifica operação nem prova enforcement |
-| Deltas por unidade | memória/CPU 16/16; I/O 4/16 | MISSING não equivale a zero nem ausência de I/O |
+A auditoria 023 correlacionou cinco candidatos: cinco consultas systemd PASS e nove associações processo/cgroup, sem falhas. Desktop Plus e o daemon AppManager (ambos prefixo app-) estavam em app-graphical.slice/none. OTHER, TMUX e runtime FUSE permaneceram nas categorias/slices observadas. Não os mover.
 
-Relatórios preservados em `log/info/`:
-- `019_fase09_instalacao_catalogo_scopes_20261223T035932_854977Z.txt`.
-- `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt` (60,014 ms; 18 unidades; io.stat MISSING 18/18).
-- `022_capacidade_controle_io_20261223T195905_484795Z.txt` (COMPLETE / AVAILABLE_INACTIVE).
-- `023_auditar_kio_dolphin_20261224T221033_089592Z.txt`.
-- `020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt` (deltas por unidade).
+Relatórios principais preservados:
+- log/info/018_fase09_preflight_catalogo_scopes_20261230T161929_471056Z.txt — plano CREATE=1/KEEP=12/UPDATE=1/REMOVE=2.
+- log/info/019_fase09_instalacao_catalogo_scopes_20261230T161930_326339Z.txt — instalação e identidade dos drop-ins.
+- log/info/013_auditar_scopes_transitorios_20261230T161930_469197Z.txt — auditoria pós-instalação.
+- log/info/027_auditar_scopes_process_cgroups_20261230T163615_497172Z.txt — correlação sanitizada de processos/cgroups.
 
-Coletores 012–019: 012 snapshot de scopes; 014 preflight; 015 instalador único e condicionado fase 09; 016 auditoria runtime; 017 propagação IO; 018 capacidade por dispositivo; 019 Dolphin/KIO. PASS estrutural não significa todos contadores disponíveis nem enforcement.
+A fase 09 está encerrada. Não repetir instalação/prova. Unidades já carregadas antes de uma sincronização não são movidas retroativamente; só investigar esse aspecto se surgir evidência nova.
 
-## 8. Segurança e restrições
+## 8. Outras decisões históricas que permanecem relevantes
 
-- Não sobrescrever arquivos desconhecidos, vendor-owned ou alterados externamente. Não adotar arquivos legados por igualdade de conteúdo sem identidade comprovada.
-- Subprocessos Python usam argv, `shell=False`, timeout, ambiente mínimo e stdin fechado para leituras/modos não interativos. Não registrar `show-environment`, ambiente completo, paths privados, nomes/IDs dinâmicos, PIDs, argv, processos, conteúdo bruto ou identificadores de máquina.
-- Coletores host são read-only quanto à configuração: usuário normal, sem sudo/Polkit/install/rollback/recovery/daemon-reload/start/stop/restart/set-property.
-- Relatórios sanitizados ficam em `log/info/`; relatórios de migração em `log/migration/`. Não editar ou sobrescrever relatórios antigos; novas coletas recebem timestamp.
-- MemoryLow não é limite rígido; OOM avoid não é imunidade; não somar pais/filhos.
-- `IOWeight=300` permanece intenção portátil. Não trocar scheduler, ativar BFQ/IOCost ou habilitar IOAccounting sem estudo, evidência e autorização.
-- Não criar carga artificial ou iniciar transferências/apps apenas para telemetria. 60 s não prova desempenho sustentado.
-- Autostart externo Hyprland não foi verificado por este repositório; não declarar removido nem editar sem inspeção/autorização.
-- Fase 03 não entra no runner. Runner não deve ir para autostart.
+- Coletores de runtime passaram a observar PSI CPU/memória/I/O, memory.events e memory.events.local, memory.stat (reclaim/refault), cpu.stat, io.stat e estado efetivo das unidades/slices. MISSING, UNAVAILABLE, INVALID e UNSAFE permanecem distintos de zero.
+- Medições anteriores de runtime de 60 s e 5 min são observacionais, não benchmarks. Contadores de pais/filhos não podem ser somados como cargas independentes.
+- A auditoria Dolphin/KIO confirmou processos nas unidades/cgroups interativos, mas não identificou a operação KIO nem provou enforcement de IOWeight. Não inferir causalidade por PPID, contadores sobrepostos ou coincidência temporal.
+- Auditorias Ghostty/Firefox e avaliação de launchers verificaram unidades/scopes reais. Preservar mecanismos nativos; classificar a unidade systemd realmente criada.
+- Investigação AppImage/AppManager usa classificação minimizada de origem/modo daemon. Não persistir nomes dinâmicos, PIDs, caminhos, argv, ambiente ou saída bruta.
+- A prova de app-.scope exigiu preservação dos scopes ativos, identidade device/inode, parser de DropInPaths shell-quoted e tratamento de diretórios transient/cache do systemd. A prova passou antes da instalação produtiva; não reabrir essa investigação sem nova evidência.
 
-### NEXT.sh e commits
+Os relatórios completos permanecem em log/info/ e log/migration/. log/info/README.md é o índice operacional. Não copiar relatórios brutos para este 001 quando uma referência e conclusão forem suficientes.
 
-Agora não há comando host pendente: `NEXT.sh` deve permanecer ausente. Se etapa futura exigir ação host, preparar primeiro código/testes/docs; criar coletor sanitizado; publicar `NEXT.sh` no último commit antes de solicitar a execução; não fazer commits enquanto aguarda relatório. Sem ação host, remover `NEXT.sh` antes do commit.
+## 9. Última observação de responsividade
 
-Todos os commits em `main`. Escritas GitHub por volta do segundo zero de cada minuto de America/Sao_Paulo, sincronizadas com o pull do usuário por volta do segundo 30. Verificar HEAD e usar lease/expected SHA.
+O handoff 078 foi consumido. Relatório: log/info/024_observar_responsividade_20261230T172848_535206Z.txt.
 
-## 9. Pendências e próximo trabalho
+O coletor read-only 020 completou 900 s, intervalo de 10 s, 91 ciclos, 546 amostras em seis grupos, zero intervalos perdidos e DURATION_REACHED. Catálogo, política, cgroups, caminhos das slices e topologia OOMD passaram antes/depois. Havia um monitor de pressão de memória e nenhum monitor de swap.
 
-1. **Próximo passo recomendado — avaliação prática de responsividade:** desenhar observação longa, representativa e não artificial de PSI CPU/memória, memory.events, reclaim/refault e swap; correlacionar com unidades/cgroups e experiência de responsividade durante uso simultâneo de apps comuns/interativos. Diferenciar snapshots e contadores; memory.current inclui cache e não é heap.
-2. **Scopes sem identidade:** quatro no último snapshot; manter sem atribuição e sem padrões genéricos até existir fonte sanitizada estável.
-3. **Ghostty/Firefox:** observar unidades/scopes pelos caminhos reais de lançamento; só adicionar regra se padrão for comprovado.
-4. **IOAccounting:** avaliar alcance implícito e overhead do user manager em etapa separada e autorizada; não habilitar agora.
-5. **Fase 10 / launchers:** definir integração só a partir de lacunas demonstradas por unidade/cgroup; preservar mecanismos nativos e TOML central, sem novo instalador/classificador duplicado.
+- CPU: PSI baixa ou nula na maior parte dos grupos; nenhum delta de throttling.
+- Memória: PSI nula ou residual; sem incremento em memory.events low/high/max/oom/oom_kill e sem deltas relevantes de pgscan, pgsteal ou workingset_refault.
+- I/O: PSI persistentemente elevada em ROOT, APP e principalmente APP_INTERACTIVE; APP_GRAPHICAL, SESSION e SESSION_GRAPHICAL baixas ou nulas.
+- io.stat: MISSING em SESSION_GRAPHICAL durante toda a janela; isso não é zero.
+- Percepção: nenhum marcador voluntário 0–3 foi registrado. Não é possível concluir que a interface esteve responsiva nem lenta.
 
-## 10. Validação e estado do repositório
+APP descende de ROOT; APP_GRAPHICAL e APP_INTERACTIVE descendem de APP. Não somar deltas de pai/filho nem tratá-los como trabalhos independentes. PSI de I/O não identifica processo causador nem prova impacto percebido.
 
-A consolidação do ciclo anterior foi publicada no commit `199656621c7b1ecdf4d2f5d6f4efb09165f73952` em `main`. A CI #217 passou nos jobs Python 3.12 e 3.14, com suíte completa, `compileall` e sintaxe Bash: [execução #217](https://github.com/RedHatDarrow/lixeira/actions/runs/51684794170).
+**Decisão:** não alterar MemoryLow, pesos de CPU, preferências OOMD ou política com base nessa observação. Não fazer tuning de I/O neste host sem capacidade proporcional ativa. A regra app-*.scope permanece validada.
 
-Neste baseline: `PROJETO` resolvia para `setup/`; `NEXT.sh` estava ausente; TOML versão 1; logs originais preservados. A consolidação não exigiu coleta nem alteração do host.
+CI do commit que registrou o relatório 024: workflow #356, execução 52812842814, sucesso nos jobs Python 3.12 e 3.14, incluindo suíte completa, compileall, validação Bash e verificações de NEXT.sh.
 
-## 11. Ciclo periódico de compactação do histórico
+## 10. Salvaguardas e execução no host
 
-- Este arquivo `001_estado_consolidado_setup.md` é a consolidação-base do ciclo atual; ele não impede a existência de registros incrementais posteriores.
-- Depois da compactação, cada etapa material gera um novo arquivo `002_nome.md`, `003_nome.md` etc. Use sequência numérica crescente e preserve os registros anteriores durante o ciclo.
-- Na retomada, leia o 001 e todos os incrementais 002+ existentes em ordem numérica.
-- Não atualize o 001 em cada etapa. Atualize-o somente quando uma nova compactação for necessária, incorporando as informações ainda relevantes do 001 anterior e dos incrementais.
-- Após verificar que decisões, evidências, limitações, riscos e pendências foram incorporados, remova da árvore atual os registros incrementais absorvidos e reinicie a numeração em 002.
-- O Git preserva os documentos e versões anteriores. Relatórios em `log/` permanecem separados e imutáveis.
-- Não há quantidade fixa de arquivos ou periodicidade obrigatória; compacte quando volume, extensão ou redundância prejudicar a continuidade/contexto.
+- Não sobrescrever arquivos desconhecidos, vendor-owned ou alterados externamente.
+- Não adotar arquivos legados sem identidade comprovada.
+- Coletores são read-only: usuário normal, sem sudo/Polkit, install, rollback, recovery, daemon-reload, start/stop/restart, set-property ou alteração de controladores.
+- Relatórios devem ser sanitizados; não persistir PIDs, nomes dinâmicos, caminhos privados, argv, environ, identificadores de máquina, conteúdo bruto ou credenciais.
+- Ausência/reset de métrica não é zero. Não criar carga artificial ou iniciar transferências/apps apenas para telemetria.
+- Fase 03 continua manual/perigosa em src/dangerous/ e fora do runner. Não colocar runner em autostart.
+- Não ajustar política apenas para zerar contadores agregados.
+
+**NEXT.sh:** está ausente e deve continuar ausente enquanto não houver ação host. Se uma etapa futura exigir coleta/ação, preparar fonte, testes e documentação primeiro; publicar NEXT.sh como último commit antes da intervenção; não fazer commits enquanto se aguarda o relatório. O script deve chamar somente a ação/coletor validado.
+
+**Git:** usar sempre main, verificar HEAD antes de escrever e atualizar a referência condicionada ao SHA esperado. Escritas devem ocorrer perto do segundo zero do minuto local; o pull do usuário ocorre aproximadamente no segundo 30. Fazer commit de toda mudança. Sem tarefa host pendente, remover NEXT.sh antes do commit.
+
+## 11. Próximo trabalho
+
+**Próximo passo imediato: projetar, não executar, um ensaio controlado para validar MemoryLow e systemd-oomd sob pressão de memória.** Nenhuma carga artificial foi executada na observação anterior. Não começar por stress-ng, benchmark, instalação ou alteração de valores.
+
+O desenho deve resolver antes de qualquer execução:
+
+1. Separar hipóteses: proteção best-effort de MemoryLow e seleção/atuação do systemd-oomd podem exigir cenários distintos.
+2. Definir arquitetura isolada para workload descartável. Não gerar pressão dentro de app.slice com aplicativos reais até provar que o OOMD não poderá selecionar um aplicativo do usuário em vez do alvo descartável.
+3. Fixar teto objetivo de memória, swap, CPU, duração e processos; obter uma coleta read-only atualizada imediatamente antes do teste.
+4. Definir abortos imediatos: pressão fora do limite, OOM/oom_kill fora do alvo descartável, degradação da sessão, falha de isolamento, divergência de política, interrupção ou perda de telemetria.
+5. Instrumentar antes/durante/depois: memory.current, memory.low e hierarquia efetiva, memory.events e memory.events.local, PSI memory some/full, reclaim/refault de memory.stat, swap, CPU, topologia/estado OOMD, cgroup do workload e limpeza.
+6. Definir PASS/FAIL/INCONCLUSIVE sem confundir MemoryLow com reserva rígida, OOMD com garantia de matar um alvo escolhido ou ausência de OOM com prova de proteção.
+7. Provar encerramento e remoção de todos os processos/scopes/artefatos temporários sem tocar em unidades/arquivos preexistentes.
+
+Revisar o desenho contra SPEC, fases 02/06/07, transações e testes. Primeiro implementar testes/validações automatizadas; só publicar NEXT.sh depois de desenho seguro e CI aprovada. Não executar carga até a revisão terminar.
+
+Não alterar agora MemoryLow ou OOMD. Não retomar tuning de I/O. Não criar exceção AppManager nem reabrir a fase app-*.scope.
+
+## 12. Registro da compactação
+
+Esta revisão incorpora a consolidação-base anterior e os 78 incrementais 002–079. Foram preservados o protocolo de compactação formalizado em 002; arquitetura e política vigentes; migração Python e identity-v3; auditorias de unidades/scopes e integração com launchers; separação entre fallback de política e identidade; provas/instalação genérica app-*.scope; limitações de I/O; relatório 024; decisão de não alterar política; e plano de concepção do ensaio MemoryLow/OOMD.
+
+A compactação não alterou código, catálogo, política do host ou SPEC normativa. NEXT.sh permanece ausente. setup/docs/README.md passa a apontar somente para esta base. Os 78 incrementais são removidos da árvore corrente; o Git preserva seus conteúdos e histórico de commits. O próximo registro material começa em 002.
 
 **Fim do estado consolidado.**
