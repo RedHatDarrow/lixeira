@@ -35,6 +35,15 @@ ManagedOOMSwap=auto
 ManagedOOMMemoryPressure=auto
 """
 MAX_MANAGED_DROPIN_BYTES = 4096
+MAX_GUARDED_APP_SCOPES = 64
+APP_SCOPE_UNIT_PATTERN = re.compile(
+    r"^app-(?:[A-Za-z0-9:_.@-]|\\x[0-9A-Fa-f]{2})+\.scope$"
+)
+SLICE_UNIT_PATTERN = re.compile(
+    r"^(?:[A-Za-z0-9:_.@-]|\\x[0-9A-Fa-f]{2})+\.slice$"
+)
+VALID_OOM_PREFERENCES = {"none", "avoid", "omit"}
+GUARD_FILE_PREFIX = "zzzzzzzzzzzzzzzz-app-scopeprobe-preserve-"
 
 @dataclass(frozen=True)
 class GenericScopeDirectorySnapshot:
@@ -473,21 +482,10 @@ def query_unit(systemctl: str, unit: str) -> dict[str, str]:
     return parse_properties(output)
 
 
-def has_specific_scope_dropin(properties: dict[str, str]) -> bool:
-    for raw_path in properties.get("DropInPaths", "").split():
-        parent = Path(raw_path).parent.name
-        if (
-            parent.startswith("app-")
-            and parent.endswith(".scope.d")
-            and parent != "app-.scope.d"
-        ):
-            return True
-    return False
-
-
 def capture_active_app_scope_state(
     systemctl: str, excluded_units: set[str] | None = None
 ) -> dict[str, tuple[str, str, str]]:
+    """Snapshot active app scopes without treating non-default policy as a blocker."""
     excluded = excluded_units or set()
     _, output = run_command(
         [
@@ -502,7 +500,6 @@ def capture_active_app_scope_state(
         timeout=8,
     )
     snapshot: dict[str, tuple[str, str, str]] = {}
-    blockers: list[tuple[str, str, str, str]] = []
     for line in output.splitlines():
         fields = line.split()
         if not fields:
@@ -510,35 +507,152 @@ def capture_active_app_scope_state(
         unit = fields[0]
         if unit in excluded or not unit.startswith("app-") or not unit.endswith(".scope"):
             continue
+        if len(snapshot) >= MAX_GUARDED_APP_SCOPES:
+            raise ProbeFailure("EXISTING_APP_SCOPE_LIMIT_EXCEEDED")
         properties = query_unit(systemctl, unit)
+        if properties.get("Id") != unit:
+            raise ProbeFailure("EXISTING_APP_SCOPE_IDENTITY_UNAVAILABLE")
         if properties.get("ActiveState") != "active":
-            continue
+            raise ProbeFailure("EXISTING_APP_SCOPE_STATE_CHANGED")
         slice_name = properties.get("Slice", "")
         oom = properties.get("ManagedOOMPreference", "")
         if not slice_name or not oom:
-            blockers.append(
-                (unit, slice_name or "MISSING", oom or "MISSING", "PROPERTIES_UNAVAILABLE")
-            )
-            continue
-        if (slice_name, oom) != ("app-graphical.slice", "none"):
-            if not has_specific_scope_dropin(properties):
-                blockers.append((unit, slice_name, oom, "NO_SPECIFIC_OVERRIDE"))
-        snapshot[unit] = (properties.get("ActiveState", ""), slice_name, oom)
-
-    if blockers:
-        print("Scopes app-* ativos que impedem a prova (identidades exibidas somente neste terminal):")
-        for unit, slice_name, oom, reason in blockers:
-            print(
-                f"  {unit} | Slice={slice_name} | "
-                f"ManagedOOMPreference={oom} | motivo={reason}"
-            )
-        error_code = (
-            "EXISTING_APP_SCOPE_PROPERTIES_UNAVAILABLE"
-            if any(reason == "PROPERTIES_UNAVAILABLE" for *_, reason in blockers)
-            else "EXISTING_APP_SCOPE_WOULD_CHANGE"
-        )
-        raise ProbeFailure(error_code)
+            raise ProbeFailure("EXISTING_APP_SCOPE_PROPERTIES_UNAVAILABLE")
+        snapshot[unit] = ("active", slice_name, oom)
     return snapshot
+
+
+def ensure_scope_guard_directory(
+    path: Path,
+    created_directories: list[tuple[Path, int, int]],
+) -> None:
+    created = False
+    try:
+        current = path.lstat()
+    except FileNotFoundError:
+        try:
+            path.mkdir(mode=0o755)
+            current = path.lstat()
+            created = True
+        except OSError as exc:
+            raise ProbeFailure("SCOPE_GUARD_DIRECTORY_CREATE_FAILED") from exc
+    except OSError as exc:
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_INSPECTION_FAILED") from exc
+
+    if (
+        stat.S_ISLNK(current.st_mode)
+        or not stat.S_ISDIR(current.st_mode)
+        or current.st_uid != os.geteuid()
+        or stat.S_IMODE(current.st_mode) & 0o022
+    ):
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_UNSAFE")
+
+    if created:
+        created_directories.append((path, current.st_dev, current.st_ino))
+
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    flags |= getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = -1
+    try:
+        fd = os.open(path, flags)
+        opened = os.fstat(fd)
+        after = path.lstat()
+        identity = (current.st_dev, current.st_ino)
+        if (
+            not stat.S_ISDIR(opened.st_mode)
+            or opened.st_uid != os.geteuid()
+            or (opened.st_dev, opened.st_ino) != identity
+            or (after.st_dev, after.st_ino) != identity
+            or stat.S_ISLNK(after.st_mode)
+            or not stat.S_ISDIR(after.st_mode)
+        ):
+            raise ProbeFailure("SCOPE_GUARD_DIRECTORY_IDENTITY_CHANGED")
+    except ProbeFailure:
+        raise
+    except OSError as exc:
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_OPEN_FAILED") from exc
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def create_scope_preservation_guards(
+    systemctl: str,
+    snapshot: dict[str, tuple[str, str, str]],
+    token: str,
+    created_files: list[tuple[Path, int, int]],
+    created_directories: list[tuple[Path, int, int]],
+) -> int:
+    """Pin non-default active app scopes with temporary exact-unit drop-ins."""
+    if len(snapshot) > MAX_GUARDED_APP_SCOPES:
+        raise ProbeFailure("EXISTING_APP_SCOPE_LIMIT_EXCEEDED")
+
+    guard_count = 0
+    for unit, expected in sorted(snapshot.items()):
+        active_state, slice_name, oom = expected
+        if active_state != "active":
+            raise ProbeFailure("EXISTING_APP_SCOPE_STATE_UNAVAILABLE")
+        if (slice_name, oom) == ("app-graphical.slice", "none"):
+            continue
+        if not APP_SCOPE_UNIT_PATTERN.fullmatch(unit):
+            raise ProbeFailure("SCOPE_GUARD_UNIT_NAME_UNSAFE")
+        if not SLICE_UNIT_PATTERN.fullmatch(slice_name):
+            raise ProbeFailure("SCOPE_GUARD_SLICE_VALUE_UNSAFE")
+        if oom not in VALID_OOM_PREFERENCES:
+            raise ProbeFailure("SCOPE_GUARD_OOM_VALUE_UNSAFE")
+
+        current = query_unit(systemctl, unit)
+        if (
+            current.get("Id") != unit
+            or current.get("ActiveState") != active_state
+            or current.get("Slice") != slice_name
+            or current.get("ManagedOOMPreference") != oom
+        ):
+            raise ProbeFailure("EXISTING_APP_SCOPE_CHANGED_BEFORE_GUARD")
+
+        directory = SYSTEMD_DIR / f"{unit}.d"
+        ensure_scope_guard_directory(directory, created_directories)
+        path = directory / f"{GUARD_FILE_PREFIX}{token}.conf"
+        content = (
+            "[Scope]\n"
+            f"Slice={slice_name}\n"
+            f"ManagedOOMPreference={oom}\n"
+        )
+        created_files.append((path, *create_exclusive_file(path, content)))
+        guard_count += 1
+
+    return guard_count
+
+
+def preservation_guards_match(
+    systemctl: str,
+    snapshot: dict[str, tuple[str, str, str]],
+    token: str,
+    *,
+    should_be_loaded: bool,
+) -> bool:
+    for unit, expected in snapshot.items():
+        active_state, slice_name, oom = expected
+        if (slice_name, oom) == ("app-graphical.slice", "none"):
+            continue
+        try:
+            properties = query_unit(systemctl, unit)
+        except ProbeFailure:
+            return False
+        if (
+            properties.get("Id") != unit
+            or properties.get("ActiveState") != active_state
+            or properties.get("Slice") != slice_name
+            or properties.get("ManagedOOMPreference") != oom
+        ):
+            return False
+        expected_path = str(
+            SYSTEMD_DIR / f"{unit}.d" / f"{GUARD_FILE_PREFIX}{token}.conf"
+        )
+        loaded = expected_path in set(properties.get("DropInPaths", "").split())
+        if loaded != should_be_loaded:
+            return False
+    return True
 
 
 def snapshot_unchanged(
@@ -764,6 +878,7 @@ def write_sanitized_report(
     error_code: str,
     result: str,
     systemd_cli_major: int | None,
+    guard_count: int = 0,
 ) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     name = f"028_validar_dropin_generico_app_scope_{stamp}.txt"
@@ -778,6 +893,7 @@ def write_sanitized_report(
     lines.extend(f"{key}={value}" for key, value in statuses.items())
     lines.extend(
         [
+            f"existing_app_scope_guard_count: {guard_count}",
             f"error_code={error_code}",
             f"RESULTADO_GLOBAL={result}",
             "unit_names_written: NO",
@@ -804,6 +920,9 @@ def main() -> int:
     statuses = {
         "preflight": "NOT_RUN",
         "existing_app_scopes_snapshot": "NOT_RUN",
+        "existing_app_scopes_protected": "NOT_RUN",
+        "existing_app_scope_guards_loaded": "NOT_RUN",
+        "existing_app_scope_guards_removed": "NOT_RUN",
         "existing_app_scopes_preserved_after_reload": "NOT_RUN",
         "managed_oomd_dropin_preflight": "NOT_RUN",
         "managed_oomd_dropin_preserved_after_reload": "NOT_RUN",
@@ -835,6 +954,7 @@ def main() -> int:
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
     systemd_cli_major: int | None = None
     managed_oomd_snapshot: GenericScopeDirectorySnapshot | None = None
+    guard_count = 0
 
     try:
         try:
@@ -860,10 +980,19 @@ def main() -> int:
         statuses["existing_app_scopes_snapshot"] = "PASS"
         statuses["managed_oomd_dropin_preflight"] = "PASS"
 
-        print("A prova criará dois drop-ins temporários no user manager, executará três scopes sleep de curta duração e fará daemon-reload.")
-        print("Scopes app-* já ativos serão preservados; se não houver garantia, a prova será bloqueada.")
-        print("A execução explícita deste script inicia a prova; não há confirmação digitada ou requisito de TTY.")
+        print("A prova criará drop-ins temporários, executará três scopes sleep de curta duração e fará daemon-reload.")
+        print("Scopes app-* ativos fora do padrão receberão guards temporários na unidade exata.")
+        print("Os guards preservam Slice e ManagedOOMPreference atuais; nenhum aplicativo será encerrado.")
         print("Não abra nem feche aplicativos durante o teste.")
+
+        guard_count = create_scope_preservation_guards(
+            systemctl, existing_snapshot, token, created_files, created_directories
+        )
+        statuses["existing_app_scopes_protected"] = "PASS"
+        print(
+            f"Scopes app-* ativos: {len(existing_snapshot)}; "
+            f"guards temporários exatos: {guard_count}."
+        )
 
         ensure_probe_directory(GENERIC_DIR, created_directories)
         ensure_probe_directory(OVERRIDE_DIR, created_directories)
@@ -886,6 +1015,9 @@ def main() -> int:
             managed_oomd_snapshot, allow_probe_dropin=True
         ):
             raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_BEFORE_RELOAD")
+        if not snapshot_unchanged(systemctl, existing_snapshot, set(units)):
+            statuses["existing_app_scopes_preserved_after_reload"] = "FAIL"
+            raise ProbeFailure("EXISTING_APP_SCOPE_SNAPSHOT_CHANGED_BEFORE_RELOAD")
         run_command([systemctl, "--user", "daemon-reload"], timeout=12)
         if not generic_scope_snapshot_matches(
             managed_oomd_snapshot, allow_probe_dropin=True
@@ -894,6 +1026,12 @@ def main() -> int:
             raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_AFTER_RELOAD")
         statuses["managed_oomd_dropin_preserved_after_reload"] = "PASS"
 
+        if not preservation_guards_match(
+            systemctl, existing_snapshot, token, should_be_loaded=True
+        ):
+            statuses["existing_app_scope_guards_loaded"] = "FAIL"
+            raise ProbeFailure("EXISTING_APP_SCOPE_GUARD_NOT_EFFECTIVE")
+        statuses["existing_app_scope_guards_loaded"] = "PASS"
         if not snapshot_unchanged(systemctl, existing_snapshot, set(units)):
             statuses["existing_app_scopes_preserved_after_reload"] = "FAIL"
             raise ProbeFailure("EXISTING_APP_SCOPE_PROPERTIES_CHANGED")
@@ -947,7 +1085,7 @@ def main() -> int:
         files_removed = True
         directories_removed = True
         reload_status = "NOT_REQUIRED"
-        if created_files and cleanup_units_passed:
+        if cleanup_units_passed:
             for path, device, inode in reversed(created_files):
                 if not remove_file_if_identity(path, device, inode):
                     files_removed = False
@@ -957,8 +1095,8 @@ def main() -> int:
                         directories_removed = False
             elif created_directories:
                 directories_removed = False
-        elif created_files and not cleanup_units_passed:
-            files_removed = False
+        else:
+            files_removed = not bool(created_files)
             directories_removed = not bool(created_directories)
 
         statuses["temporary_dropins_removed"] = (
@@ -978,6 +1116,19 @@ def main() -> int:
         elif created_files and not cleanup_units_passed:
             reload_status = "NOT_RUN"
         statuses["daemon_reload_after_cleanup"] = reload_status
+        if reload_status == "PASS":
+            guards_removed = preservation_guards_match(
+                systemctl, existing_snapshot, token, should_be_loaded=False
+            )
+            statuses["existing_app_scope_guards_removed"] = (
+                "PASS" if guards_removed else "FAIL"
+            )
+            if not guards_removed and error_code == "NONE":
+                error_code = "EXISTING_APP_SCOPE_GUARD_REMAINS_LOADED"
+        elif guard_count:
+            statuses["existing_app_scope_guards_removed"] = "NOT_VERIFIED"
+        else:
+            statuses["existing_app_scope_guards_removed"] = "PASS"
 
         if managed_oomd_snapshot is not None:
             statuses["managed_oomd_dropin_preserved_after_cleanup"] = (
@@ -1004,6 +1155,9 @@ def main() -> int:
 
     required_keys = (
         "existing_app_scopes_snapshot",
+        "existing_app_scopes_protected",
+        "existing_app_scope_guards_loaded",
+        "existing_app_scope_guards_removed",
         "existing_app_scopes_preserved_after_reload",
         "managed_oomd_dropin_preflight",
         "managed_oomd_dropin_preserved_after_reload",
@@ -1030,7 +1184,7 @@ def main() -> int:
 
     try:
         report_name = write_sanitized_report(
-            statuses, error_code, result, systemd_cli_major
+            statuses, error_code, result, systemd_cli_major, guard_count
         )
     except ProbeFailure:
         report_name = "NOT_WRITTEN"

@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import ast
 import importlib.util
-import io
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -98,21 +96,21 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             patch.object(
                 MODULE,
                 "capture_active_app_scope_state",
-                side_effect=MODULE.ProbeFailure("EXISTING_APP_SCOPE_WOULD_CHANGE"),
+                side_effect=MODULE.ProbeFailure("EXISTING_APP_SCOPE_QUERY_FAILED"),
             ),
         ):
             with self.assertRaises(MODULE.ProbeFailure) as caught:
                 MODULE.preflight()
 
-        self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_WOULD_CHANGE")
+        self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_QUERY_FAILED")
         self.assertEqual(caught.exception.systemd_cli_major, 262)
 
-    def test_existing_scope_blockers_are_shown_locally_but_not_persisted(self) -> None:
+    def test_active_nondefault_app_scopes_are_snapshotted_without_blocking(self) -> None:
         from unittest.mock import patch
 
         unit = "app-desktop-plus-example.scope"
-        output = io.StringIO()
         properties = {
+            "Id": unit,
             "ActiveState": "active",
             "Slice": "app.slice",
             "ManagedOOMPreference": "none",
@@ -122,32 +120,155 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             patch.object(
                 MODULE,
                 "run_command",
-                return_value=(0, f"{unit} loaded active running Example\\n"),
+                return_value=(0, f"{unit} loaded active running Example\n"),
             ),
             patch.object(MODULE, "query_unit", return_value=properties),
-            redirect_stdout(output),
         ):
-            with self.assertRaises(MODULE.ProbeFailure) as caught:
-                MODULE.capture_active_app_scope_state("/usr/bin/systemctl")
+            snapshot = MODULE.capture_active_app_scope_state("/usr/bin/systemctl")
 
-        self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_WOULD_CHANGE")
-        self.assertIn(unit, output.getvalue())
-        self.assertIn("Slice=app.slice", output.getvalue())
-        self.assertIn("ManagedOOMPreference=none", output.getvalue())
+        self.assertEqual(snapshot, {unit: ("active", "app.slice", "none")})
 
         with tempfile.TemporaryDirectory() as temporary:
-            report_dir = Path(temporary)
-            with patch.object(MODULE, "REPORT_DIR", report_dir):
+            with patch.object(MODULE, "REPORT_DIR", Path(temporary)):
                 report_name = MODULE.write_sanitized_report(
-                    {"preflight": "BLOCKED"},
-                    caught.exception.code,
-                    "BLOCKED",
-                    262,
+                    {"preflight": "PASS", "existing_app_scopes_protected": "PASS"},
+                    "NONE",
+                    "PASS",
+                    263,
+                    guard_count=1,
                 )
-            report = (report_dir / report_name).read_text(encoding="utf-8")
+            report = (Path(temporary) / report_name).read_text(encoding="utf-8")
             self.assertNotIn(unit, report)
-            self.assertIn("systemd_cli_major_detected: 262", report)
+            self.assertNotIn("app.slice", report)
+            self.assertIn("systemd_cli_major_detected: 263", report)
+            self.assertIn("existing_app_scope_guard_count: 1", report)
             self.assertIn("unit_names_written: NO", report)
+
+    def test_scope_preservation_guard_pins_current_effective_properties(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        properties = {
+            "Id": unit,
+            "ActiveState": "active",
+            "Slice": "other.slice",
+            "ManagedOOMPreference": "none",
+            "DropInPaths": "",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            files: list[tuple[Path, int, int]] = []
+            directories: list[tuple[Path, int, int]] = []
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                count = MODULE.create_scope_preservation_guards(
+                    "/usr/bin/systemctl", snapshot, "abcdef123456", files, directories
+                )
+            self.assertEqual(count, 1)
+            self.assertEqual(len(files), 1)
+            self.assertEqual(len(directories), 1)
+            guard_path = files[0][0]
+            self.assertEqual(
+                guard_path.read_text(encoding="utf-8"),
+                "[Scope]\nSlice=other.slice\nManagedOOMPreference=none\n",
+            )
+            self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
+            self.assertTrue(
+                MODULE.remove_directory_if_identity(directories[0][0], *directories[0][1:])
+            )
+            self.assertFalse(guard_path.parent.exists())
+
+    def test_preservation_guard_verification_requires_loaded_and_removed_state(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            expected_path = str(
+                systemd_dir / f"{unit}.d" / f"{MODULE.GUARD_FILE_PREFIX}token.conf"
+            )
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": expected_path,
+            }
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                self.assertTrue(MODULE.preservation_guards_match(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=True
+                ))
+                self.assertFalse(MODULE.preservation_guards_match(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=False
+                ))
+                properties["DropInPaths"] = ""
+                self.assertTrue(MODULE.preservation_guards_match(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=False
+                ))
+
+    def test_default_app_scope_does_not_need_a_preservation_guard(self) -> None:
+        from unittest.mock import patch
+
+        snapshot = {"app-default.scope": ("active", "app-graphical.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            with patch.object(MODULE, "SYSTEMD_DIR", systemd_dir):
+                count = MODULE.create_scope_preservation_guards(
+                    "/usr/bin/systemctl", snapshot, "token", [], []
+                )
+            self.assertEqual(count, 0)
+            self.assertEqual(list(systemd_dir.iterdir()), [])
+
+    def test_scope_guard_refuses_changed_or_unsafe_live_properties(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        snapshot = {unit: ("active", "app.slice", "none")}
+        changed = {
+            "Id": unit,
+            "ActiveState": "active",
+            "Slice": "other.slice",
+            "ManagedOOMPreference": "none",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=changed),
+            ):
+                with self.assertRaises(MODULE.ProbeFailure) as caught:
+                    MODULE.create_scope_preservation_guards(
+                        "/usr/bin/systemctl", snapshot, "token", [], []
+                    )
+            self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_CHANGED_BEFORE_GUARD")
+            self.assertEqual(list(systemd_dir.iterdir()), [])
+
+        unsafe = dict(changed, Slice="../../escape.slice")
+        unsafe_snapshot = {unit: ("active", "../../escape.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=unsafe),
+            ):
+                with self.assertRaises(MODULE.ProbeFailure) as caught:
+                    MODULE.create_scope_preservation_guards(
+                        "/usr/bin/systemctl", unsafe_snapshot, "token", [], []
+                    )
+            self.assertEqual(caught.exception.code, "SCOPE_GUARD_SLICE_VALUE_UNSAFE")
+            self.assertEqual(list(systemd_dir.iterdir()), [])
 
     def test_systemd_version_is_read_from_systemctl_output(self) -> None:
         self.assertEqual(

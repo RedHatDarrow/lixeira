@@ -1,7 +1,7 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.90  
-**Data:** 29/12/2026  
+**Versão:** 2.91  
+**Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
 **Idioma de trabalho e documentação:** português brasileiro.
@@ -2079,17 +2079,15 @@ O catálogo já mantém Firefox em `group=graphical`, sem regra explícita de se
 
 A coleta 022 leu somente `comm`, `stat` e `cgroup`; não consultou propriedades systemd como `ManagedOOMPreference`. Portanto, a evidência confirma a slice atual, mas não constitui uma leitura direta dessa propriedade. Os relatórios afirmam que processos, unidades, cgroups, configuração e política não foram alterados. As duas execuções foram somente leitura; os relatórios originais permanecem imutáveis. O `NEXT.sh` foi consumido e é removido no commit de encerramento.
 
-### 8.79 Diagnóstico de scopes app-* ativos que bloqueiam a prova genérica
+### 8.79 Preservação de scopes app-* ativos durante a prova genérica
 
-A execução da prova 002 registrada em `log/info/028_validar_dropin_generico_app_scope_20261229T210458_539871Z.txt` terminou em `BLOCKED`, com `EXISTING_APP_SCOPE_WOULD_CHANGE`. O bloqueio ocorreu no preflight, antes da criação de diretórios/arquivos temporários, início de scopes ou `daemon-reload`. Todos os testes funcionais ficaram `NOT_RUN` e a limpeza ficou `NOT_REQUIRED`; nenhuma política persistente ou configuração do host foi alterada.
+A prova temporária 002 foi bloqueada em execuções anteriores por scopes app-* já ativos cuja política efetiva diferia do padrão graphical/none. O objetivo do bloqueio era impedir que o primeiro `daemon-reload` alterasse a política de unidades em execução. Não é necessário encerrar aplicativos persistentes para validar o comportamento do systemd.
 
-O gate é intencional: um scope ativo `app-*.scope` que não esteja em `app-graphical.slice`/preferência `none` e não tenha drop-in específico pode ser afetado pelo novo padrão genérico. A prova não deve continuar enquanto existir esse risco. Não remover nem relaxar o gate para obter um PASS artificial.
+A prova agora captura a identidade e as propriedades efetivas dos scopes app-* ativos. Para cada unidade cuja combinação `Slice`/`ManagedOOMPreference` difere de `app-graphical.slice`/`none`, cria um drop-in temporário na pasta exata da unidade, fixando os dois valores já observados. O nome do arquivo usa precedência superior à regra genérica e aos overrides de prefixo; o caminho exato deve aparecer em `DropInPaths` após o reload e desaparecer após a limpeza. Antes do reload, a prova reconsulta a identidade e os valores, e compara novamente a lista completa com o snapshot.
 
-A versão seguinte mantém a recusa e mostra no terminal local, temporariamente, os nomes e as propriedades `Slice`/`ManagedOOMPreference` dos scopes que bloqueiam a execução. Esses identificadores não são incluídos no relatório 028 nem persistidos em arquivos. O código de erro permanece estático e sanitizado. A auditoria 027 anterior exibiu uma família desconhecida `app-desktop-plus-*.scope`, provável candidata por ser a única família observada com prefixo `app-` sem override individual; como aquela coleta é uma fotografia anterior, não afirmar que ela seja a unidade atualmente ativa sem a próxima verificação.
+Os guards são temporários, limitados a no máximo 64 scopes, e não são adicionados ao catálogo nem ao manifesto de produção. A prova não encerra, reinicia, move ou modifica diretamente os processos/unidades reais. Arquivos são criados sem sobrescrita e removidos somente quando device/inode ainda correspondem aos objetos criados pela própria prova. Diretórios preexistentes não são removidos. Propriedades ausentes/inválidas, nomes de unidade ou slices inseguros, diretórios não confiáveis, colisões, mudanças de identidade ou divergência do snapshot bloqueiam/fazem falhar a prova.
 
-O preflight também preserva a major obtida por `systemctl --version` quando uma verificação posterior falha, em vez de registrar `UNKNOWN`. Essa major é a do cliente/toolchain, não uma leitura direta da versão do daemon.
-
-A próxima execução permanece condicionada à CI e a novo handoff isolado. Depois de identificar no terminal o scope bloqueador, o usuário poderá fechá-lo pelo fluxo normal do aplicativo e executar novamente `./NEXT.sh`; não encerrar processos via script, não alterar propriedades manualmente e não tocar no drop-in OOMD da fase 06. Somente um relatório 028 integralmente aprovado, com os três cenários, preservação e limpeza PASS, permitirá implementar a regra genérica de produção `app-.scope`.
+O relatório 028 preserva somente a contagem de guards temporários; não registra nomes de unidades, paths, valores de Slice/OOM ou identidades dinâmicas. O drop-in OOMD legítimo da fase 06 em `app-.scope.d` continua protegido por comparação exata de conteúdo e identidade e nunca entra na lista de limpeza. A regra genérica de produção continua inativa até que a prova de prefixo, precedência, controles negativos, preservação e limpeza termine integralmente em PASS.
 
 ### 8.80 CI aprovada para diagnóstico de scopes bloqueadores
 
@@ -3146,5 +3144,6 @@ oomctl --no-pager dump
 | 2.88 | 29/12/2026 | Analisa a coleta 027 de 02:05:30 UTC e identifica o daemon AppManager no candidato 02. Deriva o scope do desktop ID oficial e cadastra somente `app-com.github.AppManager-.scope` no grupo graphical; adiciona reconhecimento no auditor 012 e regressões do matcher. Desktop Plus, TMUX e `uruntime-fuse-AppManager` não são alterados; instalação host e pós-auditoria 013 pendentes. |
 | 2.89 | 29/12/2026 | Registra a CI #310: dois testes falharam nos dois runtimes por fixture de propriedades com `\\n` duplo e expectativas antigas do preflight 014. Corrige somente os testes para 12 aplicações, 7 scopes e 15 drop-ins desejados; CI de reteste pendente. Nenhuma mutação host. |
 | 2.90 | 29/12/2026 | Registra CI #311 aprovada após as correções dos testes AppManager: 571 testes em Python 3.12 e 571 em Python 3.14, compileall e sintaxe Bash PASS. Código e catálogo específicos estão validados; segue o handoff host transacional `sync --dry-run` → `sync --install` → auditoria 012, sem reiniciar AppManager nem ativar app-.scope global. |
+| 2.91 | 30/12/2026 | Substitui o bloqueio por scopes ativos fora de graphical/none por guards temporários exatos que preservam Slice/ManagedOOMPreference durante a prova app-.scope; adiciona limite, validação de identidade/valores, verificação de DropInPaths, limpeza por device/inode, contagem sanitizada e regressões. A regra genérica produtiva continua desligada até prova host PASS. |
 
 **Fim da especificação mestre do projeto setup.**
