@@ -373,3 +373,6 @@ O código upstream do AppManager confirma o daemon persistente com invocação e
 
 
 A CI #305 (commit fe2d20c) falhou nos jobs Python 3.12 e 3.14: três asserções na extensão AppManager. A causa foi escaping duplo de NUL nos fixtures de cmdline, tratamento de cmdline válido com somente argv[0] como INVALID, e asserção de privacidade que encontrou o token fixo na explicação do relatório. A correção torna o fixture NUL válido, classifica a ausência de argv[1] como NO, conserva INVALID para conteúdo truncado e omite o token literal do relatório. Sintaxe Bash e compileall haviam passado nos dois jobs; a suíte registrou 570 testes com 3 falhas. CI de reteste pendente. Nenhum host foi coletado e NEXT.sh permanece ausente.
+
+
+A CI #306 (execução 52657336763, commit eb902cfe) aprovou a extensão do coletor 023 nos dois runtimes: 570 testes em Python 3.12 e 570 em Python 3.14, compileall e sintaxe Bash PASS. A leitura de cmdline trata processo com apenas argv[0] como NO, mantém inválido o conteúdo truncado/malformado e grava somente buckets; nem caminhos nem argumentos brutos entram no relatório. Nenhuma coleta host ou alteração de política ocorreu. Handoff read-only pendente de NEXT.sh isolado.

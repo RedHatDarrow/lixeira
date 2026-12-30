@@ -1157,9 +1157,9 @@ Os dois candidatos com prefixo `app-*` estavam fora de `app-graphical.slice`: De
 
 ## Handoff host — classificação da origem executável
 
-A coleta 027 de 30/12/2026 01:32 UTC foi analisada. A extensão para reconhecer o daemon próprio do AppManager foi submetida à CI #305, que apontou três falhas de teste reproduzidas nos dois runtimes: escaping incorreto dos separadores NUL nos fixtures, tratamento incorreto de processo sem argv[1] e presença do token de modo na explicação fixa do relatório. O coletor foi corrigido para considerar argv[1] ausente como NO, preservar INVALID para conteúdo truncado/malformado e omitir o token literal do relatório. CI de reteste pendente; não execute NEXT.sh.
+A coleta 027 de 30/12/2026 01:32 UTC foi analisada. A extensão para reconhecer o daemon próprio do AppManager passou na CI #306 (execução 52657336763): 570 testes aprovados em Python 3.12 e 570 em Python 3.14, compileall e sintaxe Bash PASS. O handoff read-only será publicado em NEXT.sh como commit isolado final após a validação documental; execute-o somente depois de sincronizar esse commit. Não é necessário fechar AppManager, o daemon, Desktop Plus ou processos auxiliares.
 
-Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta etapa. A nova coleta deve apenas identificar o modo daemon associado aos scopes anônimos; não autoriza inferir que uma atualização estava ativa, alterar catálogo/política ou relaxar o gate de preservação. Não execute o handoff enquanto a CI de reteste não estiver integralmente aprovada.
+Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta investigação. A nova coleta deve apenas identificar o modo daemon associado aos scopes anônimos; não autoriza inferir que uma atualização estava ativa, alterar catálogo/política ou relaxar o gate de preservação. O NEXT.sh final chamará exclusivamente o coletor 023, como usuário normal e sem sudo.
 
 
 ## Correção do preflight do NEXT.sh — symlink PROJETO
