@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 3.02  
+**Versão:** 3.03  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -95,6 +95,8 @@ A configuração Lua/autostart e os arquivos do checkout local de ~/.config/hypr
 
 ### 3.3 Estrutura atual versionada
 
+A árvore abaixo resume os domínios versionados; não é uma enumeração fechada de cada arquivo. Para o inventário exato, consultar a árvore Git da branch `main`.
+
 ~~~text
 setup/
 ├── data/
@@ -104,121 +106,32 @@ setup/
 │   ├── README-python-setup.md
 │   ├── SPEC.md
 │   └── stats/
-│       ├── 001_estado_consolidado_setup.md (consolidação-base do ciclo atual)
-│       └── 002+_*.md (registros incrementais das etapas posteriores, em sequência numérica)
+│       ├── 001_estado_consolidado_setup.md
+│       └── 002+_*.md
 ├── log/
 │   ├── info/
-│   │   └── README.md
 │   └── migration/
-│       ├── 001_estado_cachyos_fase06.txt
-│       ├── 002_validacao_base_python_e_oomd.txt
-│       ├── 003_runner_setup_real.txt
-│       ├── 004_estado_fase02.txt
-│       ├── 005_hyprland_setup_autostart.txt
-│       ├── 005_hyprland_setup_autostart_20261220T234032Z.txt
-│       ├── 006_validacao_runner_manual_20261220T225313Z.txt
-│       ├── 006_validacao_runner_manual_20261220T234032Z.txt
-│       ├── 007_validacao_fase02_python_20261221T002132Z.txt
-│       ├── 007_validacao_fase02_python_20261221T003156Z.txt
-│       └── 008_validacao_fase02_recovery_20261221T021721Z.txt
 ├── src/
-│   ├── 01_session_slice.py
-│   ├── 01_session_slice.sh
-│   ├── 02_session_memory_low.py
-│   ├── 02_session_memory_low_helper.py
-│   ├── 02_session_memory_low.sh
-│   ├── 04_zram_memory_tuning.py
-│   ├── 04_zram_memory_tuning_helper.py
-│   ├── 04_zram_memory_tuning.sh (stub)
-│   ├── 05_memory_sysctl.py
-│   ├── 05_memory_sysctl_helper.py
-│   ├── 05_memory_sysctl.sh (stub)
-│   ├── 06_oomd_tuning.py
-│   ├── 06_oomd_tuning.sh
-│   ├── 07_app_memory_slices.py
-│   ├── 07_app_memory_slices.sh (stub)
-│   ├── 08_app_policy.py
-│   ├── setup.py
-│   ├── setup.sh
+│   ├── fases Python 01, 02, 04, 05, 06, 07 e ferramenta especializada 08
 │   ├── setup_core/
-│   │   ├── __init__.py
-│   │   ├── app.py
-│   │   ├── cli.py
-│   │   ├── errors.py
-│   │   ├── filesystem.py
-│   │   ├── locking.py
-│   │   ├── logging_config.py
-│   │   ├── manifest.py
-│   │   ├── privilege.py
-│   │   ├── process.py
-│   │   ├── systemd.py
-│   │   └── transaction.py
 │   └── dangerous/
 │       └── 03_btrfs_swapfile.sh
 ├── tests/
-│   ├── test_core.py
-│   ├── test_filesystem.py
-│   ├── test_phase01.py
-│   ├── test_phase06.py
-│   ├── test_phase02.py
-│   ├── test_phase04.py
-│   ├── test_phase05.py
-│   ├── test_process.py
-│   ├── test_runner.py
-│   ├── test_info_collector.py
-│   ├── test_info_collector_005.py
-│   ├── test_info_collector_006.py
-│   ├── test_info_collector_007.py
-│   ├── test_info_collector_008.py
-│   ├── test_info_collector_009.py
-│   ├── test_info_collector_010.py
-│   ├── test_info_collector_011.py
-│   ├── test_info_collector_012.py
-│   ├── test_info_collector_013.py
-│   ├── test_info_collector_014.py
-│   ├── test_info_collector_015.py
-│   ├── test_info_collector_016.py
-│   ├── test_info_collector_017.py
-│   └── test_info_collector_018.py
-└── tools/
-    ├── info/
-    │   ├── 001_estado_fase02.py
-    │   ├── 002_hyprland_setup_autostart.py
-    │   ├── 003_validar_fase01_session_slice.py
-    │   ├── 004_inspectar_fase01_runtime_user_control.py
-    │   ├── 005_validar_fase01_user_control_paths.py
-    │   ├── 006_validar_fase04_readonly.py
-    │   ├── 007_validar_fase05_readonly.py
-    │   ├── 008_diagnosticar_fase05.py
-    │   ├── 009_auditar_fase07_readonly.py
-    │   ├── 010_auditar_fase08_readonly.py
-    │   ├── 011_inspecionar_metadados_fase08_readonly.py
-    │   ├── 012_auditar_scopes_transitorios_readonly.py
-    │   ├── 013_diagnosticar_falha_migracao_legacy_readonly.py
-    │   ├── 014_preflight_catalogo_scopes_readonly.py
-    │   ├── 015_instalar_catalogo_scopes.py
-    │   ├── 016_auditar_runtime_politica_apps_readonly.py
-    │   ├── 017_diagnosticar_io_controller_readonly.py
-    │   ├── 018_diagnosticar_capacidade_io_readonly.py
-    │   ├── 023_auditar_scopes_process_cgroups_readonly.py
-    │   ├── 024_inspecionar_diretorios_probe_app_scope.py
-    │   └── README.md
-    ├── maintenance/
-    │   ├── 001_reparar_modo_diretorio_fase08.py
-    │   ├── 002_validar_dropin_app_scope.py
-    │   └── README.md
-    ├── 14_session_process_memory_v3.py
-    ├── 15_io_weight_diagnostics.sh
-    ├── 16_confirm-rofi-unit.sh
-    ├── rofi_test.sh
-    └── migration/
-        ├── 001_coletar_estado_cachyos_fase06.py
-        ├── 002_validar_base_python_e_oomd.py
-        ├── 003_validar_runner_setup.py
-        └── README.md
+├── tools/
+│   ├── info/
+│   ├── maintenance/
+│   ├── migration/
+│   └── diagnósticos auxiliares
+└── .github/workflows/
+    └── validate-setup.yml
 ~~~
 
-O diretório docs/ contém a especificação, o guia da implementação e um único estado consolidado em docs/stats/001_estado_consolidado_setup.md Esse arquivo é atualizado in-place em cada etapa material; o histórico de versões anteriores fica no Git. O diretório log/ contém relatórios gerados por ferramentas/scripts. O coletor 006 cria `log/info/004_fase04_validacao_somente_leitura_<timestamp>.txt` após executar compilação em memória, testes, `--status` e `--dry-run` da fase 04; ele omite stdout/stderr e dados pessoais. O diretório tools/ contém ferramentas de diagnóstico e coletores; suas ferramentas não são etapas de instalação. Coletores de informações do host ficam em tools/info/ e devem obedecer à regra estrita de privacidade descrita na seção 13. O diretório dangerous/ é uma fronteira explícita para operações potencialmente destrutivas.
+- `data/app-policy.toml` é a fonte única da política de classificação de aplicativos.
+- `src/` contém as fases Python, o runner e a biblioteca compartilhada. Os antigos entrypoints Bash comuns são stubs fail-closed/de compatibilidade. A fase 03 Btrfs permanece isolada em `dangerous/`, manual e fora do runner.
+- `docs/` contém a SPEC normativa, o guia Python e o diário técnico. Em `docs/stats/`, o arquivo 001 é a base consolidada do ciclo; os arquivos 002+ registram etapas posteriores em ordem numérica. No estado desta revisão, existem 001, 002 e 003.
+- `log/` preserva relatórios históricos: `log/info/` para coletas sanitizadas do host e `log/migration/` para validação/migração. Não reescrever relatórios para fazê-los coincidir com o estado atual.
+- `tools/info/` contém coletores read-only numerados; `tools/maintenance/` contém ferramentas de manutenção/prova com escopo explícito; `tools/migration/` contém validadores da migração; os diagnósticos auxiliares fora desses diretórios não são fases do runner.
+- `tests/` contém os testes de núcleo, fases, transações e coletores. O workflow valida compilação e suíte automatizada em Python 3.12 e 3.14.
 
 ### 3.4 Resolução de caminhos
 
@@ -543,16 +456,18 @@ As quatro exceções explícitas de scope são Dolphin, Ghostty, Kando e Kitty. 
 
 A classificação acompanha a família de nomes que o systemd cria pelos mecanismos normais de inicialização; não deve exigir cadastro aplicativo por aplicativo para reproduzir o destino graphical. O grupo default é graphical e cobre automaticamente unidades com prefixo app-, exceto quando um padrão específico do catálogo determina uma exceção.
 
-- **app-*.service:** app-.service.d/10-cachyos-app-defaults.conf aplica app-graphical.slice e ManagedOOMPreference=none. A regra já era usada e validada anteriormente.
-- **app-*.scope:** app-.scope.d/10-cachyos-app-defaults.conf aplica a mesma política graphical/none. A implementação genérica foi validada no user manager do host pelo relatório 028 de 30/12/2026 08:11 UTC, com systemd CLI 263. O resultado global foi PASS: o drop-in genérico foi carregado e aplicado a um scope app-*; o override de prefixo interativo prevaleceu com app-interactive.slice/avoid; nome fora de app- não recebeu o genérico; nome escapado foi tratado corretamente.
-- **Exceções:** padrões mais específicos continuam vencendo a regra de prefixo. Dolphin, Ghostty e Kando recebem interactive/avoid; Kitty recebe interactive/avoid porque seu nome não começa com app-. Componentes essenciais session_graphical mantêm seus mapeamentos próprios quando aplicável.
-- **Unidades fora de app-:** nomes como kitty-*.scope, uruntime-*.scope e tmux-spawn-*.scope não são capturados pela regra de scopes. Devem ser avaliados pela unidade real e pela relação com o processo pai; não criar associações por semelhança nominal.
+- **app-*.service:** `app-.service.d/10-cachyos-app-defaults.conf` aplica `app-graphical.slice` e `ManagedOOMPreference=none`. É o fallback genérico vigente para serviços com prefixo `app-`.
+- **app-*.scope:** `app-.scope.d/10-cachyos-app-defaults.conf` aplica a mesma política graphical/none. A prova temporária 028 passou no user manager (systemd CLI 263); depois, a instalação persistente foi concluída pelo fluxo da fase 08. A auditoria posterior confirmou os scopes genéricos observados em `app-graphical.slice`/none.
+- **Exceções:** padrões mais específicos continuam vencendo a regra de prefixo. Dolphin, Ghostty e Kando recebem interactive/avoid; Kitty recebe interactive/avoid porque seu nome não começa com `app-`. Componentes essenciais `session_graphical` mantêm seus mapeamentos próprios quando aplicável.
+- **Unidades fora de app-:** nomes como `kitty-*.scope`, `uruntime-*.scope` e `tmux-spawn-*.scope` não são capturados pela regra de scopes. Devem ser avaliados pela unidade real e pela relação com o processo pai; não criar associações por semelhança nominal.
 
-A prova host também confirmou a preservação dos três scopes app-* que já estavam ativos antes do reload, incluindo o estado de Slice/OOM, e preservou o drop-in legítimo 10-desktop-oomd-defaults.conf da fase 06 em app-.scope.d. A limpeza por identidade, o segundo daemon-reload e a verificação pós-limpeza passaram. Esse arquivo da fase 06 é independente do drop-in genérico de produção e jamais deve ser removido, substituído ou incorporado ao manifesto da fase 08.
+A prova temporária 028 confirmou a regra genérica, a precedência interactive/avoid, o tratamento de nomes escapados e a preservação dos scopes app-* ativos e do drop-in legítimo `10-desktop-oomd-defaults.conf` da fase 06 em `app-.scope.d`. A limpeza por identidade, o segundo daemon-reload e a verificação pós-limpeza passaram. Esse arquivo da fase 06 é independente do drop-in genérico de produção e jamais deve ser removido, substituído ou incorporado ao manifesto da fase 08.
 
-A fase 08 agora gera e valida os dois padrões genéricos. A auditoria 012 e a auditoria runtime 016 classificam serviços/scopes app-* sem override como DEFAULT_SERVICE/DEFAULT_SCOPE. O catálogo remove padrões gráficos redundantes de AppManager, Chromium e Vivaldi, mantendo somente as quatro exceções explícitas. A classificação generic_scope representa somente o fallback de política, não a identificação funcional de um aplicativo. Por isso, o coletor 023 continua investigando generic_scope como candidato sem identidade para correlacionar processos e cgroups; os dois coletores respondem perguntas diferentes. A validação host da busca por prefixo não instala, por si só, a configuração persistente: a instalação é uma etapa separada, submetida ao preflight 014, ao instalador guardado 015 e à pós-auditoria read-only 012. O plano esperado em relação ao manifesto host é CREATE=1, KEEP=12, UPDATE=1 e REMOVE=2. O registro específico de AppManager não estava no manifesto instalado e não é contado como remoção.
+**Instalação persistente concluída:** o preflight 018 aprovou CREATE=1/KEEP=12/UPDATE=1/REMOVE=2; o relatório 019 confirmou uma única chamada `sync --install`, exit code 0, daemon-reload confirmado, journal identity-v3 COMMITTED e 13 drop-ins EXACT, sem avisos de reinício de unidades carregadas. As auditorias 012/013 e a correlação 023 pós-instalação passaram. Não repetir a instalação ou a prova temporária como teste.
 
-A implementação não move retroativamente processos de unidades já carregadas. A sincronização pode executar daemon-reload e configurar drop-ins para novas instâncias; um scope que já estava ativo pode conservar a slice anterior até ser criado novamente. A instalação deve manter esta distinção explícita nos avisos e na auditoria.
+A auditoria 012 e a auditoria runtime 016 classificam serviços/scopes app-* sem override como DEFAULT_SERVICE/DEFAULT_SCOPE. O catálogo mantém quatro exceções explícitas de scope; AppManager, Chromium e Vivaldi recebem o fallback graphical/none. A classificação `generic_scope` representa somente o fallback de política, não a identificação funcional de um aplicativo. Por isso, o coletor 023 também investiga generic_scope para correlacionar processos e cgroups; os dois coletores respondem perguntas diferentes. O relatório 027 confirmou Desktop Plus e o daemon AppManager background no fallback genérico. A assinatura `--background-update` identifica o modo de inicialização do daemon, não prova download ou instalação em andamento.
+
+A regra é aplicada a novas instâncias da família. Um drop-in de unidade não move processos arbitrariamente nem substitui a necessidade de observar a unidade/cgroup real; valores de unidades já carregadas devem ser conferidos na auditoria pós-instalação. Unidades fora de `app-` não são capturadas pelo fallback e não devem ser movidas por inferência.
 
 ### 8.4 Limites e pendências de scopes
 
@@ -2340,10 +2255,10 @@ A existência de um script não significa que o runner Python o execute. Também
 | 06 — OOMD Bash | src/06_oomd_tuning.sh (stub fail-closed) | entrada antiga bloqueada; retorna erro sem alterar o host | implementação Bash removida do working tree; histórico preservado no Git |
 | 06 — OOMD Python | src/06_oomd_tuning.py | política instalada e validada | primeiro componente migrado para setup_core; manual |
 | 07 — slices de aplicativos | src/07_app_memory_slices.py (+ Bash stub) | app.slice=2 GiB; filhos 1 GiB; CPU/IO interativo=300 | Python com IdentityFileTransaction e legado FORMAT=2 estrito; CI e coleta host somente leitura aprovadas (209 testes, status/dry-run e snapshot PASS); rollback legado sem inode permanece bloqueado |
-| 08 — catálogo de apps | src/08_app_policy.py | catálogo de 11 apps/3 grupos; seis regras de scope no TOML; manifesto identity-v3 ainda COMMITTED para a geração instalada de 13 drop-ins | CLI especializado; transação identity-v3; prefixo Ghostty adicional preparado para atualização controlada a 14 drop-ins |
+| 08 — catálogo de apps | src/08_app_policy.py | catálogo TOML v1 com 12 aplicações/3 grupos, default graphical e quatro exceções explícitas de scope; manifesto identity-v3 COMMITTED e 13 drop-ins EXACT | CLI especializado e transação identity-v3; geração vigente instalada e auditada; não reinstalar para teste |
 | runner Python | src/setup.py | registry explícito das fases 01 Python, 02 Python, 04 Python, 05 Python, 06 Python, 07 e sync 08; confirmação por etapa | orquestrador atual |
 | runner Bash | src/setup.sh | stub de compatibilidade; não executa etapas | desativado |
-| 09 — sincronização de scopes | src/08_app_policy.py sync + tools/info/015_instalar_catalogo_scopes.py | instalação inicial de quatro padrões novos (13 drop-ins); regra Ghostty auditada adicionada ao TOML para atualização incremental | etapa inicial concluída; preflight/handoff próprios necessários para a nova geração identity-v3 de 14 drop-ins |
+| 09 — regra genérica de scopes | src/08_app_policy.py sync + tools/info/015_instalar_catalogo_scopes.py | regras genéricas app-.service e app-.scope instaladas; 13 drop-ins EXACT e journal identity-v3 COMMITTED; auditorias pós-instalação PASS | concluída; não repetir sync/install ou prova host como validação |
 | 10 — integração/validação dos launchers | sem instalador ou launcher paralelo | caminhos observados alinhados ao catálogo TOML + drop-ins systemd | avaliação da integração de unidades/cgroups concluída sem lacuna que justifique mudança; atalhos nativos preservados |
 
 ### 11.1 Fase 01 — session.slice
@@ -2618,11 +2533,13 @@ durante a implementação.
 
 ### 11.7 Fase 08 — catálogo especializado
 
-O `src/08_app_policy.py` preserva seu CLI especializado e o catálogo TOML v1 como fonte única da política. A sincronização nova usa `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE e journal identity-v3; o `last-transaction.json` legado é somente leitura, nunca convertido ou adotado por igualdade de conteúdo. O runner central permanece manual e com confirmação individual; a fase 08 não deve ser executada como teste.
+O `src/08_app_policy.py` preserva seu CLI especializado e o catálogo TOML v1 como fonte única da política. A sincronização usa `IdentityMutationTransaction` para CREATE/KEEP/UPDATE/REMOVE e journal identity-v3; o `last-transaction.json` legado é somente leitura, nunca convertido ou adotado por igualdade de conteúdo. O runner central permanece manual e com confirmação individual; a fase 08 não deve ser executada como teste.
 
-**Validação host read-only concluída:** após a manutenção restrita do modo do diretório privado para 0700, a coleta de 22/12/2026 compilou 65 fontes, aprovou 330 testes no Python 3.14.10, confirmou os nove drop-ins como EXACT e passou em `sync --status`, `sync --dry-run` e snapshot antes/depois. A CI #103 passou em Python 3.12 e 3.14.
+**Estado atual do catálogo:** 12 aplicações, três grupos, `default_group=graphical` e quatro exceções explícitas de scope (Dolphin, Ghostty, Kando e Kitty). A regra genérica cobre `app-*.service` e `app-*.scope`, sem exigir uma entrada individual para cada aplicação iniciada por mecanismos normais.
 
-A fotografia host anterior à migração mostrava `last-transaction.json` presente e `identity-transaction.json` ausente. Esse estado foi superado: o relatório 017 registra `last-transaction.json` ausente, manifesto `IDENTITY_V3` e journal `COMMITTED`, com `sync --status`, `sync --dry-run` e snapshot `PASS`. Os limites de medição do pós-coletor estão documentados na seção 8.31. A fase 08 não foi reinstalada nem o TOML alterado. Próximo item: revisar scopes/transientes (Kitty, Vivaldi, Chromium e demais unidades observadas) antes de qualquer alteração do catálogo.
+**Instalação persistente concluída em 30/12/2026:** preflight 018 PASS com plano CREATE=1/KEEP=12/UPDATE=1/REMOVE=2; relatório 019 PASS com uma única chamada `sync --install`, exit code 0, daemon-reload confirmado, journal identity-v3 COMMITTED, 13 drop-ins EXACT e zero avisos de reinício de unidades carregadas. A auditoria 013 e a correlação 027 posteriores passaram. O último relatório confirmou dois scopes app-* genéricos em `app-graphical.slice`/none, incluindo Desktop Plus e o daemon AppManager background; não é necessária exceção específica para repetir o default. O runtime FUSE do AppManager e TMUX continuam fora do prefixo `app-` e não devem ser movidos por inferência.
+
+Não repetir `sync --install`, prova temporária 002 ou rollback para validar a migração. A sincronização Ghostty já está incluída na geração vigente; não há handoff ou atualização Ghostty pendente.
 
 ## 12. Fase 02 — implementação Python e validação de recuperação aprovada
 
@@ -2854,7 +2771,7 @@ A Fase 09 está concluída. A prova temporária 028 passou integralmente no host
 
 **Estado após a auditoria 027 pós-instalação:** a trilha de I/O continua suspensa neste host; BFQ/IOCost estão disponíveis mas inativos e não há balanceamento proporcional efetivo. Não executar atribuição de PSI por serviço nem habilitar `IOAccounting=`; a intenção portátil `IOWeight=300` permanece para hardware compatível. A geração atual da fase 08 contém 13 drop-ins gerenciados e quatro exceções explícitas de scope (Dolphin, Ghostty, Kando e Kitty); os demais `app-*.scope` e `app-*.service` recebem graphical/none pelo padrão. A auditoria de identidade encontrou Desktop Plus e o daemon AppManager background nos dois scopes app-* genéricos; ambos estão em `app-graphical.slice`/none. O runtime FUSE AppManager continua em `app.slice` fora do prefixo `app-`; TMUX continua em `session.slice`. Nenhum aplicativo foi encerrado ou reiniciado e o contador de avisos de reinício do instalador foi zero.
 
-1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 14 drop-ins EXACT.
+1. [x] Concluir a sincronização do catálogo de scopes pelo fluxo identity-v3: relatório 019 confirma uma chamada `sync --install`, exit code 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT.
 2. [x] Auditar o runtime após a instalação: os dois relatórios 020 registram `RESULTADO_GLOBAL: PASS`, com slices, hierarquia MemoryLow, topologia OOMD e unidades catalogadas alinhadas; análise no diário consolidado.
 3. [x] Atualizar esta SPEC para eliminar instruções antigas que ainda descreviam a sincronização de scopes como pendente.
 4. [x] Executar e revisar no host a auditoria read-only de scopes não classificados. O relatório sanitizado 027 registrou quatro scopes candidatos, quatro com processos associados e cinco associações ao todo, sem falhas, ambiguidades ou mudanças no host. A correlação usa ControlGroup e /proc; nomes de unidade e rótulos comm foram exibidos apenas no terminal local. A análise das famílias observadas e a decisão de arquitetura estão em docs/stats/025_regra_generica_scopes_app.md. Nenhuma unidade, processo, cgroup, catálogo ou configuração foi controlado.
@@ -2873,7 +2790,7 @@ A Fase 09 está concluída. A prova temporária 028 passou integralmente no host
 17. [ ] **Adiado no host atual:** avaliar o alcance real e o overhead de `IOAccounting=` no user manager somente se surgir um requisito independente de contabilidade de I/O; não habilitar durante a etapa atual.
 18. [x] Validar no host a janela-alvo de 60 segundos do coletor 016 durante uso representativo: relatório `020_auditar_runtime_politica_apps_20261224T165439_050807Z.txt`, alvo 60 s e duração efetiva 60.014 ms, RESULTADO_GLOBAL PASS e CI #203 aprovada. A amostra continua sendo observação, não benchmark nem prova de desempenho sustentado.
 19. [x] Validar no host a nova telemetria de intervalos por unidade do coletor 016. O relatório `020_auditar_runtime_politica_apps_20261224T223252_443310Z.txt` foi coletado com janela-alvo de 60 s (`sample_window_ms=60011`) e envelope das varreduras por unidade de 60.262 ms. As varreduras `scope_baseline_scan`, `service_baseline_scan`, `scope_scan` e `service_scan` e `unit_metric_interval_state` retornaram PASS. Dezesseis unidades ativas allowlisted (quatro scopes e doze serviços) foram pareadas; não houve unidades novas, encerradas, recriadas, com mudança de grupo ou identidade não verificada. `memory.current` e uso de CPU tiveram deltas disponíveis em 16/16; `io.stat` ficou PASS em 4/16 e MISSING em 12/16, sem converter ausência em zero; contadores de throttling de CPU ficaram disponíveis em 4/16 e indisponíveis em 12/16. Não houve resets de contadores. `RESULTADO_GLOBAL: PASS`, topologia OOMD EXPECTED e políticas/alinhamento sem divergência. O relatório não escreveu nomes/IDs/caminhos nem dados de processos e confirma ausência de mudanças host. As CI #214 (handoff) e #215 (sincronização do relatório) passaram; o `NEXT.sh` foi removido no commit de encerramento.
-20. [x] Avaliar e validar a integração dos launchers por evidências de unidade/cgroup. Dolphin/KIO: um processo Dolphin e cinco workers KIO externos observados em `app-interactive.slice`, com os padrões já cadastrados. Ghostty: scope transitório inicialmente em `app.slice`/NONE foi cadastrado e sincronizado; pós-reabertura confirmou scope em `app-interactive.slice`/AVOID. Kitty e Kando foram observados alinhados em `interactive`; Vivaldi e Chromium em `graphical`. Firefox apareceu em `app-graphical.slice` dentro de um serviço coberto pela regra genérica `app-.service.d`. Rofi já possui template explícito `app-Hyprland-rofi@.service` em `interactive` e a entrada do catálogo registra confirmação anterior via `runapp`; as fotografias atuais com contagem zero não demonstram falha por se tratar de unidade transitória. A instalação vigente confirmou 14/14 drop-ins EXACT. Não foi identificada lacuna que justifique alterar TOML, reinstalar drop-ins, mudar launchers ou criar classificador paralelo. O comportamento de alternância SUPER+S/SUPER+SHIFT+S não foi exercitado nesta auditoria, mas não foi modificado. Registro 021.
+20. [x] Avaliar e validar a integração dos launchers por evidências de unidade/cgroup. Dolphin/KIO: um processo Dolphin e cinco workers KIO externos observados em `app-interactive.slice`, com os padrões já cadastrados. Ghostty: scope transitório inicialmente em `app.slice`/NONE foi cadastrado e sincronizado; pós-reabertura confirmou scope em `app-interactive.slice`/AVOID. Kitty e Kando foram observados alinhados em `interactive`; Vivaldi e Chromium em `graphical`. Firefox apareceu em `app-graphical.slice` dentro de um serviço coberto pela regra genérica `app-.service.d`. Rofi já possui template explícito `app-Hyprland-rofi@.service` em `interactive` e a entrada do catálogo registra confirmação anterior via `runapp`; as fotografias atuais com contagem zero não demonstram falha por se tratar de unidade transitória. A instalação vigente confirmou 13/13 drop-ins EXACT. Não foi identificada lacuna que justifique alterar TOML, reinstalar drop-ins, mudar launchers ou criar classificador paralelo. O comportamento de alternância SUPER+S/SUPER+SHIFT+S não foi exercitado nesta auditoria, mas não foi modificado. Registro 021.
 21. [x] Tornar configurável a janela do coletor runtime 016, com padrão de 300 s, limites de 60–1800 s, opção `--duration-seconds`, validação anterior às consultas host e preservação dos deltas PSI já existentes. CI #219 aprovada com 489 testes em Python 3.12 e 489 em Python 3.14, `compileall` e sintaxe Bash PASS; validação host concluída e registrada no item 19.
 22. [x] Validar no host a janela padrão de 300 s durante uso representativo normal, revisando duração efetiva, PSI `total_delta_usec`, eventos/reclaim/refault, deltas por unidade, OOMD e alinhamento. Coleta registrada em `docs/stats/004_resultado_coleta_runtime_5min_2026-12-24.md`; sem carga artificial e sem alterações de política.
 23. [x] Executar e analisar a observação contínua do coletor 020. O relatório 024 registrou 900.014 ms, 91 ciclos, pré/pós-política ALIGNED, OOMD EXPECTED e zero marcadores subjetivos; PSI I/O permaneceu alta em APP_INTERACTIVE/SESSION/APP/ROOT, enquanto PSI CPU/memória ficou baixa. A análise não identifica aplicativo responsável nem comprova lentidão percebida. Registro 008.
@@ -2886,7 +2803,8 @@ A Fase 09 está concluída. A prova temporária 028 passou integralmente no host
 28. [x] **Identificar o daemon em background do AppManager:** a nova coleta 027 de 30/12/2026 16:36:15 UTC confirmou `appmanager_background_update_mode=YES` em um processo do candidato anônimo 02, origem APPIMAGE_MOUNT, família de unidade `APP_OTHER`, prefixo APP, Slice APP_GRAPHICAL e OOM NONE. Isso confirma a assinatura de inicialização do daemon, não atualização ativa. O candidato não corresponde à família específica `appmanager` do auditor 012; o padrão teórico derivado do desktop ID `com.github.AppManager` não foi observado nesta fotografia. O fallback genérico já fornece a política correta; não inferir um scope específico a partir da assinatura.
 29. [x] **Fechar a decisão de política do AppManager:** não é necessária regra específica `app-com.github.AppManager-.scope` para o daemon observado. Na coleta 027 o daemon aparece em `APP_OTHER`/prefixo APP; a auditoria 012 contabiliza dois `generic_scope` e zero scopes da família `appmanager`. Ambos os scopes app-* genéricos estão em `app-graphical.slice`/none. O registro `appmanager` do catálogo permanece no grupo graphical com arrays explícitos vazios; não criar exceção ou mover `uruntime-fuse-AppManager`, que continua fora de `app-` em `app.slice`.
 
-30. [ ] **Avaliar responsividade após a regra genérica de app scopes:** executar o coletor read-only 020 por 900 s/10 s durante uso habitual que inclua, sem abrir programas ou criar carga apenas para teste, a mistura natural de aplicações comuns e interativas. Registrar somente marcadores voluntários 0–3 quando houver percepção de atraso/lentidão/travamento; `q` encerra cedo. Analisar PSI CPU/memória, `memory.events`, reclaim/refault, swap e a política pré/pós-coleta por slice. A amostra não mede frame time/FPS nem identifica a aplicação causadora; não usar PSI/IOAccounting para retomar a trilha de I/O sem suporte proporcional ativo.
+30. [x] **Concluir a observação de responsividade após a regra genérica de app scopes:** o relatório `024_observar_responsividade_20261230T172848_535206Z.txt` registrou 900 segundos, 91 ciclos, seis grupos fixos, zero intervalos perdidos e política alinhada antes/depois. Não houve marcadores subjetivos 0–3. PSI de CPU/memória permaneceu baixa ou nula, sem incrementos relevantes em `memory.events`, reclaim/refault ou throttling de CPU; PSI de I/O permaneceu elevada em APP e sobretudo APP_INTERACTIVE. `io.stat` MISSING em SESSION_GRAPHICAL não significa zero. A coleta não prova responsividade percebida, não identifica aplicativo causador e não justifica tuning de MemoryLow, CPU, OOMD ou I/O.
+31. [ ] **Projetar ensaio controlado de MemoryLow e systemd-oomd:** seguir `docs/stats/002_plano_ensaio_controlado_memorylow_oomd.md`. O documento é somente um desenho inicial e não autoriza execução. A próxima etapa é implementar/testar um preflight read-only para verificar se existe isolamento viável em container descartável, sem criar container, cgroup ou carga, sem baixar rootfs e sem alterar o host. Manter os cenários MemoryLow e OOMD separados; não testar em `app.slice` real. Só avançar após revisão do desenho, testes e CI, e todos os gates de segurança.
 
 ### 16.2 Saneamento dos runners e limites externos
 
@@ -2902,7 +2820,9 @@ As fases de instalação 01, 02, 04, 05, 06 e 07 possuem implementação Python 
 
 Historicamente, a instalação inicial da fase 09 gerou 13 drop-ins e a atualização Ghostty seguinte, 14. Esse estado foi superado pela implementação genérica app-*.scope: a geração vigente foi instalada em 30/12/2026 com CREATE=1/KEEP=12/UPDATE=1/REMOVE=2, 13 drop-ins EXACT e journal identity-v3 COMMITTED (relatórios 018/019). O catálogo vigente mantém quatro exceções explícitas de scope; os demais app-* usam o grupo default graphical. Não repetir `sync --install`, `sync --migrate-legacy` ou `sync --rollback` como teste.
 
-A auditoria read-only Dolphin/KIO foi concluída e está resumida no diário consolidado. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra para Dolphin. O runtime continua contando scopes não classificados sem identidade; não atribuí-los a aplicativos. Ghostty agora tem prefixo de scope comprovado e cadastrado na fonte TOML, com sincronização incremental pendente. Firefox continua sem regra específica até uma unidade real ser identificada.
+A auditoria read-only Dolphin/KIO foi concluída e está resumida no diário consolidado. O processo Dolphin foi observado no padrão de scope já cadastrado e os workers externos no template de serviço Dolphin já cadastrado; ambos permaneceram em `app-interactive.slice`. A ausência de relação direta de PPID não invalida a classificação por unidade/cgroup, e a auditoria não comprova enforcement de I/O. Não foi necessária nova regra para Dolphin.
+
+A regra genérica `app-*.service` e `app-*.scope` está instalada e auditada. Ghostty tem seu prefixo de scope registrado como exceção interactive e incluído na geração identity-v3 COMMITTED; não há sincronização Ghostty pendente. Firefox não precisa de regra individual para unidades `app-*`: recebe graphical/none pelo fallback. O relatório 027 confirmou Desktop Plus e o daemon AppManager background no mesmo fallback; o sinal `--background-update` identifica o modo do daemon, não atividade de atualização. O runtime FUSE AppManager e TMUX continuam fora de `app-`; os scopes sem identidade funcional devem permanecer sem atribuição ou movimentação por inferência.
 
 A avaliação da etapa 10 foi encerrada sem alterações de launcher ou política: as evidências de unidade/cgroup disponíveis não mostraram lacuna de classificação que justifique um novo mecanismo. Preservar o comportamento nativo de Rofi, Kando, Ghostty e Kitty; não mover processos por launcher paralelo nem duplicar a lógica do catálogo em Lua. O comportamento dos atalhos Rofi não foi reexecutado/medido nesta etapa e permanece fora de qualquer alegação de validação dinâmica. Uma nova investigação só deve ser aberta diante de divergência concreta observada no host.
 
@@ -2910,19 +2830,13 @@ A fase 03 Btrfs continua deliberadamente em `src/dangerous/`, manual e fora do r
 
 ### 16.4 Avaliação de desempenho
 
-A auditoria runtime atual valida propriedades e topologia; não é benchmark. A prova genérica app-*.scope e a auditoria de identidade 023 estão concluídas. A próxima coleta é a observação pós-mudança com o coletor 020, cujo handoff usará 900 segundos e intervalo de 10 segundos. A próxima avaliação, depois da melhoria da telemetria, deve:
+A auditoria runtime valida configuração e topologia; não é benchmark. A observação pós-instalação de app-*.scope já foi concluída pelo coletor 020: 900 s, 91 ciclos, seis grupos fixos, nenhum intervalo perdido e política alinhada antes/depois. Não foram registrados marcadores subjetivos. PSI CPU/memória e os contadores de eventos/reclaim/refault não mostraram pressão relevante; PSI I/O permaneceu elevada em APP e especialmente APP_INTERACTIVE. O relatório não prova se houve lentidão percebida, não mede FPS/frame time e não identifica processo causador. Métricas hierárquicas de pai/filho não devem ser somadas; MISSING não equivale a zero.
 
-- observar PSI de memória e CPU em intervalo mais longo;
-- observar `memory.events`, reclaim/refault e swap, distinguindo contadores cumulativos de fotografias;
-- confirmar a localização efetiva dos processos relevantes por unidade/cgroup;
-- manter a auditoria Dolphin/KIO como evidência de localização e atividade dos processos; qualquer conclusão sobre enforcement de IOWeight exige mecanismo ativo e medição específica, não apenas a presença do processo em `app-interactive.slice`;
-- comparar deltas de CPU/I/O por unidade somente entre a mesma `InvocationID` e o mesmo `ControlGroup`; unidades iniciadas, encerradas ou recriadas durante a janela devem ser classificadas separadamente, e deltas ausentes nunca devem ser tratados como zero;
-- avaliar responsividade durante uso simultâneo de aplicativos comuns e interativos;
-- comparar o comportamento observado com a experiência do usuário, sem inferir que valores isolados de `memory.current` equivalem ao heap de um processo: file/page cache e anon são categorias distintas.
+Não alterar MemoryLow, CPUWeight, OOMD ou pesos de I/O com base nessa observação. A trilha de I/O continua suspensa neste host enquanto não existir balanceamento proporcional efetivo; preservar `IOWeight=300` apenas como intenção portátil condicional.
 
+**Próxima etapa de desempenho e memória:** seguir o desenho inicial de ensaio controlado descrito em `docs/stats/002_plano_ensaio_controlado_memorylow_oomd.md`. A primeira implementação prevista é um preflight read-only que verifica viabilidade e isolamento em container descartável. O plano não está autorizado para execução: não iniciar carga, container de pressão, `stress-ng`, escrita em `memory.reclaim` ou testes OOMD no `app.slice` real. MemoryLow e OOMD devem ser avaliados em cenários separados, após revisão técnica, testes automatizados, CI e gates de isolamento.
 
-
-A observação deve ocorrer durante uso habitual, idealmente enquanto a rotina normal mantém algum app comum e algum interativo em uso, sem abrir programas ou produzir carga apenas para a medição. Os marcadores 0–3 representam percepção global no momento (normal, pequeno atraso, lentidão perceptível, travamento severo); eles não identificam qual aplicação causou o evento. O relatório correlaciona esses marcadores com séries temporais de PSI CPU/memória, eventos de memória, reclaim/refault, swap e estados de política. Não é benchmark objetivo de FPS/frame time e não prova causalidade. Métricas de I/O permanecem registradas apenas como observação; não retomar atribuição/ajuste de I/O neste host enquanto BFQ/IOCost não estiverem ativos.
+Um teste controlado de `CPUWeight` sob contenção real de CPU ainda precisa de desenho próprio, com isolamento, limites, critério de aborto e aceitação de responsividade; nenhum teste desse tipo foi executado ou aprovado. A avaliação integrada de percepção do usuário sob contenção só deve ser definida após os ensaios isolados e não pode ser substituída por PSI isolada.
 
 ## 17. Como uma nova instância de IA deve continuar
 
@@ -3189,6 +3103,7 @@ oomctl --no-pager dump
 | 2.107 | 30/12/2026 | CI da preparação 52791723162 aprovada (589 testes em Python 3.12/3.14, compileall e Bash PASS); publica NEXT.sh isolado para executar somente o coletor read-only 023. Aguardar o relatório 027 antes de novos commits. |
 | 2.108 | 30/12/2026 | Analisa o relatório 027 pós-instalação: os dois scopes app-* antes fora de graphical estão alinhados em app-graphical/none; AppManager background daemon foi identificado em APP_OTHER e também recebe o default. Fecha prova/instalação e define avaliação de responsividade pós-mudança via coletor 020; CI e handoff pendentes. |
 | 2.109 | 30/12/2026 | CI #52794360358 aprova a preparação da observação de responsividade (589 testes em Python 3.12/3.14, compileall e Bash PASS); publica NEXT.sh isolado para o coletor 020, 900 s/10 s, sem alteração host/política. Aguardar relatório 024. |
+| 3.03 | 30/12/2026 | Reconcilia inventário e estado vigente com a instalação genérica app-*.scope concluída (13 drop-ins), encerra a observação pós-scopes de 900 s e alinha a continuidade ao plano 002 de ensaio MemoryLow/OOMD, ainda não autorizado para execução. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
