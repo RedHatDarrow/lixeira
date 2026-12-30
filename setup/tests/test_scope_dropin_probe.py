@@ -29,7 +29,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         }
 
         def fake_query(_systemctl: str, unit: str) -> dict[str, str]:
-            state = "loaded" if unit in {"app-graphical.slice", "app-interactive.slice"} else "not-found"
+            state = "loaded" if unit in {"app.slice", "app-graphical.slice", "app-interactive.slice"} else "not-found"
             return {"Id": unit, "LoadState": state}
 
         def fake_run(argv: list[str], **_kwargs: object) -> tuple[int, str]:
@@ -72,7 +72,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         }
 
         def fake_query(_systemctl: str, unit: str) -> dict[str, str]:
-            state = "loaded" if unit in {"app-graphical.slice", "app-interactive.slice"} else "not-found"
+            state = "loaded" if unit in {"app.slice", "app-graphical.slice", "app-interactive.slice"} else "not-found"
             return {"Id": unit, "LoadState": state}
 
         def fake_run(argv: list[str], **_kwargs: object) -> tuple[int, str]:
@@ -321,6 +321,32 @@ class AppScopeDropinProbeTests(unittest.TestCase):
                 self.assertTrue(MODULE.preservation_guards_match(
                     "/usr/bin/systemctl", snapshot, "token", should_be_loaded=False
                 ))
+
+    def test_scope_start_arguments_preserve_escaped_unit_name_and_properties(self) -> None:
+        unit = r"app-scopeprobe-escaped\x2dtoken.scope"
+        arguments = MODULE.scope_start_arguments(
+            "/usr/bin/systemd-run",
+            "/usr/bin/sleep",
+            unit,
+            extra_args=(
+                "--slice=app.slice",
+                "--property=ManagedOOMPreference=avoid",
+            ),
+        )
+        self.assertEqual(
+            arguments,
+            [
+                "/usr/bin/systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                f"--unit={unit}",
+                "--slice=app.slice",
+                "--property=ManagedOOMPreference=avoid",
+                "/usr/bin/sleep",
+                MODULE.SCOPE_SECONDS,
+            ],
+        )
 
     def test_default_app_scope_does_not_need_a_preservation_guard(self) -> None:
         from unittest.mock import patch

@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.92  
+**Versão:** 2.93  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2095,7 +2095,11 @@ O commit `f9b86d60d4c5de35f1724edb352f46b6a09d85f1` foi validado pela CI #284, e
 
 O `NEXT.sh` permanece ausente durante a revisão e será recolocado somente em um commit final isolado, que executará a prova 002 corrigida. Nenhuma configuração do host foi alterada pela CI. A regra genérica `app-.scope.d` continua inativa até a prova no host retornar PASS em todos os cenários e nos gates de preservação/limpeza.
 
-**Destino dos guards para unidades transitórias:** o relatório 028 de 30/12/2026 mostrou que um guard foi criado com identidade correta na configuração persistente do usuário, mas não apareceu em `DropInPaths`. A unidade correspondente tinha `UnitFileState=transient` e `FragmentPath` na árvore `$XDG_RUNTIME_DIR/systemd/transient`. A prova deve criar o guard dessa unidade no diretório `<unit>.scope.d` ao lado do fragmento transient, após validar que o fragmento é exatamente um filho direto da árvore runtime e que a cadeia de diretórios é segura. Para unidades não transitórias, permanece o diretório de configuração do usuário. O caminho efetivamente criado deve ser usado tanto na verificação de `DropInPaths` quanto na limpeza por device/inode; a prova jamais remove o fragmento da unidade. A regra continua fail-closed e nenhum diagnóstico de localização autoriza ignorar um guard não carregado.
+**Destino dos guards para unidades transitórias:** o relatório 028 de 30/12/2026 mostrou que um guard criado na configuração persistente do usuário não aparecia em `DropInPaths`; a unidade tinha `UnitFileState=transient` e `FragmentPath` na árvore `$XDG_RUNTIME_DIR/systemd/transient`. A prova passou a criar o guard no diretório `<unit>.scope.d` ao lado do fragmento transient, após validar que o fragmento é filho direto esperado e que a cadeia runtime é segura. Unidades não transitórias continuam usando o diretório de configuração do usuário. A execução seguinte mostrou que a mudança de destino, isoladamente, não resolve todos os casos: quatro arquivos foram criados na árvore transient, mas um guard de unidade com nome escapado continuou ausente de `DropInPaths`. Portanto, o diretório transitório permanece a localização candidata fundamentada no comportamento de unidades transitórias, mas sua suficiência para todo nome escapado ainda precisa de prova funcional; nenhum diagnóstico autoriza ignorar um guard não carregado. O caminho realmente criado é usado na verificação exata e na limpeza por device/inode; o fragmento transient nunca é removido.
+
+### 8.81 Prova isolada para nomes de unidade escapados
+
+Antes de liberar a prova genérica, a ferramenta deve iniciar um quarto scope de teste cujo ID contém a sequência literal escapada `\x2d`. Ele começa com propriedades controladas `Slice=app.slice` e `ManagedOOMPreference=avoid`, antes da criação do drop-in genérico. A ferramenta cria para esse scope um guard de unidade exata na pasta transitória validada, depois cria e recarrega os drop-ins genérico e de override. O gate exige que os caminhos exatos dos drop-ins genérico `app-.scope.d` e específico apareçam em `DropInPaths`, que a identidade device/inode do guard corresponda ao objeto criado e que Slice/OOM permaneçam nos valores iniciais. O resultado agrega apenas PASS/FAIL; o nome e o caminho do scope não entram no relatório. O scope adicional é parado apenas pela própria prova e todos os seus artefatos temporários são removidos por identidade. Se qualquer condição falhar, a prova termina em FAIL e a regra genérica de produção continua inativa.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -3147,5 +3151,7 @@ oomctl --no-pager dump
 | 2.89 | 29/12/2026 | Registra a CI #310: dois testes falharam nos dois runtimes por fixture de propriedades com `\\n` duplo e expectativas antigas do preflight 014. Corrige somente os testes para 12 aplicações, 7 scopes e 15 drop-ins desejados; CI de reteste pendente. Nenhuma mutação host. |
 | 2.90 | 29/12/2026 | Registra CI #311 aprovada após as correções dos testes AppManager: 571 testes em Python 3.12 e 571 em Python 3.14, compileall e sintaxe Bash PASS. Código e catálogo específicos estão validados; segue o handoff host transacional `sync --dry-run` → `sync --install` → auditoria 012, sem reiniciar AppManager nem ativar app-.scope global. |
 | 2.91 | 30/12/2026 | Substitui o bloqueio por scopes ativos fora de graphical/none por guards temporários exatos que preservam Slice/ManagedOOMPreference durante a prova app-.scope; adiciona limite, validação de identidade/valores, verificação de DropInPaths, limpeza por device/inode, contagem sanitizada e regressões. A regra genérica produtiva continua desligada até prova host PASS. |
+| 2.92 | 30/12/2026 | Direciona guards de unidades transient para a árvore runtime de FragmentPath e adiciona validação estrita de diretórios, identidade e limpeza por device/inode; CI #327/#328 aprovada. A execução host seguinte mostrou que a mudança de destino não resolve um caso com nome escapado, mantendo a política genérica desligada. |
+| 2.93 | 30/12/2026 | Analisa o segundo relatório 028 FAIL e acrescenta um quarto scope temporário com ID escapado `\x2d`, Slice/OOM controlados e validação simultânea dos drop-ins genérico e específico após reload. Nenhuma política de produção é alterada. |
 
 **Fim da especificação mestre do projeto setup.**

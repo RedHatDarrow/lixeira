@@ -109,6 +109,13 @@ NEGATIVE_KEYS = (
     "non_app_excludes_generic_dropin",
     "non_app_excludes_override_dropin",
 )
+ESCAPED_KEYS = (
+    "escaped_scope_active",
+    "escaped_generic_dropin_loaded",
+    "escaped_specific_dropin_loaded",
+    "escaped_slice_preserved",
+    "escaped_oom_preserved",
+)
 
 
 class ProbeFailure(RuntimeError):
@@ -971,24 +978,40 @@ def wait_for_scope(
     raise ProbeFailure("SCOPE_START_TIMEOUT")
 
 
+def scope_start_arguments(
+    systemd_run: str,
+    sleep_binary: str,
+    unit: str,
+    *,
+    extra_args: tuple[str, ...] = (),
+) -> list[str]:
+    """Build the exact argv for a temporary scope without shell escaping."""
+    return [
+        systemd_run,
+        "--user",
+        "--scope",
+        "--quiet",
+        f"--unit={unit}",
+        *extra_args,
+        sleep_binary,
+        SCOPE_SECONDS,
+    ]
+
+
 def start_scope(
     systemd_run: str,
     systemctl: str,
     sleep_binary: str,
     unit: str,
     processes: dict[str, subprocess.Popen[Any]],
+    *,
+    extra_args: tuple[str, ...] = (),
 ) -> dict[str, str]:
     try:
         process = subprocess.Popen(
-            [
-                systemd_run,
-                "--user",
-                "--scope",
-                "--quiet",
-                f"--unit={unit}",
-                sleep_binary,
-                SCOPE_SECONDS,
-            ],
+            scope_start_arguments(
+                systemd_run, sleep_binary, unit, extra_args=extra_args
+            ),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -1103,7 +1126,7 @@ def preflight() -> tuple[
         if not user_unit_path_present(paths_output, SYSTEMD_DIR):
             raise ProbeFailure("USER_UNIT_PATH_NOT_ACTIVE")
 
-        for slice_unit in ("app-graphical.slice", "app-interactive.slice"):
+        for slice_unit in ("app.slice", "app-graphical.slice", "app-interactive.slice"):
             properties = query_unit(systemctl, slice_unit)
             if properties.get("Id") != slice_unit or properties.get("LoadState") != "loaded":
                 raise ProbeFailure("TARGET_SLICE_UNAVAILABLE")
@@ -1113,6 +1136,7 @@ def preflight() -> tuple[
             f"app-scopeprobe-generic-{token}.scope",
             f"app-scopeprobe-interactive-{token}.scope",
             f"scopeprobe-control-{token}.scope",
+            f"app-scopeprobe-escaped\\x2d{token}.scope",
         )
         for unit in units:
             properties = query_unit(systemctl, unit)
@@ -1120,12 +1144,17 @@ def preflight() -> tuple[
                 raise ProbeFailure("PROBE_UNIT_NAME_COLLISION")
 
         generic_directory_snapshot = inspect_generic_scope_directory()
-        directories = (
+        directories = [
             SYSTEMD_DIR / "app-scopeprobe-.scope.d",
             SYSTEMD_DIR / "app-scopeprobe-generic-.scope.d",
             OVERRIDE_DIR,
             *(SYSTEMD_DIR / f"{unit}.d" for unit in units),
-        )
+        ]
+        runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime_raw:
+            directories.append(
+                Path(runtime_raw) / "systemd" / "transient" / f"{units[3]}.d"
+            )
         for directory in directories:
             directory_state(directory)
 
@@ -1228,6 +1257,11 @@ def main() -> int:
         "non_app_scope_active": "NOT_RUN",
         "non_app_excludes_generic_dropin": "NOT_RUN",
         "non_app_excludes_override_dropin": "NOT_RUN",
+        "escaped_scope_active": "NOT_RUN",
+        "escaped_generic_dropin_loaded": "NOT_RUN",
+        "escaped_specific_dropin_loaded": "NOT_RUN",
+        "escaped_slice_preserved": "NOT_RUN",
+        "escaped_oom_preserved": "NOT_RUN",
         "probe_scopes_stopped": "NOT_REQUIRED",
         "temporary_dropins_removed": "NOT_REQUIRED",
         "probe_directories_removed": "NOT_REQUIRED",
@@ -1241,6 +1275,7 @@ def main() -> int:
     systemctl = ""
     error_code = "NONE"
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
+    escaped_snapshot: dict[str, tuple[str, str, str]] = {}
     systemd_cli_major: int | None = None
     managed_oomd_snapshot: GenericScopeDirectorySnapshot | None = None
     guard_count = 0
@@ -1265,13 +1300,15 @@ def main() -> int:
             f"app-scopeprobe-generic-{token}.scope",
             f"app-scopeprobe-interactive-{token}.scope",
             f"scopeprobe-control-{token}.scope",
+            f"app-scopeprobe-escaped\\x2d{token}.scope",
         )
         statuses["preflight"] = "PASS"
         statuses["existing_app_scopes_snapshot"] = "PASS"
         statuses["managed_oomd_dropin_preflight"] = "PASS"
 
-        print("A prova criará drop-ins temporários, executará três scopes sleep de curta duração e fará daemon-reload.")
+        print("A prova criará drop-ins temporários, executará quatro scopes sleep de curta duração e fará daemon-reload.")
         print("Scopes app-* ativos fora do padrão receberão guards temporários na unidade exata.")
+    print("Um scope de controle com nome escapado valida a descoberta genérica e específica.")
         print("Os guards preservam Slice e ManagedOOMPreference atuais; nenhum aplicativo será encerrado.")
         print("Não abra nem feche aplicativos durante o teste.")
 
@@ -1283,6 +1320,36 @@ def main() -> int:
             f"Scopes app-* ativos: {len(existing_snapshot)}; "
             f"guards temporários exatos: {guard_count}."
         )
+
+        escaped_properties = start_scope(
+            systemd_run,
+            systemctl,
+            sleep_binary,
+            units[3],
+            processes,
+            extra_args=(
+                "--slice=app.slice",
+                "--property=ManagedOOMPreference=avoid",
+            ),
+        )
+        statuses["escaped_scope_active"] = (
+            "PASS" if escaped_properties.get("ActiveState") == "active" else "FAIL"
+        )
+        if statuses["escaped_scope_active"] != "PASS":
+            raise ProbeFailure("ESCAPED_SCOPE_NOT_ACTIVE")
+        if escaped_properties.get("Slice") != "app.slice":
+            statuses["escaped_slice_preserved"] = "FAIL"
+            raise ProbeFailure("ESCAPED_SCOPE_BASELINE_SLICE_MISMATCH")
+        if escaped_properties.get("ManagedOOMPreference") != "avoid":
+            statuses["escaped_oom_preserved"] = "FAIL"
+            raise ProbeFailure("ESCAPED_SCOPE_BASELINE_OOM_MISMATCH")
+
+        escaped_snapshot = {units[3]: ("active", "app.slice", "avoid")}
+        escaped_guard_count = create_scope_preservation_guards(
+            systemctl, escaped_snapshot, token, created_files, created_directories
+        )
+        if escaped_guard_count != 1:
+            raise ProbeFailure("ESCAPED_SCOPE_GUARD_NOT_CREATED")
 
         ensure_probe_directory(GENERIC_DIR, created_directories)
         ensure_probe_directory(OVERRIDE_DIR, created_directories)
@@ -1316,14 +1383,61 @@ def main() -> int:
             raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_AFTER_RELOAD")
         statuses["managed_oomd_dropin_preserved_after_reload"] = "PASS"
 
+        escaped_error_code = "NONE"
+        try:
+            escaped_current = query_unit(systemctl, units[3])
+            escaped_path = expected_guard_file_path(units[3], token, created_files)
+            escaped_file_matches = (
+                escaped_path is not None
+                and guard_file_identity_state(escaped_path, created_files) == "MATCH"
+            )
+            escaped_dropins = _dropin_set(escaped_current)
+            escaped_generic_loaded = str(generic_path) in escaped_dropins
+            escaped_specific_loaded = (
+                escaped_path is not None and str(escaped_path) in escaped_dropins
+            )
+            statuses["escaped_scope_active"] = (
+                "PASS"
+                if escaped_current.get("Id") == units[3]
+                and escaped_current.get("ActiveState") == "active"
+                else "FAIL"
+            )
+            statuses["escaped_generic_dropin_loaded"] = (
+                "PASS" if escaped_generic_loaded else "FAIL"
+            )
+            statuses["escaped_specific_dropin_loaded"] = (
+                "PASS" if escaped_file_matches and escaped_specific_loaded else "FAIL"
+            )
+            statuses["escaped_slice_preserved"] = (
+                "PASS" if escaped_current.get("Slice") == "app.slice" else "FAIL"
+            )
+            statuses["escaped_oom_preserved"] = (
+                "PASS"
+                if escaped_current.get("ManagedOOMPreference") == "avoid"
+                else "FAIL"
+            )
+            if statuses["escaped_generic_dropin_loaded"] != "PASS":
+                escaped_error_code = "ESCAPED_SCOPE_GENERIC_DROPIN_MISSING"
+            elif statuses["escaped_specific_dropin_loaded"] != "PASS":
+                escaped_error_code = "ESCAPED_SCOPE_GUARD_DROPIN_PATH_MISSING"
+            elif any(statuses[key] != "PASS" for key in ESCAPED_KEYS):
+                escaped_error_code = "ESCAPED_SCOPE_PROPERTIES_CHANGED"
+        except ProbeFailure:
+            for key in ESCAPED_KEYS:
+                statuses[key] = "FAIL"
+            escaped_error_code = "ESCAPED_SCOPE_QUERY_FAILED"
+
         guards_match, guard_diagnostics, guard_error_code = preservation_guards_diagnostics(
             systemctl, existing_snapshot, token, should_be_loaded=True,
             created_files=created_files,
         )
+        statuses["existing_app_scope_guards_loaded"] = (
+            "PASS" if guards_match else "FAIL"
+        )
+        if escaped_error_code != "NONE":
+            raise ProbeFailure(escaped_error_code)
         if not guards_match:
-            statuses["existing_app_scope_guards_loaded"] = "FAIL"
             raise ProbeFailure(guard_error_code)
-        statuses["existing_app_scope_guards_loaded"] = "PASS"
         if not snapshot_unchanged(systemctl, existing_snapshot, set(units)):
             statuses["existing_app_scopes_preserved_after_reload"] = "FAIL"
             raise ProbeFailure("EXISTING_APP_SCOPE_PROPERTIES_CHANGED")
@@ -1455,7 +1569,7 @@ def main() -> int:
         "managed_oomd_dropin_preflight",
         "managed_oomd_dropin_preserved_after_reload",
         "managed_oomd_dropin_preserved_after_cleanup",
-    ) + GENERIC_KEYS + OVERRIDE_KEYS + NEGATIVE_KEYS
+    ) + GENERIC_KEYS + OVERRIDE_KEYS + NEGATIVE_KEYS + ESCAPED_KEYS
     checks_passed = all(statuses[key] == "PASS" for key in required_keys)
     cleanup_passed = all(
         statuses[key] in {"PASS", "NOT_REQUIRED"}
