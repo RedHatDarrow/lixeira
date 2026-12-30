@@ -32,6 +32,7 @@ def make_process(
     comm: str = "demo-app",
     starttime: int = 100,
     executable_target: str | None = None,
+    argv: tuple[str, ...] | None = ("/usr/bin/demo",),
 ) -> Path:
     directory = root / str(pid)
     directory.mkdir()
@@ -40,6 +41,10 @@ def make_process(
     (directory / "cgroup").write_text("0::" + cgroup + "\n", encoding="ascii")
     if executable_target is not None:
         (directory / "exe").symlink_to(executable_target)
+    if argv is not None:
+        (directory / "cmdline").write_bytes(
+            b"\\0".join(argument.encode("utf-8") for argument in argv) + b"\\0"
+        )
     return directory
 
 
@@ -99,6 +104,91 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
                 self.assertEqual(MODULE.executable_origin_code("PASS", target), expected)
         self.assertEqual(MODULE.executable_origin_code("PERMISSION_DENIED", ""), "UNAVAILABLE")
         self.assertEqual(MODULE.executable_origin_code("INVALID", ""), "INVALID")
+
+    def test_background_update_mode_matches_only_exact_two_argument_signature(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            process = make_process(
+                root, 480,
+                "/" + "/".join((*MODULE.PROC_AUDIT.user_cgroup_root(os.getuid()), "app.slice", "test.scope")),
+                argv=("/home/private/AppManager.AppImage", "--background-update"),
+            )
+            fd = os.open(process, MODULE.DIR_FLAGS)
+            try:
+                self.assertEqual(MODULE.read_proc_background_update_mode(fd), ("PASS", True))
+            finally:
+                os.close(fd)
+
+            (process / "cmdline").write_bytes(
+                b"/usr/bin/editor\\0--background-update\\0extra-private-value\\0"
+            )
+            fd = os.open(process, MODULE.DIR_FLAGS)
+            try:
+                self.assertEqual(MODULE.read_proc_background_update_mode(fd), ("PASS", False))
+            finally:
+                os.close(fd)
+
+    def test_background_update_mode_rejects_malformed_or_unbounded_argv0(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            process = make_process(root, 481, "/test.scope", argv=None)
+            (process / "cmdline").write_bytes(b"/usr/bin/app\\0--background-update")
+            fd = os.open(process, MODULE.DIR_FLAGS)
+            try:
+                self.assertEqual(MODULE.read_proc_background_update_mode(fd), ("INVALID", False))
+            finally:
+                os.close(fd)
+
+            (process / "cmdline").write_bytes(
+                (b"x" * (MODULE.MAX_COMMAND_LINE_ARG0_BYTES + 1)) + b"\\0--background-update\\0"
+            )
+            fd = os.open(process, MODULE.DIR_FLAGS)
+            try:
+                self.assertEqual(MODULE.read_proc_background_update_mode(fd), ("INVALID", False))
+            finally:
+                os.close(fd)
+
+    def test_proc_scan_identifies_appmanager_background_update_mode_without_persisting_argv(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            uid = os.getuid()
+            unit = "app-private-app-123.scope"
+            group = (*MODULE.PROC_AUDIT.user_cgroup_root(uid), "app.slice", unit)
+            candidate = MODULE.ScopeCandidate(unit, group, "READY", "APP", "NONE", "app.slice")
+            process_path = "/home/private/AppManager.AppImage"
+            private_token = "private-token"
+            target = f"/tmp/.mount_AppManager-{private_token}/usr/bin/AppManager (deleted)"
+            make_process(
+                root, 482, "/" + "/".join(group),
+                executable_target=target,
+                argv=(process_path, "--background-update"),
+            )
+            stats, observations, state = MODULE.scan_proc_once([candidate], root, uid)
+
+        self.assertEqual(state, "PASS")
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0].background_update_code, "YES")
+        rendered = "\\n".join(MODULE.render_candidate_details([candidate], observations))
+        self.assertIn("appmanager_background_update_mode=YES:1", rendered)
+        for private_value in (process_path, private_token, "--background-update"):
+            self.assertNotIn(private_value, rendered)
+
+    def test_background_update_mode_change_during_snapshot_is_unverified(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            uid = os.getuid()
+            unit = "app-private-app-123.scope"
+            group = (*MODULE.PROC_AUDIT.user_cgroup_root(uid), "app.slice", unit)
+            candidate = MODULE.ScopeCandidate(unit, group, "READY", "APP", "NONE", "app.slice")
+            make_process(root, 483, "/" + "/".join(group))
+            with patch.object(MODULE, "read_proc_background_update_mode", side_effect=[
+                ("PASS", False), ("PASS", True),
+            ]):
+                stats, observations, state = MODULE.scan_proc_once([candidate], root, uid)
+
+        self.assertEqual(state, "PASS")
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0].background_update_code, "UNVERIFIED")
 
     def test_control_group_must_be_under_exact_user_root_and_end_in_unit(self):
         uid = os.getuid()
@@ -360,6 +450,11 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
             "APPIMAGE_MOUNT=0,APPIMAGE_FILE=0,OTHER=0,UNAVAILABLE=1,UNVERIFIED=0,INVALID=0",
             report,
         )
+        self.assertIn(
+            "proc_appmanager_background_update_mode_distribution: "
+            "YES=0,NO=0,UNAVAILABLE=1,UNVERIFIED=0,INVALID=0",
+            report,
+        )
         self.assertIn("scope_policy_slice_distribution: APP=1", report)
         self.assertIn("scope_policy_oom_distribution: NONE=1", report)
         self.assertIn("scope_app_prefix_total: 1", report)
@@ -367,12 +462,16 @@ class UnknownScopeProcCgroupCollectorTests(unittest.TestCase):
         self.assertIn(
             "scope_candidate_01: family=APP_OTHER,prefix=APP,query=READY,slice=APP,oom=NONE,processes=1,"
             "executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:0,"
-            "APPIMAGE_FILE:0,OTHER:0,UNAVAILABLE:1,UNVERIFIED:0,INVALID:0",
+            "APPIMAGE_FILE:0,OTHER:0,UNAVAILABLE:1,UNVERIFIED:0,INVALID:0,"
+            "appmanager_background_update_mode=YES:0,NO:0,UNAVAILABLE:1,UNVERIFIED:0,INVALID:0",
             report,
         )
         self.assertIn("unit_family_codes_persisted_as_fixed_categories: YES", report)
         self.assertIn("process_executable_paths_or_names_written: NO", report)
         self.assertIn("process_executable_origins_persisted_as_fixed_buckets: YES", report)
+        self.assertIn("appmanager_background_update_mode_persisted_as_fixed_buckets: YES", report)
+        self.assertIn("raw_command_line_contents_written: NO", report)
+        self.assertNotIn("--background-update", report)
         self.assertIn("RESULTADO_GLOBAL: PASS", report)
         for private_value in ("987654", "123456", "private-app", private_unit, "user-1000", "/user.slice", "ControlGroup="):
             self.assertNotIn(private_value, report)

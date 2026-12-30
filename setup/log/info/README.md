@@ -365,3 +365,8 @@ A revisão da prova 002 foi aprovada na CI #284 (execução 52615184592): Python
 
 
 A revisão do relatório `027_auditar_scopes_process_cgroups_<timestamp>.txt` também agrega a origem executável dos processos associados por buckets fixos. O coletor lê duas vezes apenas o alvo do symlink `/proc/PID/exe` para verificar estabilidade e classificar AppImage update tool (basename allowlisted), mountpoint AppManager/AppImage, arquivo `.AppImage`, OTHER, UNAVAILABLE, UNVERIFIED ou INVALID. Nenhum alvo, caminho ou basename é persistido. As categorias de mount indicam origem de execução, não prova de atualização em andamento. O relatório mantém ordinais por candidato e não requer saída de terminal.
+
+
+Relatório 027 (30/12/2026 01:32:38 UTC): PASS, 9 scopes enumerados, quatro candidatos desconhecidos com consulta/política disponíveis e cinco associações de processos sem falhas de leitura/identidade/cgroup. DESKTOP_PLUS/APP em Slice OTHER e APP_OTHER/APP em app.slice tinham um processo cada, ambos APPIMAGE_MOUNT e OOM NONE. APP_MANAGER_FUSE_RUNTIME em app.slice tinha um processo OTHER. Distribuição global: APPIMAGE_MOUNT=2, OTHER=2, UNAVAILABLE=1; APPIMAGE_UPDATE_TOOL=0 e APPMANAGER_APPIMAGE_MOUNT=0. Dois scopes app-* continuam fora de app-graphical.slice; não há fundamento para ativar a regra genérica.
+
+O código upstream do AppManager confirma o daemon persistente com invocação exata <programa> --background-update. O coletor 023 será ampliado para comparar somente essa assinatura, por leitura minimizada e dupla de cmdline, sem persistir linha de comando, argv, caminhos ou argumentos. YES identifica o modo do daemon, não download/instalação em andamento. Nenhum TOML/drop-in/política foi alterado; a prova app-.scope permanece suspensa.

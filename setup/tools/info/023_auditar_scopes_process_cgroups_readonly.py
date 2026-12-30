@@ -26,6 +26,8 @@ MAX_SCOPE_CANDIDATES = 128
 MAX_PROC_ENTRIES = 32768
 MAX_PROC_FILE_BYTES = 8192
 MAX_EXECUTABLE_LINK_BYTES = 8192
+MAX_COMMAND_LINE_ARG0_BYTES = 8192
+BACKGROUND_UPDATE_FLAG = b"--background-update"
 
 DIR_FLAGS = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
 UNIT_COMPONENT_RE = re.compile(r"(?:[A-Za-z0-9_.:@-]|\\x[0-9A-Fa-f]{2})+\.scope\Z")
@@ -71,6 +73,7 @@ EXECUTABLE_BUCKETS = (
     "UNVERIFIED",
     "INVALID",
 )
+BACKGROUND_UPDATE_BUCKETS = ("YES", "NO", "UNAVAILABLE", "UNVERIFIED", "INVALID")
 APPIMAGE_UPDATE_EXECUTABLES = frozenset({"appimageupdate", "appimageupdatetool"})
 
 
@@ -99,6 +102,7 @@ class ProcessAssociation:
     starttime: int
     unit: str
     executable_code: str = "UNAVAILABLE"
+    background_update_code: str = "UNAVAILABLE"
 
 
 def load_collector(path: Path, module_name: str) -> Any:
@@ -313,6 +317,66 @@ def read_proc_executable_target(pid_fd: int) -> tuple[str, str]:
     ):
         return "INVALID", ""
     return "PASS", target
+
+
+def read_proc_background_update_mode(pid_fd: int) -> tuple[str, bool]:
+    """Check only AppManager's exact two-argument daemon signature; never retain argv."""
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open("cmdline", flags, dir_fd=pid_fd)
+    except FileNotFoundError:
+        return "MISSING", False
+    except PermissionError:
+        return "PERMISSION_DENIED", False
+    except OSError:
+        return "UNAVAILABLE", False
+
+    try:
+        # Skip argv[0] byte-by-byte: its path may contain private information.
+        argv0_length = 0
+        while argv0_length <= MAX_COMMAND_LINE_ARG0_BYTES:
+            chunk = os.read(fd, 1)
+            if chunk == b"":
+                return "INVALID", False
+            if chunk == b"\\0":
+                break
+            argv0_length += 1
+        if chunk != b"\\0" or argv0_length == 0 or argv0_length > MAX_COMMAND_LINE_ARG0_BYTES:
+            return "INVALID", False
+
+        # Read only argv[1], bounded by the allowlisted flag length.
+        second_argument = bytearray()
+        while len(second_argument) <= len(BACKGROUND_UPDATE_FLAG):
+            chunk = os.read(fd, 1)
+            if chunk == b"":
+                return "INVALID", False
+            if chunk == b"\\0":
+                break
+            second_argument.extend(chunk)
+        if chunk != b"\\0":
+            return "PASS", False
+        if bytes(second_argument) != BACKGROUND_UPDATE_FLAG:
+            return "PASS", False
+
+        # AppManager's daemon command has exactly two arguments. Peek one byte
+        # only; do not read or retain any subsequent argument.
+        return "PASS", os.read(fd, 1) == b""
+    except OSError:
+        return "UNAVAILABLE", False
+    finally:
+        os.close(fd)
+
+
+def background_update_mode_code(
+    before_state: str, before_match: bool, after_state: str, after_match: bool
+) -> str:
+    if "INVALID" in {before_state, after_state}:
+        return "INVALID"
+    if before_state != "PASS" or after_state != "PASS":
+        return "UNAVAILABLE"
+    if before_match != after_match:
+        return "UNVERIFIED"
+    return "YES" if before_match else "NO"
 
 
 def executable_origin_code(state: str, target: str) -> str:
@@ -581,12 +645,14 @@ def scan_proc_once(
                     else:
                         stats["proc_matching_process_stat_invalid_total"] += 1
                     continue
+                background_before_state, background_before_match = read_proc_background_update_mode(pid_fd)
                 executable_before_state, executable_before_target = read_proc_executable_target(pid_fd)
                 after_cgroup_state, after_cgroup_text = PROC_AUDIT.read_proc_file(pid_fd, "cgroup")
                 after_parts = PROC_AUDIT.parse_proc_cgroup(after_cgroup_text) if after_cgroup_state == "PASS" else None
                 after_state, after_text = PROC_AUDIT.read_proc_file(pid_fd, "stat")
                 after = PROC_AUDIT.parse_proc_stat(after_text, pid) if after_state == "PASS" else None
                 executable_after_state, executable_after_target = read_proc_executable_target(pid_fd)
+                background_after_state, background_after_match = read_proc_background_update_mode(pid_fd)
                 if after is None or after["starttime"] != before["starttime"]:
                     stats["proc_matching_process_identity_changed_total"] += 1
                     continue
@@ -608,6 +674,10 @@ def scan_proc_once(
                         starttime=int(before["starttime"]),
                         unit=item.unit,
                         executable_code=executable_code,
+                        background_update_code=background_update_mode_code(
+                            background_before_state, background_before_match,
+                            background_after_state, background_after_match,
+                        ),
                     )
                 )
                 stats["proc_matching_processes_total"] += 1
@@ -678,10 +748,15 @@ def render_candidate_details(
     """Link anonymous candidate ordinals to fixed family/policy/process buckets."""
     process_counts: dict[str, set[tuple[int, int]]] = {}
     executable_counts: dict[str, dict[str, int]] = {}
+    background_update_counts: dict[str, dict[str, int]] = {}
     for item in observations:
         process_counts.setdefault(item.unit, set()).add((item.pid, item.starttime))
         counts = executable_counts.setdefault(item.unit, {bucket: 0 for bucket in EXECUTABLE_BUCKETS})
         counts[item.executable_code] += 1
+        mode_counts = background_update_counts.setdefault(
+            item.unit, {bucket: 0 for bucket in BACKGROUND_UPDATE_BUCKETS}
+        )
+        mode_counts[item.background_update_code] += 1
     lines = [f"scope_candidate_details_total: {len(candidates)}"]
     for index, item in enumerate(candidates, start=1):
         has_policy = item.query_state in POLICY_QUERY_STATES
@@ -696,6 +771,11 @@ def render_candidate_details(
             "executables=" + ",".join(
                 f"{bucket}:{executable_counts.get(item.unit, {}).get(bucket, 0)}"
                 for bucket in EXECUTABLE_BUCKETS
+            )
+            + ",appmanager_background_update_mode="
+            + ",".join(
+                f"{bucket}:{background_update_counts.get(item.unit, {}).get(bucket, 0)}"
+                for bucket in BACKGROUND_UPDATE_BUCKETS
             )
         )
     return lines
@@ -715,8 +795,10 @@ def render_report(
     association = association_summary(candidates, observations)
     policy = scope_policy_summary(candidates)
     executable_distribution = {bucket: 0 for bucket in EXECUTABLE_BUCKETS}
+    background_update_distribution = {bucket: 0 for bucket in BACKGROUND_UPDATE_BUCKETS}
     for observation in observations:
         executable_distribution[observation.executable_code] += 1
+        background_update_distribution[observation.background_update_code] += 1
     complete = (
         environment_state_value == "READY"
         and scope_list_state == "PASS"
@@ -767,6 +849,9 @@ def render_report(
         "proc_executable_origin_distribution: " + ",".join(
             f"{bucket}={executable_distribution[bucket]}" for bucket in EXECUTABLE_BUCKETS
         ),
+        "proc_appmanager_background_update_mode_distribution: " + ",".join(
+            f"{bucket}={background_update_distribution[bucket]}" for bucket in BACKGROUND_UPDATE_BUCKETS
+        ),
         "",
         "PRIVACIDADE E ESCOPO",
         "unit_names_written: NO",
@@ -778,6 +863,8 @@ def render_report(
         "pids_ppids_or_starttimes_written: NO",
         "control_group_paths_or_user_ids_written: NO",
         "command_lines_or_environment_written: NO",
+        "raw_command_line_contents_written: NO",
+        "appmanager_background_update_mode_persisted_as_fixed_buckets: YES",
         "raw_systemctl_or_proc_contents_written: NO",
         "raw_slice_names_or_oom_values_written: NO",
         "effective_policy_values_persisted_as_fixed_buckets: YES",
@@ -791,6 +878,8 @@ def render_report(
         "- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.",
         "- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.",
         "- O alvo de /proc/PID/exe é lido duas vezes somente para classificar a origem executável em categorias fixas; caminho e basename nunca são persistidos.",
+        "- /proc/PID/cmdline é inspecionado duas vezes com leitura limitada: argv[0] é descartado byte a byte, apenas argv[1] é comparado com --background-update e só um byte adicional é consultado para rejeitar argumentos extras; nenhum argumento bruto é guardado.",
+        "- appmanager_background_update_mode=YES identifica a assinatura de execução do daemon AppManager na fotografia, não uma atualização ativa. O daemon pode estar aguardando o próximo intervalo ou operando em modo apenas de notificação.",
         "- APPIMAGE_MOUNT/APPMANAGER_APPIMAGE_MOUNT identificam execução sob um mountpoint AppImage; APPIMAGE_UPDATE_TOOL exige basename presente na allowlist. Nenhuma categoria prova que uma atualização estava em andamento.",
         "- Cada candidato é identificado no relatório por ordinal local à coleta e família/prefixo allowlisted, sem nome dinâmico.",
         "- Família, estado da consulta, Slice/OOM categorizados e quantidade de processos ficam vinculados ao mesmo ordinal.",
