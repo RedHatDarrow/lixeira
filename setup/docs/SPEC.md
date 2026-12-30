@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.93  
+**Versão:** 2.94  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2101,6 +2101,10 @@ O `NEXT.sh` permanece ausente durante a revisão e será recolocado somente em u
 
 Antes de liberar a prova genérica, a ferramenta deve iniciar um quarto scope de teste cujo ID contém a sequência literal escapada `\x2d`. Ele começa com propriedades controladas `Slice=app.slice` e `ManagedOOMPreference=avoid`, antes da criação do drop-in genérico. A ferramenta cria para esse scope um guard de unidade exata na pasta transitória validada, depois cria e recarrega os drop-ins genérico e de override. O gate exige que os caminhos exatos dos drop-ins genérico `app-.scope.d` e específico apareçam em `DropInPaths`, que a identidade device/inode do guard corresponda ao objeto criado e que Slice/OOM permaneçam nos valores iniciais. O resultado agrega apenas PASS/FAIL; o nome e o caminho do scope não entram no relatório. O scope adicional é parado apenas pela própria prova e todos os seus artefatos temporários são removidos por identidade. Se qualquer condição falhar, a prova termina em FAIL e a regra genérica de produção continua inativa.
 
+### 8.82 Correção de sintaxe da prova isolada
+
+A CI #329 (execução `52694153878`) não chegou a executar a suíte: os dois jobs (Python 3.12 e Python 3.14) pararam no `compileall` porque uma linha `print` do novo bloco `try` ficou com indentação incompatível. A linha foi alinhada ao bloco, e a variável local não utilizada foi removida. Esta correção não altera o comportamento da prova nem as políticas do host. O `NEXT.sh` permanece ausente até a CI completa voltar a PASS.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -3153,5 +3157,6 @@ oomctl --no-pager dump
 | 2.91 | 30/12/2026 | Substitui o bloqueio por scopes ativos fora de graphical/none por guards temporários exatos que preservam Slice/ManagedOOMPreference durante a prova app-.scope; adiciona limite, validação de identidade/valores, verificação de DropInPaths, limpeza por device/inode, contagem sanitizada e regressões. A regra genérica produtiva continua desligada até prova host PASS. |
 | 2.92 | 30/12/2026 | Direciona guards de unidades transient para a árvore runtime de FragmentPath e adiciona validação estrita de diretórios, identidade e limpeza por device/inode; CI #327/#328 aprovada. A execução host seguinte mostrou que a mudança de destino não resolve um caso com nome escapado, mantendo a política genérica desligada. |
 | 2.93 | 30/12/2026 | Analisa o segundo relatório 028 FAIL e acrescenta um quarto scope temporário com ID escapado `\x2d`, Slice/OOM controlados e validação simultânea dos drop-ins genérico e específico após reload. Nenhuma política de produção é alterada. |
+| 2.94 | 30/12/2026 | Corrige a indentação do bloco de mensagens, removendo o erro de sintaxe identificado pela CI #329 em ambos os runtimes. Registra que a prova continua sem handoff até a CI completa aprovar a revisão. |
 
 **Fim da especificação mestre do projeto setup.**

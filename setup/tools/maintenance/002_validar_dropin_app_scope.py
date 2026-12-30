@@ -1275,7 +1275,6 @@ def main() -> int:
     systemctl = ""
     error_code = "NONE"
     existing_snapshot: dict[str, tuple[str, str, str]] = {}
-    escaped_snapshot: dict[str, tuple[str, str, str]] = {}
     systemd_cli_major: int | None = None
     managed_oomd_snapshot: GenericScopeDirectorySnapshot | None = None
     guard_count = 0
@@ -1308,7 +1307,7 @@ def main() -> int:
 
         print("A prova criará drop-ins temporários, executará quatro scopes sleep de curta duração e fará daemon-reload.")
         print("Scopes app-* ativos fora do padrão receberão guards temporários na unidade exata.")
-    print("Um scope de controle com nome escapado valida a descoberta genérica e específica.")
+        print("Um scope de controle com nome escapado valida a descoberta genérica e específica.")
         print("Os guards preservam Slice e ManagedOOMPreference atuais; nenhum aplicativo será encerrado.")
         print("Não abra nem feche aplicativos durante o teste.")
 
@@ -1344,7 +1343,6 @@ def main() -> int:
             statuses["escaped_oom_preserved"] = "FAIL"
             raise ProbeFailure("ESCAPED_SCOPE_BASELINE_OOM_MISMATCH")
 
-        escaped_snapshot = {units[3]: ("active", "app.slice", "avoid")}
         escaped_guard_count = create_scope_preservation_guards(
             systemctl, escaped_snapshot, token, created_files, created_directories
         )

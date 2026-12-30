@@ -45,3 +45,8 @@ A verificação dos guards após o primeiro `daemon-reload` registra diagnóstic
 ## CI e próximo handoff
 
 A CI #316 (execução 52669635863) aprovou a prova temporária revisada: 576 testes em Python 3.12 e 576 em Python 3.14, compileall e sintaxe Bash PASS. O NEXT.sh, ausente durante a validação, será publicado como commit isolado e executará somente a prova 002. A regra genérica de produção continua inativa até um relatório 028 integralmente PASS.
+
+
+## Correção da CI #329 — prova com nome escapado
+
+A CI #329 (execução `52694153878`) identificou uma linha `print` com indentação incorreta no bloco `try`, impedindo o `compileall` em Python 3.12 e 3.14. A indentação foi corrigida e a variável local sem uso removida. O controle escapado e todos os gates continuam obrigatórios. O `NEXT.sh` permanece ausente até a CI completa aprovar a revisão corrigida.
