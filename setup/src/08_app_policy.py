@@ -162,7 +162,7 @@ def toml_string(value: str) -> str:
 def render_catalog(data: dict[str, Any]) -> str:
     lines = [
         "# Application placement policy — source of truth.",
-        "# Edit with ./app-policy.py or edit this TOML and run sync --dry-run.",
+        "# The default_group creates generic drop-ins for app-*.service and app-*.scope.",
         "# Generated systemd drop-ins must not be edited manually.",
         "",
         f"version = {CATALOG_VERSION}",
@@ -488,20 +488,19 @@ def sample_unit_for_pattern(pattern: str, kind: str) -> str:
 
 
 def needs_specific_default_override(
-    pattern: str, patterns: list[tuple[str, str, str]], default_group: str
+    pattern: str, patterns: list[tuple[str, str, str]], default_group: str, kind: str
 ) -> bool:
-    sample = sample_unit_for_pattern(pattern, "service")
-    own_score = pattern_specificity(sample, pattern, "service")
+    sample = sample_unit_for_pattern(pattern, kind)
+    own_score = pattern_specificity(sample, pattern, kind)
     if own_score is None:
         return False
-    for kind, other_pattern, other_group in patterns:
-        if kind != "service" or other_group == default_group or other_pattern == pattern:
+    for other_kind, other_pattern, other_group in patterns:
+        if other_kind != kind or other_group == default_group or other_pattern == pattern:
             continue
-        other_score = pattern_specificity(sample, other_pattern, "service")
+        other_score = pattern_specificity(sample, other_pattern, kind)
         if other_score is not None and other_score < own_score:
             return True
     return False
-
 
 def build_desired(data: dict[str, Any]) -> tuple[dict[str, str], dict[tuple[str, str], str]]:
     default_id = data["default_group"]
@@ -514,37 +513,21 @@ def build_desired(data: dict[str, Any]) -> tuple[dict[str, str], dict[tuple[str,
             catalog_patterns.append(("service", unit, app["group"]))
         for unit in app.get("scope_units", []):
             catalog_patterns.append(("scope", unit, app["group"]))
-
-    # Generic service rule: catches systemd-created app-*.service units from
-    # Hyprland/runapp, KIO, and other launchers. This exact prefix rule was
-    # experimentally confirmed on the target systemd 262 installation.
-    generic_rel = f"app-.service.d/{DEFAULT_DROPIN_BASENAME}"
-    desired[generic_rel] = policy_content("service", default_group)
-
+    for kind in ("service", "scope"):
+        desired[f"app-.{kind}.d/{DEFAULT_DROPIN_BASENAME}"] = policy_content(kind, default_group)
     for app in data["applications"]:
         group_id = app["group"]
         group = data["groups"][group_id]
-        for unit in app.get("service_units", []):
-            unit_groups[("service", unit)] = group_id
-            # Non-default groups always need a specific override. A default-group
-            # pattern also needs one when a broader non-default dash-prefix rule
-            # would otherwise capture it. These app-specific prefix rules share
-            # one basename so systemd's documented dash-prefix precedence applies.
-            generic_covers = unit.startswith("app-")
-            if (
-                group_id != default_id
-                or not generic_covers
-                or needs_specific_default_override(unit, catalog_patterns, default_id)
-            ):
-                desired[f"{unit}.d/{DROPIN_BASENAME}"] = policy_content("service", group)
-        for unit in app.get("scope_units", []):
-            unit_groups[("scope", unit)] = group_id
-            # Generic scope-prefix handling has not been tested. Generate only
-            # explicit scope/template/prefix rules listed in the catalogue.
-            desired[f"{unit}.d/{DROPIN_BASENAME}"] = policy_content("scope", group)
-
+        for kind, field in (("service", "service_units"), ("scope", "scope_units")):
+            for unit in app.get(field, []):
+                unit_groups[(kind, unit)] = group_id
+                if (
+                    group_id != default_id
+                    or not unit.startswith("app-")
+                    or needs_specific_default_override(unit, catalog_patterns, default_id, kind)
+                ):
+                    desired[f"{unit}.d/{DROPIN_BASENAME}"] = policy_content(kind, group)
     return desired, unit_groups
-
 
 def identify_pending(data: dict[str, Any]) -> list[dict[str, str]]:
     default_id = data["default_group"]
@@ -678,6 +661,15 @@ def show_unit_properties(unit: str) -> dict[str, str]:
     return props
 
 
+def parse_dropin_paths(value: str) -> list[str]:
+    """Parse systemctl's shell-quoted string-array representation fail-closed."""
+    try:
+        return shlex.split(value, comments=False, posix=True)
+    except ValueError:
+        fail("systemd returned malformed DropInPaths quoting.")
+    return []
+
+
 def validate_live_units(
     data: dict[str, Any],
     desired: dict[str, str],
@@ -686,7 +678,6 @@ def validate_live_units(
 ) -> list[str]:
     warnings: list[str] = []
     default_id = data["default_group"]
-    default_group = data["groups"][default_id]
     patterns: list[tuple[str, str, str]] = []
     for app in data["applications"]:
         group = app["group"]
@@ -698,34 +689,28 @@ def validate_live_units(
     for unit in list_user_units():
         unit_type = "service" if unit.endswith(".service") else "scope"
         match = select_matching_pattern(unit, unit_type, patterns)
-        generic_service = unit_type == "service" and unit.startswith("app-")
-        # The app-.service.d rule handles all app-*.service units. Other
-        # launcher-specific names are verified only when explicitly catalogued.
-        if match is None and not generic_service:
+        generic_app_unit = unit.startswith("app-")
+        if match is None and not generic_app_unit:
             continue
+
         group_id = match[1] if match else default_id
         expected_group = data["groups"][group_id]
-
-        # Scopes have no generic rule; only explicit scope templates/prefixes
-        # are managed and checked.
-        if unit_type == "scope" and match is None:
-            continue
         if match:
             pattern = match[0]
             specific_rel = f"{pattern}.d/{DROPIN_BASENAME}"
-            if unit_type == "service" and unit.startswith("app-") and group_id == default_id and specific_rel not in desired:
-                expected_rel = f"app-.service.d/{DEFAULT_DROPIN_BASENAME}"
+            if generic_app_unit and group_id == default_id and specific_rel not in desired:
+                expected_rel = f"app-.{unit_type}.d/{DEFAULT_DROPIN_BASENAME}"
             else:
                 expected_rel = specific_rel
         else:
-            expected_rel = f"app-.service.d/{DEFAULT_DROPIN_BASENAME}"
+            expected_rel = f"app-.{unit_type}.d/{DEFAULT_DROPIN_BASENAME}"
 
         props = show_unit_properties(unit)
         if not props.get("Id"):
             continue
         loaded_before = unit in previously_loaded
         expected_path = str(systemd_dir / expected_rel)
-        dropins = props.get("DropInPaths", "").split()
+        dropins = parse_dropin_paths(props.get("DropInPaths", ""))
         has_expected = expected_path in dropins
         values_match = (
             props.get("Slice") == expected_group["slice"]
@@ -748,7 +733,6 @@ def validate_live_units(
                 f"DropInPaths={props.get('DropInPaths')}"
             )
     return warnings
-
 
 def current_file_state(root: Path, rel: str) -> str | None:
     return safe_read_file(target_path(root, rel))
@@ -1606,7 +1590,8 @@ def sync_catalogue(
 
     info(f"Catálogo: {catalog_path}")
     info(f"Diretório systemd: {systemd_dir}")
-    info(f"Regra genérica: {systemd_dir / 'app-.service.d' / DEFAULT_DROPIN_BASENAME}")
+    info(f"Regra genérica service: {systemd_dir / 'app-.service.d' / DEFAULT_DROPIN_BASENAME}")
+    info(f"Regra genérica scope: {systemd_dir / 'app-.scope.d' / DEFAULT_DROPIN_BASENAME}")
     info(f"Drop-ins desejados: {len(desired)}")
     info(f"Aplicativos cadastrados: {len(data['applications'])}")
     if pending:
@@ -1814,7 +1799,7 @@ def mutate_catalog(args: argparse.Namespace, catalog_path: Path, state_dir: Path
             if units:
                 unit_text = ", ".join(units)
             elif app["group"] == data["default_group"]:
-                unit_text = "usa o padrão app-*.service; mapear explicitamente se gerar outro nome/scope"
+                unit_text = "usa os padrões genéricos app-*.service/app-*.scope; mapear apenas exceções e unidades fora de app-"
             else:
                 unit_text = "PENDENTE: identificar unidade systemd"
             info(f"{app['id'].ljust(width)}  {app['group'].ljust(18)}  {app['name']} — {unit_text}")

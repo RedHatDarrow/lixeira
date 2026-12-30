@@ -1215,3 +1215,12 @@ A primeira CI da inclusão AppManager falhou em dois testes nos dois runtimes. O
 O NEXT.sh isolado executará, como usuário normal, `08_app_policy.py sync --dry-run`; somente se o preflight terminar com sucesso, `sync --install`; e, após sucesso da transação, `012_auditar_scopes_transitorios_readonly.py`. Um conflito de identidade ou destino não gerenciado bloqueia a instalação. O auditor gera `log/info/013_auditar_scopes_transitorios_<timestamp>.txt`; envie somente esse relatório.
 
 O sync poderá executar `daemon-reload` do user manager. Não encerra nem reinicia AppManager. Como o daemon já está ativo, a unidade antiga pode permanecer temporariamente em `app.slice` até ser criada novamente; o auditor registrará a política efetiva e o alinhamento. Não é preciso fechar o AppManager nesta etapa. Desktop Plus, TMUX e o runtime FUSE do AppManager permanecem inalterados; `app-.scope` global continua inativa.
+
+
+## Regra genérica de scopes app-* — estado após a prova host 028
+
+A prova temporária app-.scope foi concluída em 30/12/2026 com resultado global PASS no user manager systemd do host. O relatório 028 confirma carregamento do drop-in genérico, política gráfica/none, precedência das exceções interativas, exclusão de unidades fora de app-, tratamento de nome escapado, preservação dos scopes app-* ativos e do drop-in OOMD da fase 06, além de limpeza e segundo daemon-reload aprovados.
+
+A implementação de produção usa dois defaults paralelos: app-.service.d/10-cachyos-app-defaults.conf e app-.scope.d/10-cachyos-app-defaults.conf. O catálogo mantém quatro exceções explícitas de scope: Dolphin, Ghostty, Kando e Kitty. AppManager, Chromium e Vivaldi usam o default graphical; uruntime-* e tmux-spawn-* continuam fora do prefixo app-. Kando permanece app-interactive.slice/avoid. O antigo 20-session-graphical.conf do Kando já foi removido na migração identity-v3 da fase 08 e não deve ser recriado.
+
+A sincronização ainda não foi aplicada ao host. O preflight 014 e o instalador guardado 015 exigem 12 aplicações, quatro regras específicas, 13 drop-ins desejados e o plano exato CREATE=1/KEEP=12/UPDATE=1/REMOVE=2. A remoção no host corresponde somente às regras explícitas gráficas Chromium e Vivaldi; a regra AppManager não constava do manifesto instalado. NEXT.sh permanece ausente até a CI completa aprovar esta preparação.

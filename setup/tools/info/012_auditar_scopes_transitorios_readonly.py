@@ -94,10 +94,10 @@ ACTIVE_CODES = {
 }
 LOAD_CODES = {"loaded": "LOADED", "not-found": "NOT_FOUND", "masked": "MASKED"}
 QUERY_PROPERTIES = ("Id", "LoadState", "ActiveState", "Slice", "ManagedOOMPreference")
-FAMILIES = ("appmanager", "dolphin", "ghostty", "kitty", "vivaldi", "chromium", "firefox", "kando", "rofi")
+FAMILIES = ("appmanager", "dolphin", "ghostty", "kitty", "vivaldi", "chromium", "firefox", "kando", "rofi", "generic_scope")
 SLICE_BUCKETS = ("APP", "APP_GRAPHICAL", "APP_INTERACTIVE", "SESSION", "SESSION_GRAPHICAL", "UNSET", "OTHER")
 OOM_BUCKETS = ("NONE", "AVOID", "OMIT", "UNSET", "OTHER")
-CATALOGUE_BUCKETS = ("EXPLICIT", "DEFAULT_SERVICE", "UNDECLARED", "ERROR")
+CATALOGUE_BUCKETS = ("EXPLICIT", "DEFAULT_SERVICE", "DEFAULT_SCOPE", "UNDECLARED", "ERROR")
 ALIGNMENT_BUCKETS = ("ALIGNED", "DIVERGENT", "UNDECLARED", "UNVERIFIED")
 
 
@@ -201,8 +201,12 @@ def identify_family(unit: str, unit_type: str) -> str | None:
     for family, family_patterns in patterns.items():
         if any(pattern.fullmatch(unit) for pattern in family_patterns):
             return family
+    if unit_type == "scope" and unit.startswith("app-"):
+        stem = unit[:-len(".scope")] if unit.endswith(".scope") else ""
+        valid_name = re.fullmatch(r"(?:[A-Za-z0-9:_.@-]|\\x[0-9A-Fa-f]{2})+\.scope", unit)
+        if stem.startswith("app-") and len(stem) > 4 and not stem.endswith("-") and valid_name:
+            return "generic_scope"
     return None
-
 
 def variant_code(unit: str, unit_type: str, family: str) -> str:
     """Return a fixed allowlist code; never persist a dynamic unit identifier."""
@@ -321,17 +325,14 @@ def catalogue_expectation(
     if match is not None:
         group_id = match[1]
         code = "EXPLICIT"
-    elif unit_type == "service" and unit.startswith("app-"):
+    elif unit.startswith("app-") and unit_type in {"service", "scope"}:
         group_id = catalogue.get("default_group")
-        code = "DEFAULT_SERVICE"
+        code = "DEFAULT_SERVICE" if unit_type == "service" else "DEFAULT_SCOPE"
     if group_id is None:
         return code, "UNSET", "UNSET"
     groups = catalogue.get("groups", {})
     group = groups.get(group_id, {}) if isinstance(groups, dict) else {}
-    expected_slice = group.get("slice", "")
-    expected_oom = group.get("oom_preference", "")
-    return code, slice_code(expected_slice), oom_code(expected_oom)
-
+    return code, slice_code(group.get("slice", "")), oom_code(group.get("oom_preference", ""))
 
 def observe_unit(
     unit: str,
@@ -431,6 +432,7 @@ def aggregate(observations: list[UnitObservation], unit_type: str) -> dict[str, 
             "failed": sum(item.active_state == "FAILED" for item in records),
             "catalogue_explicit": sum(item.catalogue_code == "EXPLICIT" for item in records),
             "catalogue_default_service": sum(item.catalogue_code == "DEFAULT_SERVICE" for item in records),
+            "catalogue_default_scope": sum(item.catalogue_code == "DEFAULT_SCOPE" for item in records),
             "catalogue_undeclared": sum(item.catalogue_code == "UNDECLARED" for item in records),
             "alignment_aligned": sum(item.alignment_code == "ALIGNED" for item in records),
             "alignment_divergent": sum(item.alignment_code == "DIVERGENT" for item in records),
@@ -506,6 +508,7 @@ def render_report(
         lines.append(f"scope_{family}_inactive: {counts['inactive']}")
         lines.append(f"scope_{family}_failed: {counts['failed']}")
         lines.append(f"scope_{family}_catalogue_explicit: {counts['catalogue_explicit']}")
+        lines.append(f"scope_{family}_catalogue_default: {counts['catalogue_default_scope']}")
         lines.append(f"scope_{family}_catalogue_undeclared: {counts['catalogue_undeclared']}")
         lines.append(f"scope_{family}_policy_aligned: {counts['alignment_aligned']}")
         lines.append(f"scope_{family}_policy_divergent: {counts['alignment_divergent']}")
@@ -563,7 +566,8 @@ def render_report(
         "- A coleta é uma fotografia das unidades carregadas no gerenciador do usuário neste instante.",
         "- Contagem zero significa apenas que nenhum match estava carregado nesta coleta; não prova ausência histórica.",
         "- Chromium/Firefox usam distribuições de variantes com códigos fixos; nenhum identificador dinâmico é preservado.",
-        "- Scopes sem padrão explícito no catálogo são reportados como não declarados, sem inventar política.",
+        "- Scopes app-* sem override explícito usam o grupo default_group e são contabilizados como DEFAULT_SCOPE; serviços app-* usam DEFAULT_SERVICE.",
+        "- Unidades fora de app- sem padrão explícito continuam não declaradas; nomes/IDs dinâmicos não são gravados.",
         "- Diferenças entre Slice/ManagedOOMPreference e a política do catálogo são evidência para revisão, não uma autorização para alterar o TOML.",
         "- A auditoria observa unidades systemd; não enumera processos KIO nem infere workers sem unidade allowlisted.",
         "- Unidades não reconhecidas são descartadas individualmente; somente a contagem agregada de scopes não classificados é preservada.",

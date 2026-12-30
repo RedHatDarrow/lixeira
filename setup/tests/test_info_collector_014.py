@@ -75,11 +75,11 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
 
     def test_plan_contract_requires_exact_identity_v3_action_counts(self) -> None:
         self.assertEqual(
-            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0}),
+            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 12, "UPDATE": 1, "REMOVE": 2}),
             "PASS",
         )
         self.assertEqual(
-            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 12, "UPDATE": 1, "REMOVE": 0}),
+            MODULE.plan_contract_state({"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0}),
             "REVIEW_REQUIRED",
         )
 
@@ -94,14 +94,14 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
         )
         self.assertEqual(MODULE.identity_journal_state("no journal"), "NOT_CONFIRMED")
 
-    def test_repository_catalogue_has_the_five_audited_scope_mappings(self) -> None:
+    def test_repository_catalogue_has_four_explicit_scope_exceptions_and_generic_default(self) -> None:
         state, module, catalogue = MODULE.load_catalogue()
         self.assertEqual(state, "PASS")
         mapping, desired = MODULE.validate_scope_mapping(module, catalogue)
         self.assertEqual(mapping, "PASS")
-        self.assertEqual(len(desired), 15)
+        self.assertEqual(len(desired), 13)
         self.assertEqual(len(catalogue["applications"]), 12)
-        self.assertEqual(sum(len(app.get("scope_units", [])) for app in catalogue["applications"]), 7)
+        self.assertEqual(sum(len(app.get("scope_units", [])) for app in catalogue["applications"]), 4)
 
     def test_snapshot_detects_regular_file_changes(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -133,16 +133,16 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             identity_state="COMMITTED",
             status_state="PASS",
             dry_run_state="PASS",
-            action_counts={"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0},
+            action_counts={"CREATE": 1, "KEEP": 12, "UPDATE": 1, "REMOVE": 2},
             plan_state="PASS",
             snapshot_state="PASS",
             app_count=12,
-            scope_rule_count=7,
+            scope_rule_count=4,
         )
         report_lines = report.splitlines()
-        self.assertIn("dry_run_action_counts: CREATE=1,KEEP=13,UPDATE=1,REMOVE=0", report_lines)
+        self.assertIn("dry_run_action_counts: CREATE=1,KEEP=12,UPDATE=1,REMOVE=2", report_lines)
         self.assertIn(
-            "- O plano incremental esperado contém um CREATE para o novo scope Ghostty, treze KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE.",
+            "- O plano esperado é CREATE=1 (regra genérica app-.scope), KEEP=12, UPDATE=1 (manifesto) e REMOVE=2 (regras gráficas antigas de Chromium/Vivaldi). AppManager não estava no manifesto instalado e não conta como remoção.",
             report_lines,
         )
         self.assertIn(

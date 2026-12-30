@@ -36,18 +36,27 @@ class TransientScopeCollectorTests(unittest.TestCase):
             with self.subTest(unit_class=family):
                 self.assertEqual(MODULE.identify_family(unit, "scope"), family)
 
-    def test_rejects_unknown_or_near_match_scope_names(self) -> None:
+    def test_recognizes_generic_app_scope_family_without_persisting_identifiers(self) -> None:
+        examples = (
+            "app-unlisted-launcher-123.scope",
+            "app-desktop\\x2dplus-281129.scope",
+            "app-org.kde.dolphin-x.scope",
+            "app-com.github.AppManagerX-12345.scope",
+        )
+        for unit in examples:
+            with self.subTest(unit_class="generic_scope"):
+                self.assertEqual(MODULE.identify_family(unit, "scope"), "generic_scope")
+
+    def test_rejects_invalid_or_near_match_scope_names(self) -> None:
         for unit in (
             "init.scope",
             "tmux-spawn-26cf04ff-55a2-4553-aa7b-4a8e315a8ce9.scope",
-            "app-desktop\\x2dplus-281129.scope",
             "app-org.kde.dolphin-123.scope.extra",
-            "app-org.kde.dolphin-x.scope",
             "app-com.github.AppManager-.scope",
-            "app-com.github.AppManagerX-12345.scope",
         ):
             with self.subTest(unit=unit):
                 self.assertIsNone(MODULE.identify_family(unit, "scope"))
+
 
     def test_matches_known_launcher_service_templates_only(self) -> None:
         self.assertEqual(MODULE.identify_family("app-Hyprland-kitty@abc.service", "service"), "kitty")
@@ -144,19 +153,17 @@ class TransientScopeCollectorTests(unittest.TestCase):
         cases = {
             "app-menu.kando.Kando-validation.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
             "app-org.kde.dolphin-validation.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
+            "app-ghostty-surface-transient-1234.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
             "kitty-validation-0.scope": ("EXPLICIT", "APP_INTERACTIVE", "AVOID"),
-            "app-com.vivaldi.Vivaldi-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
-            "app-org.chromium.Chromium-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
-            "app-com.github.AppManager-validation.scope": ("EXPLICIT", "APP_GRAPHICAL", "NONE"),
+            "app-com.vivaldi.Vivaldi-validation.scope": ("DEFAULT_SCOPE", "APP_GRAPHICAL", "NONE"),
+            "app-org.chromium.Chromium-validation.scope": ("DEFAULT_SCOPE", "APP_GRAPHICAL", "NONE"),
+            "app-com.github.AppManager-validation.scope": ("DEFAULT_SCOPE", "APP_GRAPHICAL", "NONE"),
+            "app-unlisted-launcher-123.scope": ("DEFAULT_SCOPE", "APP_GRAPHICAL", "NONE"),
         }
         for unit, expected in cases.items():
             with self.subTest(unit=unit):
-                self.assertEqual(
-                    MODULE.catalogue_expectation(
-                        unit, "scope", module, catalogue, patterns
-                    ),
-                    expected,
-                )
+                self.assertEqual(MODULE.catalogue_expectation(unit, "scope", module, catalogue, patterns), expected)
+
 
     def test_default_app_service_uses_catalogue_default_group(self) -> None:
         state, module, catalogue, patterns = MODULE.load_catalogue()
@@ -170,6 +177,10 @@ class TransientScopeCollectorTests(unittest.TestCase):
                 patterns,
             ),
             ("DEFAULT_SERVICE", "APP_GRAPHICAL", "NONE"),
+        )
+        self.assertEqual(
+            MODULE.catalogue_expectation("app-unlisted-launcher-123.scope", "scope", module, catalogue, patterns),
+            ("DEFAULT_SCOPE", "APP_GRAPHICAL", "NONE"),
         )
 
     def test_registered_kando_scope_can_be_verified_aligned(self) -> None:
@@ -221,7 +232,7 @@ class TransientScopeCollectorTests(unittest.TestCase):
                 patterns=patterns,
             )
         self.assertEqual(observed.query_state, "PASS")
-        self.assertEqual(observed.catalogue_code, "EXPLICIT")
+        self.assertEqual(observed.catalogue_code, "DEFAULT_SCOPE")
         self.assertEqual(observed.slice_code, "APP_GRAPHICAL")
         self.assertEqual(observed.oom_code, "NONE")
         self.assertEqual(observed.alignment_code, "ALIGNED")

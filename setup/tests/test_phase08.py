@@ -79,7 +79,7 @@ class Phase08CatalogueTests(unittest.TestCase):
         self.assertEqual(len(catalogue["applications"]), 12)
         appmanager = next(item for item in catalogue["applications"] if item["id"] == "appmanager")
         self.assertEqual(appmanager["group"], "graphical")
-        self.assertEqual(appmanager["scope_units"], ["app-com.github.AppManager-.scope"])
+        self.assertEqual(appmanager["scope_units"], [])
         kando = next(item for item in catalogue["applications"] if item["id"] == "kando")
         self.assertIn("app-Hyprland-kando@.service", kando["service_units"])
         self.assertIn("app-menu.kando.Kando-.scope", kando["scope_units"])
@@ -88,36 +88,10 @@ class Phase08CatalogueTests(unittest.TestCase):
         catalogue = MODULE.load_catalog(PROJECT / "data" / "app-policy.toml")
         applications = {item["id"]: item for item in catalogue["applications"]}
         expected = {
-            "dolphin": (
-                "app-org.kde.dolphin-.scope",
-                "interactive",
-                "app-org.kde.dolphin-validation.scope",
-            ),
-            "ghostty": (
-                "app-ghostty-surface-transient-.scope",
-                "interactive",
-                "app-ghostty-surface-transient-1234.scope",
-            ),
-            "kitty": (
-                "kitty-.scope",
-                "interactive",
-                "kitty-validation-0.scope",
-            ),
-            "vivaldi": (
-                "app-com.vivaldi.Vivaldi-.scope",
-                "graphical",
-                "app-com.vivaldi.Vivaldi-validation.scope",
-            ),
-            "chromium": (
-                "app-org.chromium.Chromium-.scope",
-                "graphical",
-                "app-org.chromium.Chromium-validation.scope",
-            ),
-            "appmanager": (
-                "app-com.github.AppManager-.scope",
-                "graphical",
-                "app-com.github.AppManager-validation.scope",
-            ),
+            "dolphin": ("app-org.kde.dolphin-.scope", "interactive", "app-org.kde.dolphin-validation.scope"),
+            "ghostty": ("app-ghostty-surface-transient-.scope", "interactive", "app-ghostty-surface-transient-1234.scope"),
+            "kando": ("app-menu.kando.Kando-.scope", "interactive", "app-menu.kando.Kando-validation.scope"),
+            "kitty": ("kitty-.scope", "interactive", "kitty-validation-0.scope"),
         }
         patterns = [
             ("scope", pattern, app["group"])
@@ -125,22 +99,30 @@ class Phase08CatalogueTests(unittest.TestCase):
             for pattern in app.get("scope_units", [])
         ]
         desired, unit_groups = MODULE.build_desired(catalogue)
+        actual = {
+            (app["id"], pattern, app["group"])
+            for app in catalogue["applications"]
+            for pattern in app.get("scope_units", [])
+        }
+        expected_rules = {(app_id, pattern, group_id) for app_id, (pattern, group_id, _sample) in expected.items()}
+        self.assertEqual(actual, expected_rules)
         for app_id, (pattern, group_id, sample_unit) in expected.items():
             with self.subTest(app=app_id):
                 app = applications[app_id]
                 self.assertEqual(app["group"], group_id)
                 self.assertIn(pattern, app["scope_units"])
-                self.assertEqual(
-                    MODULE.select_matching_pattern(sample_unit, "scope", patterns),
-                    (pattern, group_id),
-                )
+                self.assertEqual(MODULE.select_matching_pattern(sample_unit, "scope", patterns), (pattern, group_id))
                 self.assertEqual(unit_groups[("scope", pattern)], group_id)
                 rel = f"{pattern}.d/{MODULE.DROPIN_BASENAME}"
                 self.assertIn(rel, desired)
-                expected_slice = catalogue["groups"][group_id]["slice"]
-                expected_oom = catalogue["groups"][group_id]["oom_preference"]
-                self.assertIn(f"Slice={expected_slice}", desired[rel])
-                self.assertIn(f"ManagedOOMPreference={expected_oom}", desired[rel])
+                group = catalogue["groups"][group_id]
+                self.assertIn(f"Slice={group['slice']}", desired[rel])
+                self.assertIn(f"ManagedOOMPreference={group['oom_preference']}", desired[rel])
+        generic = f"app-.scope.d/{MODULE.DEFAULT_DROPIN_BASENAME}"
+        self.assertIn(generic, desired)
+        self.assertIn("Slice=app-graphical.slice", desired[generic])
+        self.assertIn("ManagedOOMPreference=none", desired[generic])
+
 
     def test_valid_unit_patterns_accept_exact_template_and_prefix(self) -> None:
         self.assertTrue(MODULE.valid_unit_pattern("app-example.service", "service"))
@@ -226,20 +208,32 @@ class Phase08CatalogueTests(unittest.TestCase):
 
     def test_build_desired_keeps_generic_rule_and_explicit_overrides(self) -> None:
         desired, unit_groups = MODULE.build_desired(sample_catalog())
-        generic = f"app-.service.d/{MODULE.DEFAULT_DROPIN_BASENAME}"
+        generic_service = f"app-.service.d/{MODULE.DEFAULT_DROPIN_BASENAME}"
+        generic_scope = f"app-.scope.d/{MODULE.DEFAULT_DROPIN_BASENAME}"
         kitty = f"app-Hyprland-kitty@.service.d/{MODULE.DROPIN_BASENAME}"
         kando_scope = f"app-menu.kando.Kando-.scope.d/{MODULE.DROPIN_BASENAME}"
         firefox = f"app-firefox@.service.d/{MODULE.DROPIN_BASENAME}"
-
-        self.assertIn(generic, desired)
+        self.assertIn(generic_service, desired)
+        self.assertIn(generic_scope, desired)
         self.assertIn(kitty, desired)
         self.assertIn(kando_scope, desired)
         self.assertNotIn(firefox, desired)
-        self.assertIn("Slice=app-graphical.slice", desired[generic])
+        self.assertIn("Slice=app-graphical.slice", desired[generic_service])
+        self.assertIn("Slice=app-graphical.slice", desired[generic_scope])
+        self.assertIn("ManagedOOMPreference=none", desired[generic_scope])
         self.assertIn("ManagedOOMPreference=avoid", desired[kitty])
         self.assertIn("Slice=app-interactive.slice", desired[kando_scope])
-        self.assertEqual(unit_groups[("service", "app-Hyprland-kitty@.service")], "interactive")
         self.assertEqual(unit_groups[("scope", "app-menu.kando.Kando-.scope")], "interactive")
+
+    def test_dropin_paths_parser_handles_shell_quoted_escaped_names_and_fails_closed(self) -> None:
+        output = r'"/tmp/user/systemd/app-escaped\\x2dunit.scope.d/90-policy.conf" /tmp/user/other.conf'
+        self.assertEqual(
+            MODULE.parse_dropin_paths(output),
+            [r"/tmp/user/systemd/app-escaped\x2dunit.scope.d/90-policy.conf", "/tmp/user/other.conf"],
+        )
+        with self.assertRaises(MODULE.PolicyError):
+            MODULE.parse_dropin_paths('"unterminated')
+
 
     def test_identify_pending_only_flags_non_default_apps_without_units(self) -> None:
         catalogue = sample_catalog()

@@ -1,7 +1,6 @@
 # Application placement policy — source of truth.
-# The default_group creates one generic drop-in for app-*.service units.
-# Explicit service_units define exceptions to that default or document known templates.
-# Scopes have no generic rule: register only scope patterns that the catalogue manages.
+# The default_group creates generic drop-ins for app-*.service and app-*.scope units.
+# Explicit service_units/scope_units document known templates and policy exceptions.
 # Generated systemd drop-ins must not be edited manually.
 
 version = 1
@@ -10,7 +9,7 @@ default_group = "graphical"
 [groups.graphical]
 slice = "app-graphical.slice"
 oom_preference = "none"
-description = "Aplicativos comuns; destino padrão dos serviços app-*.service e candidatos normais do OOMD em app.slice."
+description = "Aplicativos comuns; destino padrão dos serviços/scopes app-* e candidatos normais do OOMD em app.slice."
 
 [groups.interactive]
 slice = "app-interactive.slice"
@@ -27,20 +26,16 @@ id = "appmanager"
 name = "AppManager"
 group = "graphical"
 service_units = []
-scope_units = [
-    "app-com.github.AppManager-.scope",
-]
-notes = "Daemon de atualização em segundo plano confirmado pela assinatura de execução observada na coleta 027. O AppManager cria o autostart com desktop ID com.github.AppManager; o padrão cobre somente esse aplicativo e mantém o grupo graphical. O runtime uruntime-fuse-AppManager e outros scopes app-* não são abrangidos."
+scope_units = []
+notes = "Daemon de atualização em segundo plano identificado na coleta 027. O scope app-com.github.AppManager-* recebe graphical/none pela regra genérica app-.scope.d; uruntime-AppManager e uruntime-fuse-AppManager ficam fora do prefixo app-."
 
 [[applications]]
 id = "chromium"
 name = "Chromium"
 group = "graphical"
 service_units = []
-scope_units = [
-    "app-org.chromium.Chromium-.scope",
-]
-notes = "O scope observado correspondeu à variante ORG_CHROMIUM_CAPITALIZED, em app.slice com ManagedOOMPreference=none; recebe o grupo padrão graphical. Nenhum serviço Chromium foi observado nesta fotografia."
+scope_units = []
+notes = "A variante ORG_CHROMIUM_CAPITALIZED observada usa o padrão app-*.scope e recebe graphical/none pela regra genérica; não precisa de drop-in específico."
 
 [[applications]]
 id = "dolphin"
@@ -60,7 +55,7 @@ name = "Firefox"
 group = "graphical"
 service_units = []
 scope_units = []
-notes = "Aplicativo do grupo padrão; suas unidades app-*.service são cobertas pelo drop-in genérico app-.service.d. Scopes específicos, se encontrados, serão avaliados na fase 09."
+notes = "Serviço e scope com prefixo app- recebem o grupo padrão graphical pelas regras genéricas; nenhum override específico é necessário."
 
 [[applications]]
 id = "ghostty"
@@ -84,7 +79,7 @@ service_units = [
 scope_units = [
     "app-menu.kando.Kando-.scope",
 ]
-notes = "Serviço auxiliar e scope Electron pertencem a app-interactive.slice. O scope legado foi observado em session-graphical.slice e será migrado pelo sync da fase 08; ambos recebem ManagedOOMPreference=avoid."
+notes = "Serviço auxiliar e scope Electron pertencem a app-interactive.slice/avoid. O antigo drop-in manual que apontava para session-graphical.slice já foi removido pela migração transacional da fase 08; não recriá-lo."
 
 [[applications]]
 id = "kitty"
@@ -143,7 +138,5 @@ id = "vivaldi"
 name = "Vivaldi"
 group = "graphical"
 service_units = []
-scope_units = [
-    "app-com.vivaldi.Vivaldi-.scope",
-]
-notes = "O scope app-com.vivaldi.Vivaldi-<PID>.scope foi observado em app.slice com ManagedOOMPreference=none; recebe o grupo padrão graphical, alinhado ao serviço Vivaldi coberto pela regra genérica."
+scope_units = []
+notes = "O scope app-com.vivaldi.Vivaldi-* observado recebe graphical/none pela regra genérica app-.scope.d; o serviço Vivaldi também pertence ao grupo padrão."

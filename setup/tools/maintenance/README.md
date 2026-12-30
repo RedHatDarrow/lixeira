@@ -83,7 +83,9 @@ A causa está na representação da propriedade: `systemctl show` imprime arrays
 A regressão automatizada reproduz a saída shell-quoted de um caminho com `\x2d`. A CI da correção e a nova prova no host ainda são obrigatórias. A regra genérica de produção permanece inativa.
 
 
-### CI #341 — parser shell-quoted aprovado
+### Relatório 028 — prova temporária aprovada e próximo handoff
 
-A CI #341 (execução `52706314756`) aprovou o commit `6241b1b6ad669bde156eddcb94ad0d4866b0fc99`: **587 testes em Python 3.12 e 587 em Python 3.14**, `compileall`, sintaxe de todos os scripts Bash e validação de `NEXT.sh` ausente durante a preparação PASS. Os testes incluem caminho shell-quoted com nome escapado e rejeição fail-closed de quoting incompleto. A CI não substitui a nova prova do user manager no host. O próximo `NEXT.sh` será publicado isoladamente e executará somente a ferramenta 002; a regra genérica continua desativada até relatório 028 integralmente PASS.
+A CI #341 (execução 52706314756) aprovou o parser shell-quoted de DropInPaths: 587 testes em Python 3.12 e 587 em Python 3.14, compileall e sintaxe Bash PASS. A prova no user manager foi concluída e o relatório \`028_validar_dropin_generico_app_scope_20261230T081147_410247Z.txt\` terminou com \`RESULTADO_GLOBAL=PASS\`. Passaram o carregamento do default graphical/none, o override interactive/avoid, a exclusão de nomes fora de app-, o nome escapado, a preservação dos scopes app-* ativos, a preservação do drop-in OOMD da fase 06 e a limpeza/segundo daemon-reload.
+
+Não repetir a prova mutável 002. O próximo handoff de host será a instalação de produção: preflight read-only 014, instalador guardado 015 e auditoria read-only 012. NEXT.sh será publicado como último commit somente depois da CI da implementação. A sincronização não encerra nem reinicia aplicativos; unidades já carregadas podem manter suas propriedades até a próxima instância.
 

@@ -445,6 +445,10 @@ class RuntimePolicyCollectorTests(unittest.TestCase):
             module, catalogue, patterns, "app-unlisted-runtime@1.service", "service"
         )
         self.assertEqual((fallback_code, fallback_group), ("DEFAULT_SERVICE", catalogue["default_group"]))
+        scope_code, scope_group = MODULE.catalogue_group(
+            module, catalogue, patterns, "app-unlisted-runtime-123.scope", "scope"
+        )
+        self.assertEqual((scope_code, scope_group), ("DEFAULT_SCOPE", catalogue["default_group"]))
 
     def test_scope_and_service_aggregates_do_not_include_dynamic_names(self) -> None:
         result = MODULE.empty_unit_counts()

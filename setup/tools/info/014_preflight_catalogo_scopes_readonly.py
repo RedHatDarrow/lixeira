@@ -28,33 +28,12 @@ MAX_OUTPUT_BYTES = 1024 * 1024
 MAX_SNAPSHOT_FILE_BYTES = 8 * 1024 * 1024
 
 EXPECTED_SCOPE_RULES = {
-    "dolphin": (
-        "app-org.kde.dolphin-.scope",
-        "interactive",
-        "app-org.kde.dolphin-validation.scope",
-    ),
-    "kitty": (
-        "kitty-.scope",
-        "interactive",
-        "kitty-validation-0.scope",
-    ),
-    "vivaldi": (
-        "app-com.vivaldi.Vivaldi-.scope",
-        "graphical",
-        "app-com.vivaldi.Vivaldi-validation.scope",
-    ),
-    "chromium": (
-        "app-org.chromium.Chromium-.scope",
-        "graphical",
-        "app-org.chromium.Chromium-validation.scope",
-    ),
-    "ghostty": (
-        "app-ghostty-surface-transient-.scope",
-        "interactive",
-        "app-ghostty-surface-transient-1234.scope",
-    ),
+    "dolphin": ("app-org.kde.dolphin-.scope", "interactive", "app-org.kde.dolphin-validation.scope"),
+    "ghostty": ("app-ghostty-surface-transient-.scope", "interactive", "app-ghostty-surface-transient-1234.scope"),
+    "kando": ("app-menu.kando.Kando-.scope", "interactive", "app-menu.kando.Kando-validation.scope"),
+    "kitty": ("kitty-.scope", "interactive", "kitty-validation-0.scope"),
 }
-EXPECTED_ACTION_COUNTS = {"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0}
+EXPECTED_ACTION_COUNTS = {"CREATE": 1, "KEEP": 12, "UPDATE": 1, "REMOVE": 2}
 ACTION_PATTERN = re.compile(r"^\s*\[(CREATE|KEEP|UPDATE|REMOVE)\](?:\s|$)")
 
 
@@ -180,26 +159,49 @@ def validate_scope_mapping(
             for pattern in app.get("scope_units", [])
         ]
         desired, _unit_groups = module.build_desired(catalogue)
+        actual_rules = {
+            (app["id"], pattern, app["group"])
+            for app in catalogue["applications"]
+            for pattern in app.get("scope_units", [])
+        }
+        expected_rules = {
+            (app_id, pattern, group_id)
+            for app_id, (pattern, group_id, _sample) in EXPECTED_SCOPE_RULES.items()
+        }
+        if len(applications) != 12 or len(actual_rules) != 4 or actual_rules != expected_rules or len(desired) != 13:
+            return "FAIL", desired
         for app_id, (pattern, group_id, sample_unit) in EXPECTED_SCOPE_RULES.items():
             app = applications.get(app_id)
             if app is None or app.get("group") != group_id:
-                return "FAIL", desired
-            if pattern not in app.get("scope_units", []):
                 return "FAIL", desired
             if module.select_matching_pattern(sample_unit, "scope", patterns) != (pattern, group_id):
                 return "FAIL", desired
             relative = f"{pattern}.d/{module.DROPIN_BASENAME}"
             content = desired.get(relative, "")
             group = catalogue["groups"][group_id]
+            if f"Slice={group['slice']}" not in content or f"ManagedOOMPreference={group['oom_preference']}" not in content:
+                return "FAIL", desired
+        default_id = catalogue["default_group"]
+        default_group = catalogue["groups"][default_id]
+        generic_relative = f"app-.scope.d/{module.DEFAULT_DROPIN_BASENAME}"
+        generic_content = desired.get(generic_relative, "")
+        if f"Slice={default_group['slice']}" not in generic_content or f"ManagedOOMPreference={default_group['oom_preference']}" not in generic_content:
+            return "FAIL", desired
+        for app_id, sample_unit in (
+            ("appmanager", "app-com.github.AppManager-validation.scope"),
+            ("chromium", "app-org.chromium.Chromium-validation.scope"),
+            ("vivaldi", "app-com.vivaldi.Vivaldi-validation.scope"),
+        ):
+            app = applications.get(app_id)
             if (
-                f"Slice={group['slice']}" not in content
-                or f"ManagedOOMPreference={group['oom_preference']}" not in content
+                app is None or app.get("group") != default_id or app.get("scope_units", []) != []
+                or module.select_matching_pattern(sample_unit, "scope", patterns) is not None
+                or not sample_unit.startswith("app-")
             ):
                 return "FAIL", desired
         return "PASS", desired
     except Exception:
         return "FAIL", {}
-
 
 def _add_systemd_path(paths: set[Path], root: Path, target: Path) -> None:
     target = target.absolute()
@@ -374,10 +376,10 @@ def render_report(
             "RESULTADO_GLOBAL: " + ("PASS" if overall else "REVIEW_REQUIRED"),
             "",
             "INTERPRETAÇÃO",
-            "- O plano incremental esperado contém um CREATE para o novo scope Ghostty, treze KEEP dos drop-ins existentes, um UPDATE do manifesto e nenhum REMOVE.",
+            "- O plano esperado é CREATE=1 (regra genérica app-.scope), KEEP=12, UPDATE=1 (manifesto) e REMOVE=2 (regras gráficas antigas de Chromium/Vivaldi). AppManager não estava no manifesto instalado e não conta como remoção.",
             "- Qualquer contagem diferente exige revisão; este coletor nunca aplica o plano.",
             "- PASS confirma apenas o preflight read-only. A instalação requer handoff separado.",
-            "- A fotografia não confirma workers KIO nem autoriza um padrão Firefox; o prefixo Ghostty foi comprovado na auditoria host e está cadastrado no grupo interactive.",
+            "- Dolphin, Ghostty, Kando e Kitty permanecem como quatro exceções explícitas; demais unidades app-* usam graphical quando não há exceção.",
             "- Nenhuma unidade é iniciada, parada, recarregada ou modificada.",
             "",
         ]

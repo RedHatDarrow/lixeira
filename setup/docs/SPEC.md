@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 3.01  
+**Versão:** 3.02  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -520,71 +520,58 @@ A árvore app.slice continua sujeita ao monitor OOMD mesmo com app-interactive.s
 
 ### 8.2 Mapeamento vigente do catálogo
 
-O arquivo data/app-policy.toml é a fonte da verdade para os mapeamentos e exceções explícitas. Atualmente tem version=1, default_group=graphical e onze aplicações. A arquitetura aprovada não exige cadastrar individualmente cada aplicativo gráfico: unidades cujo nome pertence à família app-* devem receber o grupo padrão por regras genéricas, independentemente do launcher. O catálogo deve concentrar as exceções que precisam de outro grupo e as unidades não abrangidas por essa convenção. As associações gráficas específicas existentes permanecem até a regra genérica de scopes ser validada e ativada; depois disso, os registros app-*.scope redundantes do grupo padrão devem ser removidos.
+O arquivo data/app-policy.toml é a fonte da verdade para os mapeamentos e exceções explícitas. Atualmente tem version=1, default_group=graphical e doze aplicações. A regra default não exige cadastrar individualmente cada app gráfico: qualquer unidade systemd app-* sem correspondência mais específica recebe graphical, independentemente do launcher. O catálogo mantém somente exceções interativas/session_graphical e padrões fora de app- que realmente precisam de mapeamento próprio.
 
-| Aplicativo | Grupo | Unidade(s) registradas |
+| Aplicativo | Grupo | Unidade(s) conhecidas / tratamento |
 |---|---|---|
-| Chromium | graphical | app-org.chromium.Chromium-.scope |
+| AppManager | graphical | scope app-com.github.AppManager-* coberto pelo padrão app-.scope |
+| Chromium | graphical | scope app-org.chromium.Chromium-* coberto pelo padrão app-.scope |
 | Dolphin | interactive | app-Hyprland-dolphin@.service; app-org.kde.dolphin-.scope |
-| Firefox | graphical | usa a regra genérica para app-*.service; scope não observado |
+| Firefox | graphical | unidades app-*.service e app-*.scope cobertas pelo default, salvo override |
 | Ghostty | interactive | app-Hyprland-ghostty@.service; app-ghostty-surface-transient-.scope |
-| Kando | interactive | app-Hyprland-kando@.service e app-menu.kando.Kando-.scope |
+| Kando | interactive | app-Hyprland-kando@.service; app-menu.kando.Kando-.scope |
 | Kitty | interactive | app-Hyprland-kitty@.service; kitty-.scope |
 | Noctalia | session_graphical | app-Hyprland-noctalia@.service |
-| Qimgv | graphical | app-qimgv@.service |
+| Qimgv | graphical | app-qimgv@.service (grupo padrão) |
 | Quickshell | session_graphical | app-Hyprland-qs@.service |
 | Rofi | interactive | app-Hyprland-rofi@.service |
-| Vivaldi | graphical | app-com.vivaldi.Vivaldi-.scope; serviço coberto pela regra genérica |
+| Vivaldi | graphical | scope app-com.vivaldi.Vivaldi-* coberto pelo padrão app-.scope; serviço no grupo padrão |
 
-As unidades com identificadores dinâmicos usam padrões/templates systemd observados, não nomes inventados. O catálogo valida IDs, grupos, nomes, padrões de service/scope, duplicidade e conflitos de precedência.
+As quatro exceções explícitas de scope são Dolphin, Ghostty, Kando e Kitty. AppManager, Chromium e Vivaldi não mantêm padrões gráficos próprios: suas unidades app-* usam a regra genérica. O catálogo continua validando IDs, grupos, nomes, padrões de service/scope, duplicidade e conflitos de precedência.
 
 ### 8.3 Regra genérica por família de unidade e geração de drop-ins
 
-A classificação deve acompanhar a família de nomes que o systemd cria pelos mecanismos normais de inicialização, e não exigir uma entrada individual para cada aplicativo gráfico. O grupo padrão é graphical e deve cobrir automaticamente as unidades cujo nome usa o prefixo app-, salvo quando houver override explícito para uma exceção:
+A classificação acompanha a família de nomes que o systemd cria pelos mecanismos normais de inicialização; não deve exigir cadastro aplicativo por aplicativo para reproduzir o destino graphical. O grupo default é graphical e cobre automaticamente unidades com prefixo app-, exceto quando um padrão específico do catálogo determina uma exceção.
 
-- **app-*.service:** a regra genérica app-.service.d/10-cachyos-app-defaults.conf já está implementada e foi confirmada no systemd 262. Serviços app-* sem override mais específico recebem app-graphical.slice e a preferência OOM do grupo graphical.
-- **app-*.scope:** a arquitetura aprovada prevê a regra equivalente app-.scope.d/10-cachyos-app-defaults.conf, também direcionada ao grupo graphical. A implementação ainda não está ativa: é obrigatório validar primeiro, de forma isolada e não destrutiva no host, se o carregamento de drop-ins por prefixo é aplicado a scopes e se a precedência dos overrides específicos funciona como esperado. O preflight exige systemd CLI >=248, mínimo que cobre os recursos documentados necessários; 262 era apenas a versão observada anteriormente no host. A prova real permanece obrigatória; até sua aprovação, não afirmar que scopes app-* já são cobertos pela regra genérica.
-- **Exceções:** unidades app-* que precisam de interactive ou session_graphical recebem regras mais específicas no catálogo, com precedência sobre o padrão genérico. Isso inclui serviços/scopes interativos e componentes essenciais da sessão. Os padrões específicos não devem duplicar unidades gráficas já cobertas pelo default.
-- **Unidades fora de app-:** nomes como kitty-*.scope, uruntime-*.scope e tmux-spawn-*.scope não são capturados por app-.scope. Devem ser avaliados pela unidade real, pela slice efetiva e pela relação com o processo que os criou; não criar um prefixo genérico ou uma associação por aplicativo apenas por semelhança nominal.
+- **app-*.service:** app-.service.d/10-cachyos-app-defaults.conf aplica app-graphical.slice e ManagedOOMPreference=none. A regra já era usada e validada anteriormente.
+- **app-*.scope:** app-.scope.d/10-cachyos-app-defaults.conf aplica a mesma política graphical/none. A implementação genérica foi validada no user manager do host pelo relatório 028 de 30/12/2026 08:11 UTC, com systemd CLI 263. O resultado global foi PASS: o drop-in genérico foi carregado e aplicado a um scope app-*; o override de prefixo interativo prevaleceu com app-interactive.slice/avoid; nome fora de app- não recebeu o genérico; nome escapado foi tratado corretamente.
+- **Exceções:** padrões mais específicos continuam vencendo a regra de prefixo. Dolphin, Ghostty e Kando recebem interactive/avoid; Kitty recebe interactive/avoid porque seu nome não começa com app-. Componentes essenciais session_graphical mantêm seus mapeamentos próprios quando aplicável.
+- **Unidades fora de app-:** nomes como kitty-*.scope, uruntime-*.scope e tmux-spawn-*.scope não são capturados pela regra de scopes. Devem ser avaliados pela unidade real e pela relação com o processo pai; não criar associações por semelhança nominal.
 
-Assim, o catálogo não deve crescer aplicativo por aplicativo para reproduzir o default graphical. Quando a regra genérica para scopes estiver validada e implementada, padrões app-*.scope atualmente registrados como graphical deverão ser removidos do catálogo por serem redundantes; os padrões necessários para grupos não padrão continuarão explícitos. Um aplicativo novo que gere app-*.service ou app-*.scope não precisará de cadastro individual apenas para cair em graphical.
+A prova host também confirmou a preservação dos três scopes app-* que já estavam ativos antes do reload, incluindo o estado de Slice/OOM, e preservou o drop-in legítimo 10-desktop-oomd-defaults.conf da fase 06 em app-.scope.d. A limpeza por identidade, o segundo daemon-reload e a verificação pós-limpeza passaram. Esse arquivo da fase 06 é independente do drop-in genérico de produção e jamais deve ser removido, substituído ou incorporado ao manifesto da fase 08.
 
-O componente src/08_app_policy.py atualmente gera a regra genérica de service, além dos overrides específicos; seu matcher/runtime também reconhece o fallback genérico somente para app-*.service. Não há geração nem verificação genérica equivalente para scope. A próxima implementação deverá adaptar o gerador, o matcher, a auditoria runtime, o preflight, o instalador e os testes em conjunto, sem presumir a validade do comportamento de scope antes da prova no systemd.
+A fase 08 agora gera e valida os dois padrões genéricos. A auditoria 012 e a auditoria runtime 016 classificam serviços/scopes app-* sem override como DEFAULT_SERVICE/DEFAULT_SCOPE. O catálogo remove padrões gráficos redundantes de AppManager, Chromium e Vivaldi, mantendo somente as quatro exceções explícitas. A validação host da busca por prefixo não instala, por si só, a configuração persistente: a instalação é uma etapa separada, submetida ao preflight 014, ao instalador guardado 015 e à pós-auditoria read-only 012. O plano esperado em relação ao manifesto host é CREATE=1, KEEP=12, UPDATE=1 e REMOVE=2. O registro específico de AppManager não estava no manifesto instalado e não é contado como remoção.
 
-O teste da regra app-.scope deverá confirmar pelo menos: DropInPaths contendo o drop-in genérico, Slice e ManagedOOMPreference efetivos no grupo graphical, precedência de um override mais específico para uma unidade interativa e ausência de correspondência para nomes que não começam com app-. O preflight exige systemd CLI >=248: a busca de drop-ins por prefixo é documentada no systemd 247 e ManagedOOMPreference no 248. A versão informada por systemctl --version é a do cliente/toolchain instalado e não comprova, sozinha, o comportamento do user manager; os testes de propriedades efetivas fazem essa verificação no manager conectado. Usar unidade de teste isolada/temporária, verificar o estado antes e depois e remover os artefatos de teste. Nenhuma política persistente deve ser instalada durante a etapa de prova.
-
-**Coexistência obrigatória com a fase 06:** `app-.scope.d` também contém o drop-in legítimo `10-desktop-oomd-defaults.conf`, criado por `06_oomd_tuning.py` a partir de `SCOPE_CONTENT`. A prova temporária não é dona desse arquivo e jamais pode removê-lo, substituí-lo, renomeá-lo ou incluí-lo na lista de limpeza. O preflight deverá aceitar somente o diretório ausente, vazio ou contendo exclusivamente esse arquivo com tipo regular, UID do usuário, link count 1 e bytes exatamente iguais a `SCOPE_CONTENT`. Deve capturar em memória device/inode, owner/group/mode/size/link count e SHA-256, sem gravar conteúdo, hash ou nome no relatório. Enquanto os drop-ins temporários existirem, apenas `10-cachyos-app-defaults.conf` adicional é permitido. Revalidar identidade e conteúdo após o primeiro daemon-reload e depois da limpeza/segundo reload. Qualquer entrada adicional, symlink, divergência de conteúdo ou mudança de identidade bloqueia/falha a prova; nunca tentar reparar automaticamente. Se o diretório foi ausente antes da prova, deve estar ausente novamente depois da limpeza.
-
-O gerador não pode sobrescrever drop-ins desconhecidos. Mantém manifesto com conteúdo/hash, faz backup do TOML, valida arquivos existentes, grava atomicamente, recarrega systemd e faz rollback transacional se a aplicação/validação falhar. O rollback restaura a última sincronização do catálogo, não altera a fonte da verdade TOML.
-
-A transação IdentityMutationTransaction v3 cobre CREATE/KEEP/UPDATE/REMOVE, journal por identidade, recuperação e rollback testados em ambiente temporário. A transição do estado legado foi concluída e verificada. A instalação mais recente do catálogo registra seis padrões de scope e 14 drop-ins EXACT, com journal COMMITTED e daemon-reload bem-sucedido (relatório 019 de 29/12/2026). Isso comprova somente os padrões explícitos atuais; não comprova a futura regra genérica app-.scope.
+A implementação não move retroativamente processos de unidades já carregadas. A sincronização pode executar daemon-reload e configurar drop-ins para novas instâncias; um scope que já estava ativo pode conservar a slice anterior até ser criado novamente. A instalação deve manter esta distinção explícita nos avisos e na auditoria.
 
 ### 8.4 Limites e pendências de scopes
 
-Drop-ins systemd classificam unidades systemd; não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. Portanto, a política da janela principal não prova, por si só, que workers ou processos auxiliares estejam na mesma slice.
+Drop-ins systemd classificam unidades systemd; não interceptam fork() nem movem processos filhos arbitrários. Processos que continuam dentro do cgroup do launcher herdam aquela localização. A política da janela principal, por si só, não prova que workers ou auxiliares estejam na mesma slice.
 
-Os padrões específicos atualmente comprovados e mantidos no catálogo são:
-- Dolphin: app-org.kde.dolphin-.scope → interactive;
-- Kitty: kitty-.scope → interactive;
-- Vivaldi: app-com.vivaldi.Vivaldi-.scope → graphical (mapeamento explícito transitório até a regra genérica de scope);
-- Chromium, variante observada ORG_CHROMIUM_CAPITALIZED: app-org.chromium.Chromium-.scope → graphical (mapeamento explícito transitório até a regra genérica de scope);
-- Ghostty: app-ghostty-surface-transient-.scope → interactive;
-- Kando: app-menu.kando.Kando-.scope → interactive.
+As exceções explícitas de scope mantidas no catálogo são:
+- Dolphin: app-org.kde.dolphin-.scope → interactive/avoid;
+- Ghostty: app-ghostty-surface-transient-.scope → interactive/avoid;
+- Kando: app-menu.kando.Kando-.scope → interactive/avoid;
+- Kitty: kitty-.scope → interactive/avoid.
 
-A instalação fase 09 foi concluída pelo fluxo identity-v3. O relatório 019 de 29/12/2026 registra seis regras de scope, 14 drop-ins EXACT, journal COMMITTED e daemon-reload bem-sucedido. A auditoria pós-instalação confirmou o scope Ghostty em app-interactive.slice/AVOID. Não reinstalar a fase 09 para acrescentar a regra genérica; essa mudança requer uma etapa própria de implementação, testes e preflight incremental.
+A antiga regra manual do Kando que apontava para session-graphical.slice foi migrada pela fase 08. O drop-in 20-session-graphical.conf foi removido somente após conferência de conteúdo exato; o manifesto guarda seu conteúdo em legacy_removed para eventual rollback transacional. O drop-in gerenciado atual coloca o scope Kando em app-interactive.slice/avoid. Não recriar o arquivo antigo.
 
-A auditoria read-only de 29/12/2026, relatório 027, encontrou quatro scopes não allowlisted com cinco associações a processos, sem falhas ou ambiguidades na correlação. Os nomes completos das unidades e os rótulos comm foram exibidos apenas no terminal local e não foram persistidos no relatório. A revisão local e a consulta às fontes dos projetos permitiram distinguir estas famílias:
-- app-desktop\x2dplus-*.scope: unidade do Desktop Plus, cliente gráfico de Git. Como começa por app-, deverá cair no default graphical pela futura regra genérica app-.scope; não cadastrar Desktop Plus individualmente apenas para isso. Referência: https://flathub.org/en/apps/org.desktop_plus.desktop-plus.
-- uruntime-AppManager-*.scope e uruntime-fuse-AppManager-*.scope: unidades associadas ao AppManager e ao runtime auxiliar FUSE. O AppManager é um utilitário gráfico para instalar/gerenciar AppImages e usa uma variante de uruntime; esses nomes não começam por app-, portanto não são cobertos pela regra genérica proposta. Não criar agora uma regra específica por aplicativo sem confirmar a slice efetiva e a necessidade de política. Referências: https://github.com/kem-a/AppManager e https://github.com/VHSgunzo/uruntime.
-- tmux-spawn-<UUID>.scope: scope transitório criado pelo tmux para uma pane, não uma aplicação independente. A integração systemd do tmux tenta atribuir a slice do user manager do processo pai via sd_pid_get_user_slice(parent_pid), com fallback app-tmux.slice. Portanto, não fixar esses scopes em graphical ou interactive nem cadastrá-los por prefixo. Referência: https://github.com/tmux/tmux/blob/master/compat/systemd.c.
+AppManager, Chromium, Vivaldi e Desktop Plus começam com app- e recebem graphical/none pela regra genérica; não cadastrar um override individual apenas para repetir o default. Os scopes uruntime-AppManager-* e uruntime-fuse-AppManager-* não começam com app- e continuam sem classificação nesta etapa. tmux-spawn-*.scope também fica fora da regra genérica e deve acompanhar a slice do servidor tmux/processo pai, conforme o mecanismo upstream. Não atribuir essas unidades a graphical/interactive sem evidência.
 
-A associação por nome de unidade e processo é uma fotografia pontual, não prova que a mesma relação ocorra em todos os lançamentos. A saída local é evidência auxiliar; o relatório sanitizado preserva somente contagens/estados. Desktop Plus não precisa de entrada própria quando a regra app-.scope estiver validada. Os dois scopes uruntime do AppManager permanecem fora da regra app- e sem decisão de grupo nesta etapa. O tmux-spawn deve acompanhar a slice do servidor tmux, conforme o mecanismo upstream, sem override genérico.
+KIO permanece uma lacuna funcional distinta: operações locais file:// podem executar no próprio Dolphin, enquanto outros protocolos podem criar workers externos. A política do Dolphin cobre as unidades registradas, mas não prova que cada worker/thread ou operação de transferência esteja integralmente no cgroup esperado. Não concluir cobertura completa sem observar uma operação real e separar contadores hierárquicos que podem se sobrepor.
 
-KIO permanece uma lacuna funcional distinta: os coletores de unidades systemd não enumeram os processos/workers de transferência. Além disso, desde KIO Frameworks 5.95, operações locais file:// podem executar no próprio processo do Dolphin; outros protocolos podem usar workers externos. Portanto, a ausência de um processo kioworker separado não prova que o trabalho KIO esteja ausente. A política do Dolphin cobre apenas as unidades registradas; ainda não está comprovado que os processos/threads envolvidos na cópia/movimentação permaneçam no cgroup esperado nem qual accounting fica disponível. Não afirmar cobertura integral das transferências até observar uma operação real, distinguindo o processo Dolphin de workers externos e sem somar contadores hierárquicos duplicados. Referência técnica: https://blogs.kde.org/2026/07/28/making-kio-copy-many-files-fast/.
+A auditoria runtime e a auditoria de scopes são fotografias das unidades carregadas; zero correspondências não prova ausência histórica. Valores de Slice/OOM divergentes em unidades ativas são evidências para revisão, não autorização para mover processos ou alterar políticas manualmente.
 
-Na coleta runtime anterior, o agregador registrou cgroup_read_failed=16, uma falha contabilizada por unidade ativa, enquanto memory_current_units cobriu as unidades ativas. O coletor atual não informa qual arquivo falhou em cada unidade: memory.current, cpu.stat ou io.stat. Os valores de I/O iguais a zero nesse agregado não comprovam ausência de atividade; a atribuição por unidade permanece inconclusiva. Essa limitação não invalida o PASS das propriedades de política e da topologia, mas precisa ser corrigida antes de usar esses agregados para concluir sobre desempenho individual.
-
-Não afirmar cobertura completa de um aplicativo apenas porque uma unidade principal está na slice pretendida. Regras específicas devem corresponder a exceções comprovadas; unidades sob o prefixo app- devem receber o default genérico após a validação e implementação da regra para seu tipo.
 
 ### 8.5 Launchers
 
@@ -3187,7 +3174,8 @@ oomctl --no-pager dump
 | 2.98 | 30/12/2026 | Corrige a CI #334: remove declaração duplicada/sem corpo do teste transient e normaliza o ID escapado da fixture para uma única barra invertida literal. Código funcional e política permanecem inalterados; CI retest pendente. |
 | 2.99 | 30/12/2026 | Registra CI #337 (execução 52700631439) aprovada para o registro de pastas específicas: 586 testes em Python 3.12 e 586 em Python 3.14, compileall e verificações Bash PASS. A prova real no host continua necessária; nenhuma regra de produção foi ativada. |
 | 2.100 | 30/12/2026 | Analisa o relatório host 028 de 07:35 UTC: preflight/cleanup PASS, registro do guard FAIL e cenários funcionais NOT_RUN. Identifica a representação shell-quoted de DropInPaths como incompatível com split por espaços; prepara parser shlex com comparação de caminho exato, regressões e documentação. CI e nova prova host pendentes; política produtiva inalterada. |
-| 2.101 | 30/12/2026 | Registra CI #341 (52706314756) aprovada para o parser shell-quoted de DropInPaths: 587 testes em Python 3.12 e 587 em Python 3.14, compileall, sintaxe Bash e NEXT ausente PASS. Prepara o próximo handoff host isolado; resultado real do user manager ainda pendente e regra genérica inativa. |
+| 2.101 | 30/12/2026 | Registra CI #341 (52706314756) aprovada para o parser shell-quoted de DropInPaths: 587 testes em Python 3.12 e 587 em Python 3.14, compileall, sintaxe Bash e NEXT ausente PASS. |
+| 2.102 | 30/12/2026 | Prova host 028 integralmente PASS para app-.scope em systemd CLI 263; generaliza phase08, auditorias 012/016, catálogo, preflight e instalador para o default app-*.scope. Mantém Dolphin/Ghostty/Kando/Kitty como exceções explícitas. Plano incremental 1/12/1/2; instalação host depende da CI desta implementação e de handoff final isolado. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 

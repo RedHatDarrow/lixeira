@@ -461,10 +461,9 @@ def catalogue_group(
     match = module.select_matching_pattern(unit, unit_type, patterns)
     if match is not None:
         return "EXPLICIT", match[1]
-    if unit_type == "service" and unit.startswith("app-"):
-        return "DEFAULT_SERVICE", catalogue.get("default_group")
+    if unit.startswith("app-") and unit_type in {"service", "scope"}:
+        return ("DEFAULT_SERVICE" if unit_type == "service" else "DEFAULT_SCOPE"), catalogue.get("default_group")
     return "UNDECLARED", None
-
 
 def unit_policy_alignment(
     props: dict[str, str],
@@ -1248,7 +1247,8 @@ def render_report(
         "- unit_sample_window_ms é o envelope das duas varreduras de unidades e inclui o custo das consultas; não é uma janela individual perfeitamente sincronizada por unidade.",
         "- Deltas por unidade são contadores de cgroup e não devem ser somados aos deltas das slices/ancestrais, que podem incluir descendentes; pgscan/pgsteal e workingset_refault são contadores de páginas, não bytes.",
         "- Os totais por grupo agregam somente unidades que correspondem ao catálogo; identificadores são descartados.",
-        "- Unidades não reconhecidas são omitidas individualmente; somente a contagem agregada de scopes não classificados é preservada.",
+        "- Serviços/scopes app-* sem override explícito usam o grupo padrão do catálogo, classificados separadamente como DEFAULT_SERVICE/DEFAULT_SCOPE.",
+        "- Unidades fora de app- sem regra declarada são omitidas individualmente; somente agregados são preservados.",
         "- Divergências entre valores efetivos e catálogo são evidências para revisão, não autorização para editar o TOML.",
         "- A coleta não prova que um aplicativo sem unidade systemd allowlisted não tenha processos/serviços auxiliares.",
         "- Nenhuma unidade, propriedade, cgroup ou configuração é alterada.",
