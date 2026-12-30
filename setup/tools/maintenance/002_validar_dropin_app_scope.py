@@ -54,6 +54,26 @@ GUARD_DIAGNOSTIC_KEYS = (
     "existing_app_scope_guard_dropinpaths_exact_path_present_total",
     "existing_app_scope_guard_dropinpaths_exact_path_absent_total",
     "existing_app_scope_guard_dropinpaths_filename_present_total",
+    "existing_app_scope_guard_file_identity_match_total",
+    "existing_app_scope_guard_file_identity_missing_total",
+    "existing_app_scope_guard_file_identity_mismatch_total",
+    "existing_app_scope_guard_unit_name_escaped_total",
+    "existing_app_scope_guard_missing_unit_name_escaped_total",
+    "existing_app_scope_guard_missing_unit_name_plain_total",
+    "existing_app_scope_guard_missing_fragment_user_config_total",
+    "existing_app_scope_guard_missing_fragment_user_transient_total",
+    "existing_app_scope_guard_missing_fragment_other_total",
+    "existing_app_scope_guard_missing_fragment_empty_total",
+    "existing_app_scope_guard_missing_fragment_unavailable_total",
+    "existing_app_scope_guard_missing_unit_file_state_transient_total",
+    "existing_app_scope_guard_missing_unit_file_state_nontransient_total",
+    "existing_app_scope_guard_missing_unit_file_state_unavailable_total",
+    "existing_app_scope_guard_missing_need_daemon_reload_yes_total",
+    "existing_app_scope_guard_missing_need_daemon_reload_no_total",
+    "existing_app_scope_guard_missing_need_daemon_reload_unavailable_total",
+    "existing_app_scope_guard_missing_unit_aliases_total",
+    "existing_app_scope_guard_missing_unit_single_name_total",
+    "existing_app_scope_guard_missing_names_unavailable_total",
 )
 GUARD_FILE_PREFIX = "zzzzzzzzzzzzzzzz-app-scopeprobe-preserve-"
 
@@ -66,7 +86,7 @@ class GenericScopeDirectorySnapshot:
     oomd_sha256: str | None
 MINIMUM_SYSTEMD_CLI_MAJOR = 248
 SCOPE_SECONDS = "45"
-PROPERTY_LIST = "Id,LoadState,ActiveState,Slice,ManagedOOMPreference,DropInPaths"
+PROPERTY_LIST = "Id,LoadState,ActiveState,Slice,ManagedOOMPreference,DropInPaths,FragmentPath,UnitFileState,NeedDaemonReload,Names"
 
 GENERIC_KEYS = (
     "generic_scope_active",
@@ -642,12 +662,71 @@ def empty_guard_diagnostics() -> dict[str, int]:
     return {key: 0 for key in GUARD_DIAGNOSTIC_KEYS}
 
 
+def fragment_path_bucket(value: str | None) -> str:
+    """Classify a systemd FragmentPath without retaining its value."""
+    if value is None:
+        return "UNAVAILABLE"
+    if not value:
+        return "EMPTY"
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        return "OTHER"
+
+    try:
+        candidate.relative_to(SYSTEMD_DIR)
+        return "USER_CONFIG"
+    except ValueError:
+        pass
+
+    runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime_raw:
+        transient_root = Path(runtime_raw) / "systemd" / "transient"
+        try:
+            candidate.relative_to(transient_root)
+            return "USER_TRANSIENT"
+        except ValueError:
+            pass
+
+    return "OTHER"
+
+
+def guard_file_identity_state(
+    expected_path: Path,
+    created_files: list[tuple[Path, int, int]] | None,
+) -> str:
+    """Check the exact temporary file against the device/inode we created."""
+    if created_files is None:
+        return "NOT_CHECKED"
+    identity = next(
+        ((device, inode) for path, device, inode in created_files if path == expected_path),
+        None,
+    )
+    if identity is None:
+        return "NOT_TRACKED"
+    try:
+        current = expected_path.lstat()
+    except FileNotFoundError:
+        return "MISSING"
+    except OSError:
+        return "MISMATCH"
+    if (
+        stat.S_ISLNK(current.st_mode)
+        or not stat.S_ISREG(current.st_mode)
+        or current.st_uid != os.geteuid()
+        or current.st_nlink != 1
+        or (current.st_dev, current.st_ino) != identity
+    ):
+        return "MISMATCH"
+    return "MATCH"
+
+
 def preservation_guards_diagnostics(
     systemctl: str,
     snapshot: dict[str, tuple[str, str, str]],
     token: str,
     *,
     should_be_loaded: bool,
+    created_files: list[tuple[Path, int, int]] | None = None,
 ) -> tuple[bool, dict[str, int], str]:
     """Verify guards and retain only aggregate failure dimensions.
 
@@ -675,16 +754,27 @@ def preservation_guards_diagnostics(
         if properties.get("ManagedOOMPreference") != oom:
             diagnostics["existing_app_scope_guard_oom_mismatch_total"] += 1
 
+        escaped_name = re.search(r"\\x[0-9A-Fa-f]{2}", unit) is not None
+        if escaped_name:
+            diagnostics["existing_app_scope_guard_unit_name_escaped_total"] += 1
+
+        expected_path = SYSTEMD_DIR / f"{unit}.d" / f"{GUARD_FILE_PREFIX}{token}.conf"
+        if created_files is not None:
+            file_state = guard_file_identity_state(expected_path, created_files)
+            if file_state == "MATCH":
+                diagnostics["existing_app_scope_guard_file_identity_match_total"] += 1
+            elif file_state == "MISSING":
+                diagnostics["existing_app_scope_guard_file_identity_missing_total"] += 1
+            elif file_state in {"MISMATCH", "NOT_TRACKED"}:
+                diagnostics["existing_app_scope_guard_file_identity_mismatch_total"] += 1
+
         if "DropInPaths" not in properties:
             diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"] += 1
             continue
 
-        expected_path = str(
-            SYSTEMD_DIR / f"{unit}.d" / f"{GUARD_FILE_PREFIX}{token}.conf"
-        )
-        expected_filename = Path(expected_path).name
+        expected_filename = expected_path.name
         dropins = _dropin_set(properties)
-        path_present = expected_path in dropins
+        path_present = str(expected_path) in dropins
         filename_present = any(Path(item).name == expected_filename for item in dropins)
         if path_present:
             diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"] += 1
@@ -692,6 +782,47 @@ def preservation_guards_diagnostics(
             diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"] += 1
         if filename_present:
             diagnostics["existing_app_scope_guard_dropinpaths_filename_present_total"] += 1
+
+        if should_be_loaded and not path_present:
+            diagnostics[
+                "existing_app_scope_guard_missing_unit_name_escaped_total"
+                if escaped_name
+                else "existing_app_scope_guard_missing_unit_name_plain_total"
+            ] += 1
+
+            fragment_bucket = fragment_path_bucket(properties.get("FragmentPath"))
+            fragment_key = {
+                "USER_CONFIG": "existing_app_scope_guard_missing_fragment_user_config_total",
+                "USER_TRANSIENT": "existing_app_scope_guard_missing_fragment_user_transient_total",
+                "EMPTY": "existing_app_scope_guard_missing_fragment_empty_total",
+                "UNAVAILABLE": "existing_app_scope_guard_missing_fragment_unavailable_total",
+                "OTHER": "existing_app_scope_guard_missing_fragment_other_total",
+            }[fragment_bucket]
+            diagnostics[fragment_key] += 1
+
+            unit_file_state = properties.get("UnitFileState", "").casefold()
+            if not unit_file_state:
+                diagnostics["existing_app_scope_guard_missing_unit_file_state_unavailable_total"] += 1
+            elif unit_file_state == "transient":
+                diagnostics["existing_app_scope_guard_missing_unit_file_state_transient_total"] += 1
+            else:
+                diagnostics["existing_app_scope_guard_missing_unit_file_state_nontransient_total"] += 1
+
+            need_reload = properties.get("NeedDaemonReload", "").casefold()
+            if need_reload in {"yes", "true", "1"}:
+                diagnostics["existing_app_scope_guard_missing_need_daemon_reload_yes_total"] += 1
+            elif need_reload in {"no", "false", "0"}:
+                diagnostics["existing_app_scope_guard_missing_need_daemon_reload_no_total"] += 1
+            else:
+                diagnostics["existing_app_scope_guard_missing_need_daemon_reload_unavailable_total"] += 1
+
+            names = properties.get("Names", "").split()
+            if not names:
+                diagnostics["existing_app_scope_guard_missing_names_unavailable_total"] += 1
+            elif len(names) > 1:
+                diagnostics["existing_app_scope_guard_missing_unit_aliases_total"] += 1
+            else:
+                diagnostics["existing_app_scope_guard_missing_unit_single_name_total"] += 1
 
     property_mismatch = any(
         diagnostics[key]
@@ -708,6 +839,10 @@ def preservation_guards_diagnostics(
         error_code = "EXISTING_APP_SCOPE_GUARD_PROPERTIES_MISMATCH"
     elif diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"]:
         error_code = "EXISTING_APP_SCOPE_GUARD_DROPINPATHS_UNAVAILABLE"
+    elif should_be_loaded and diagnostics["existing_app_scope_guard_file_identity_missing_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_FILE_MISSING"
+    elif should_be_loaded and diagnostics["existing_app_scope_guard_file_identity_mismatch_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_FILE_IDENTITY_MISMATCH"
     elif should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_filename_present_total"] > diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"]:
         error_code = "EXISTING_APP_SCOPE_GUARD_PATH_REPRESENTATION_MISMATCH"
     elif should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"]:
@@ -717,7 +852,6 @@ def preservation_guards_diagnostics(
     else:
         error_code = "NONE"
     return error_code == "NONE", diagnostics, error_code
-
 
 def preservation_guards_match(
     systemctl: str,
@@ -1107,7 +1241,8 @@ def main() -> int:
         statuses["managed_oomd_dropin_preserved_after_reload"] = "PASS"
 
         guards_match, guard_diagnostics, guard_error_code = preservation_guards_diagnostics(
-            systemctl, existing_snapshot, token, should_be_loaded=True
+            systemctl, existing_snapshot, token, should_be_loaded=True,
+            created_files=created_files,
         )
         if not guards_match:
             statuses["existing_app_scope_guards_loaded"] = "FAIL"
