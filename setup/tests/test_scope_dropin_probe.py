@@ -114,6 +114,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertEqual(snapshot, {})
         argv = run.call_args.args[0]
         self.assertIn("--no-pager", argv)
+        self.assertIn("--full", argv)
         self.assertIn("--type=scope", argv)
         self.assertIn("--state=active", argv)
 
