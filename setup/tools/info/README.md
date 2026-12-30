@@ -329,3 +329,10 @@ O coletor existente `020_observar_responsividade_readonly.py` deverá ser execut
 ## Handoff final — observação prática de responsividade pós-scopes
 
 O NEXT.sh final executa exclusivamente `020_observar_responsividade_readonly.py --duration-seconds 900 --interval-seconds 10`, como usuário normal em terminal interativo. A ferramenta valida política/alinhamento antes e depois; observa PSI CPU/memória/I/O, memória/swap, eventos, reclaim/refault e contadores cgroup em grupos fixos. Use o desktop naturalmente, idealmente com o padrão habitual de aplicações comuns/interativas, sem carga artificial. Marcadores voluntários: 0 normal, 1 pequeno atraso, 2 lentidão perceptível, 3 travamento severo; `q` encerra cedo. Texto livre é descartado. Relatório esperado: `024_observar_responsividade_<timestamp>.txt`. Marcadores são percepção global e não identificam a aplicação causadora; não inferir causalidade nem usar I/O para ajustes enquanto não existir balanceamento proporcional ativo.
+
+
+## Resultado do coletor 020 — responsividade após regra genérica de scopes
+
+A coleta host de 30/12/2026 foi encerrada e sincronizada em `log/info/024_observar_responsividade_20261230T172848_535206Z.txt`: 900 s, 91 ciclos, seis grupos fixos, nenhum intervalo perdido e validação da política antes/depois aprovada. Não houve marcadores subjetivos. A PSI de CPU/memória e os contadores de eventos/reclaim/refault não apontaram pressão relevante durante a janela; PSI de I/O permaneceu elevada em APP e APP_INTERACTIVE. Os dados de I/O são observacionais, hierárquicos e não identificam processo causador; MISSING não é zero.
+
+O coletor não alterou o host. Nenhuma mudança de memória, CPU, OOMD ou I/O é justificada apenas por essa fotografia. Não continuar a investigação de balanceamento de I/O neste host sem controlador proporcional ativo. O handoff foi encerrado; `NEXT.sh` removido conforme protocolo. A CI do commit do relatório (#355) passou em Python 3.12 e 3.14.

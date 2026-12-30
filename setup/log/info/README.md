@@ -424,3 +424,14 @@ Próxima coleta preparada: `024_observar_responsividade_<timestamp>.txt`, pelo c
 ### Próxima coleta — responsividade após a regra genérica de scopes
 
 Relatório esperado: `024_observar_responsividade_<timestamp>.txt`, pelo coletor 020, janela 900 s/intervalo 10 s. A coleta registra série temporal de PSI CPU/memória/I/O, memória/swap, eventos e reclaim/refault para grupos fixos; marcadores 0–3 são percepção global do usuário. Executar em uso habitual, sem workload artificial. A política é verificada antes/depois; nenhuma configuração é alterada. CI de preparação #52794360358 aprovada; NEXT.sh é o último commit e deve aguardar o relatório 024 antes de novas escritas.
+
+
+## Encerramento da observação de responsividade pós-scopes — 30/12/2026
+
+O relatório `024_observar_responsividade_20261230T172848_535206Z.txt` concluiu a janela de 900 s: 91 ciclos, seis grupos fixos amostrados, nenhum intervalo perdido e resultado COMPLETE. As verificações de política/alinhamento passaram antes e depois da coleta.
+
+A série mostrou PSI de CPU e memória baixa ou nula nos grupos observados, sem incrementos em `memory.events`, reclaim/refault ou throttling de CPU. Em contraste, a PSI de I/O permaneceu elevada em `app.slice` e principalmente em `app-interactive.slice`; a hierarquia pai/filho representa pressão sobreposta e não deve ser somada nem usada para atribuir causa. O grupo `session-graphical` não disponibilizou `io.stat` em parte da coleta: MISSING não significa zero.
+
+Nenhum marcador subjetivo foi registrado. Portanto, a coleta não permite afirmar se houve atraso perceptível nem relacionar a PSI observada à experiência do usuário. Também não identifica um aplicativo causador. A persistência da PSI de I/O não autoriza ajuste de IOWeight nem mudança de controlador neste host; essa trilha continua observacional/condicional à existência de balanceamento proporcional efetivo.
+
+A coleta não alterou política, configuração, processos, unidades, cgroups ou controladores. O handoff 078 foi consumido e `NEXT.sh` foi removido antes do commit seguinte, pois não resta comando host pendente. CI do commit que sincronizou o relatório: #355, jobs Python 3.12 e 3.14 PASS.
