@@ -1157,7 +1157,7 @@ Os dois candidatos com prefixo `app-*` estavam fora de `app-graphical.slice`: De
 
 ## Handoff host — classificação da origem executável
 
-A CI #300 aprovou a versão anterior do coletor 023, mas a nova classificação de origem executável ainda depende de testes e CI. Após a CI aprovada, publicar `NEXT.sh` em commit isolado final para executar somente o coletor 023. Execute como usuário normal; não é necessário fechar AppManager, o atualizador em background ou outros aplicativos/serviços. Sincronize e envie somente o novo relatório 027, sem copiar saída do terminal.
+A CI #301 aprovou a extensão de origem executável nos dois jobs, Python 3.12 e 3.14, com suíte completa, compileall e sintaxe Bash PASS. A documentação oficial do AppImage identifica `AppImageUpdate` como interface gráfica e `appimageupdatetool` como ferramenta CLI ([visão geral oficial](https://docs.appimage.org/introduction/software-overview.html), [repositório AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate)). O código usa comparação case-insensitive de basename e contempla esses dois nomes normalizados. Publicar agora `NEXT.sh` em commit isolado final para executar somente o coletor 023. Execute como usuário normal; não é necessário fechar AppManager, o atualizador em background ou outros aplicativos/serviços. Sincronize e envie somente o novo relatório 027, sem copiar saída do terminal.
 
 Não execute a prova mutável `tools/maintenance/002_validar_dropin_app_scope.py` nesta etapa. A nova coleta deve esclarecer apenas a origem executável observada, não presumir atividade de update, nem autorizar mudança de catálogo/política.
 
