@@ -105,6 +105,18 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "EXISTING_APP_SCOPE_QUERY_FAILED")
         self.assertEqual(caught.exception.systemd_cli_major, 262)
 
+    def test_active_app_scope_listing_disables_systemd_pager(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(MODULE, "run_command", return_value=(0, "")) as run:
+            snapshot = MODULE.capture_active_app_scope_state("/usr/bin/systemctl")
+
+        self.assertEqual(snapshot, {})
+        argv = run.call_args.args[0]
+        self.assertIn("--no-pager", argv)
+        self.assertIn("--type=scope", argv)
+        self.assertIn("--state=active", argv)
+
     def test_active_nondefault_app_scopes_are_snapshotted_without_blocking(self) -> None:
         from unittest.mock import patch
 

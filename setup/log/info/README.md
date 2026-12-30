@@ -390,3 +390,5 @@ A CI #311 (execução 52661405596, commit 2fbf0da) aprovou a inclusão do scope 
 
 
 A revisão da prova genérica app-.scope cria guards temporários exatos para os scopes app-* ativos cuja política difere de graphical/none. O relatório 028 registra somente a quantidade de guards (existing_app_scope_guard_count); nomes de unidades, slices, preferências OOM e caminhos continuam fora do relatório. Os guards são removidos por identidade device/inode; DropInPaths e a política efetiva dos scopes são revalidados após o reload e a limpeza. A regra produtiva não é instalada pela prova.
+
+A prova temporária 002 enumera scopes com systemctl --user list-units --no-pager. A opção evita paginação em execução automatizada; nenhuma saída bruta do comando é gravada no relatório.

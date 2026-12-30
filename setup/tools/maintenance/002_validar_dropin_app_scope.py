@@ -494,6 +494,7 @@ def capture_active_app_scope_state(
             "list-units",
             "--type=scope",
             "--state=active",
+            "--no-pager",
             "--plain",
             "--no-legend",
         ],
