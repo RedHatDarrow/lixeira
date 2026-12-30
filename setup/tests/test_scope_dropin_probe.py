@@ -157,7 +157,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             self.assertIn("existing_app_scope_guard_count: 1", report)
             self.assertIn("unit_names_written: NO", report)
 
-    def test_scope_preservation_guard_pins_current_effective_properties(self) -> None:
+    def test_scope_preservation_guard_registers_runtime_control_dropin_directory(self) -> None:
         from unittest.mock import patch
 
         unit = "app-desktop-plus-example.scope"
@@ -170,39 +170,102 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             "DropInPaths": "",
         }
         with tempfile.TemporaryDirectory() as temporary:
-            systemd_dir = Path(temporary) / "systemd" / "user"
+            runtime_dir = Path(temporary) / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            systemd_dir = Path(temporary) / "config" / "systemd" / "user"
             systemd_dir.mkdir(parents=True)
+            runtime_control = runtime_dir / "systemd" / "user.control"
+            unit_dir = runtime_control / f"{unit}.d"
+            seed_path = unit_dir / MODULE.SYSTEMD_PROPERTY_SEED_FILE
+            tracked_guards: list[Path] = []
             files: list[tuple[Path, int, int]] = []
             directories: list[tuple[Path, int, int]] = []
+
+            def fake_run(argv: list[str], **_kwargs: object) -> tuple[int, str]:
+                self.assertEqual(
+                    argv,
+                    [
+                        "/usr/bin/systemctl",
+                        "--user",
+                        "set-property",
+                        "--runtime",
+                        unit,
+                        "ManagedOOMPreference=none",
+                    ],
+                )
+                unit_dir.mkdir(parents=True)
+                seed_path.write_text(
+                    "[Scope]\nManagedOOMPreference=none\n", encoding="utf-8"
+                )
+                return 0, ""
+
+            def fake_query(_systemctl: str, _unit: str) -> dict[str, str]:
+                result = dict(properties)
+                paths = []
+                if seed_path.is_file():
+                    paths.append(str(seed_path))
+                paths.extend(str(item) for item in tracked_guards if item.is_file())
+                result["DropInPaths"] = " ".join(paths)
+                return result
+
             with (
                 patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
-                patch.object(MODULE, "query_unit", return_value=properties),
+                patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
+                patch.object(MODULE, "run_command", side_effect=fake_run),
+                patch.object(MODULE, "query_unit", side_effect=fake_query),
             ):
                 count = MODULE.create_scope_preservation_guards(
                     "/usr/bin/systemctl", snapshot, "abcdef123456", files, directories
                 )
-            self.assertEqual(count, 1)
-            self.assertEqual(len(files), 1)
-            self.assertEqual(len(directories), 1)
-            guard_path = files[0][0]
+                guard_path = next(
+                    item[0] for item in files if item[0].name.startswith(MODULE.GUARD_FILE_PREFIX)
+                )
+                tracked_guards.append(guard_path)
+                self.assertEqual(count, 1)
+                self.assertEqual(len(files), 2)
+                self.assertEqual([item[0] for item in files], [seed_path, guard_path])
+                self.assertEqual(
+                    [item[0] for item in directories],
+                    [runtime_dir / "systemd", runtime_control, unit_dir],
+                )
+                self.assertEqual(
+                    guard_path.read_text(encoding="utf-8"),
+                    "[Scope]\nSlice=other.slice\nManagedOOMPreference=none\n",
+                )
+                matches, diagnostics, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl",
+                    snapshot,
+                    "abcdef123456",
+                    should_be_loaded=True,
+                    created_files=files,
+                )
+
+            self.assertTrue(matches)
+            self.assertEqual(reason, "NONE")
             self.assertEqual(
-                guard_path.read_text(encoding="utf-8"),
-                "[Scope]\nSlice=other.slice\nManagedOOMPreference=none\n",
+                diagnostics[
+                    "existing_app_scope_guard_user_runtime_control_dropin_location_total"
+                ],
+                1,
             )
-            self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
-            self.assertTrue(
-                MODULE.remove_directory_if_identity(directories[0][0], *directories[0][1:])
-            )
-            self.assertFalse(guard_path.parent.exists())
+            for file_path, device, inode in reversed(files):
+                self.assertTrue(MODULE.remove_file_if_identity(file_path, device, inode))
+            for directory, device, inode in reversed(directories):
+                self.assertTrue(
+                    MODULE.remove_directory_if_identity(directory, device, inode)
+                )
+            self.assertFalse((runtime_dir / "systemd").exists())
+            self.assertTrue(systemd_dir.is_dir())
 
     def test_transient_scope_guard_uses_runtime_fragment_directory(self) -> None:
         from unittest.mock import patch
 
-        unit = r"app-desktop\x2dplus-example.scope"
+        unit = r"app-desktop\\x2dplus-example.scope"
         snapshot = {unit: ("active", "other.slice", "none")}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             runtime_dir = root / "runtime"
+            runtime_dir.mkdir(mode=0o700)
             transient_root = runtime_dir / "systemd" / "transient"
             transient_root.mkdir(parents=True)
             persistent_dir = root / "config" / "systemd" / "user"
@@ -220,22 +283,51 @@ class AppScopeDropinProbeTests(unittest.TestCase):
                 "NeedDaemonReload": "no",
                 "Names": unit,
             }
+            unit_dir = transient_root / f"{unit}.d"
+            seed_path = unit_dir / MODULE.SYSTEMD_PROPERTY_SEED_FILE
+            tracked_guards: list[Path] = []
             files: list[tuple[Path, int, int]] = []
             directories: list[tuple[Path, int, int]] = []
+
+            def fake_run(argv: list[str], **_kwargs: object) -> tuple[int, str]:
+                self.assertEqual(argv[-2:], [unit, "ManagedOOMPreference=none"])
+                self.assertIn("--runtime", argv)
+                unit_dir.mkdir()
+                seed_path.write_text(
+                    "[Scope]\nManagedOOMPreference=none\n", encoding="utf-8"
+                )
+                return 0, ""
+
+            def fake_query(_systemctl: str, _unit: str) -> dict[str, str]:
+                result = dict(properties)
+                paths = []
+                if seed_path.is_file():
+                    paths.append(str(seed_path))
+                paths.extend(str(item) for item in tracked_guards if item.is_file())
+                result["DropInPaths"] = " ".join(paths)
+                return result
+
             with (
                 patch.object(MODULE, "SYSTEMD_DIR", persistent_dir),
                 patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
-                patch.object(MODULE, "query_unit", return_value=properties),
+                patch.object(MODULE, "run_command", side_effect=fake_run),
+                patch.object(MODULE, "query_unit", side_effect=fake_query),
             ):
                 count = MODULE.create_scope_preservation_guards(
                     "/usr/bin/systemctl", snapshot, "token", files, directories
                 )
+                guard_path = next(
+                    item[0] for item in files if item[0].name.startswith(MODULE.GUARD_FILE_PREFIX)
+                )
+                tracked_guards.append(guard_path)
                 self.assertEqual(count, 1)
-                guard_path = files[0][0]
-                self.assertEqual(guard_path.parent, transient_root / f"{unit}.d")
+                self.assertEqual(len(files), 2)
+                self.assertEqual(guard_path.parent, unit_dir)
+                self.assertEqual(
+                    [item[0] for item in directories],
+                    [unit_dir],
+                )
                 self.assertFalse((persistent_dir / f"{unit}.d").exists())
-
-                properties["DropInPaths"] = str(guard_path)
                 matches, counts, reason = MODULE.preservation_guards_diagnostics(
                     "/usr/bin/systemctl",
                     snapshot,
@@ -249,11 +341,95 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             self.assertEqual(counts["existing_app_scope_guard_file_identity_match_total"], 1)
             self.assertEqual(counts["existing_app_scope_guard_transient_dropin_location_total"], 1)
             self.assertEqual(counts["existing_app_scope_guard_dropinpaths_exact_path_present_total"], 1)
-            self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
-            self.assertTrue(
-                MODULE.remove_directory_if_identity(directories[0][0], *directories[0][1:])
-            )
+            for file_path, device, inode in reversed(files):
+                self.assertTrue(MODULE.remove_file_if_identity(file_path, device, inode))
+            for directory, device, inode in reversed(directories):
+                self.assertTrue(
+                    MODULE.remove_directory_if_identity(directory, device, inode)
+                )
             self.assertTrue(fragment.is_file(), "cleanup must preserve the transient unit fragment")
+
+    def test_guard_cache_registration_refuses_unknown_nonempty_directory(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-unknown-directory.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime_dir = Path(temporary) / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            unit_dir = (
+                runtime_dir / "systemd" / MODULE.SYSTEMD_RUNTIME_CONTROL_DIR / f"{unit}.d"
+            )
+            unit_dir.mkdir(parents=True)
+            unknown = unit_dir / "unowned.conf"
+            unknown.write_text("keep", encoding="utf-8")
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": "",
+            }
+            with (
+                patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
+                patch.object(MODULE, "query_unit", return_value=properties),
+                patch.object(MODULE, "run_command") as run,
+            ):
+                with self.assertRaises(MODULE.ProbeFailure) as caught:
+                    MODULE.create_scope_preservation_guards(
+                        "/usr/bin/systemctl", snapshot, "token", [], []
+                    )
+            self.assertEqual(
+                caught.exception.code,
+                "SCOPE_GUARD_UNREGISTERED_DIRECTORY_NOT_EMPTY",
+            )
+            run.assert_not_called()
+            self.assertEqual(unknown.read_text(encoding="utf-8"), "keep")
+
+    def test_guard_cache_registration_skips_seed_when_directory_is_loaded(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-existing-directory.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            runtime_dir = Path(temporary) / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            unit_dir = (
+                runtime_dir / "systemd" / MODULE.SYSTEMD_RUNTIME_CONTROL_DIR / f"{unit}.d"
+            )
+            unit_dir.mkdir(parents=True)
+            existing = unit_dir / "existing.conf"
+            existing.write_text("[Scope]\nManagedOOMPreference=none\n", encoding="utf-8")
+            guard_path = unit_dir / f"{MODULE.GUARD_FILE_PREFIX}token.conf"
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": str(existing),
+            }
+            def fake_query(_systemctl: str, _unit: str) -> dict[str, str]:
+                return dict(properties, DropInPaths=f"{existing} {guard_path}")
+
+            files: list[tuple[Path, int, int]] = []
+            directories: list[tuple[Path, int, int]] = []
+            with (
+                patch.dict(MODULE.os.environ, {"XDG_RUNTIME_DIR": str(runtime_dir)}),
+                patch.object(MODULE, "query_unit", side_effect=fake_query),
+                patch.object(MODULE, "run_command") as run,
+            ):
+                count = MODULE.create_scope_preservation_guards(
+                    "/usr/bin/systemctl", snapshot, "token", files, directories
+                )
+            self.assertEqual(count, 1)
+            self.assertEqual(len(files), 1)
+            self.assertEqual(files[0][0], guard_path)
+            self.assertEqual(directories, [])
+            run.assert_not_called()
+            self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
+            self.assertTrue(existing.is_file())
+
+    def test_transient_scope_guard_rejects_unexpected_fragment_path(self) -> None:
 
     def test_transient_scope_guard_rejects_unexpected_fragment_path(self) -> None:
         from unittest.mock import patch
@@ -586,6 +762,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         diagnostics["existing_app_scope_guard_missing_unit_name_escaped_total"] = 1
         diagnostics["existing_app_scope_guard_missing_fragment_user_transient_total"] = 1
         diagnostics["existing_app_scope_guard_transient_dropin_location_total"] = 1
+        diagnostics["existing_app_scope_guard_user_runtime_control_dropin_location_total"] = 2
         with tempfile.TemporaryDirectory() as temporary:
             with patch.object(MODULE, "REPORT_DIR", Path(temporary)):
                 report_name = MODULE.write_sanitized_report(
@@ -602,6 +779,10 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         self.assertIn("existing_app_scope_guard_missing_unit_name_escaped_total: 1", report)
         self.assertIn("existing_app_scope_guard_missing_fragment_user_transient_total: 1", report)
         self.assertIn("existing_app_scope_guard_transient_dropin_location_total: 1", report)
+        self.assertIn(
+            "existing_app_scope_guard_user_runtime_control_dropin_location_total: 2",
+            report,
+        )
         self.assertNotIn(unit if "unit" in locals() else "app-desktop-plus", report)
         self.assertNotIn(str(temporary), report)
         self.assertNotIn("fragment", report.lower().replace("existing_app_scope_guard_missing_fragment_", ""))

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Validate generic app-.scope drop-ins using three temporary user scopes.
+"""Validate generic app-.scope drop-ins using four temporary user scopes.
 
 This is a guarded temporary host mutation, not a read-only collector. It creates
-two short-lived drop-ins, runs only its own sleep scopes, checks effective
-systemd properties, and removes only objects whose identities still match.
+two functional drop-ins plus exact-unit preservation guards, runs only its own
+sleep scopes, checks effective systemd properties, and removes only objects
+whose identities still match.
 """
 from __future__ import annotations
 
@@ -75,10 +76,15 @@ GUARD_DIAGNOSTIC_KEYS = (
     "existing_app_scope_guard_missing_unit_single_name_total",
     "existing_app_scope_guard_missing_names_unavailable_total",
     "existing_app_scope_guard_transient_dropin_location_total",
+    "existing_app_scope_guard_user_runtime_control_dropin_location_total",
     "existing_app_scope_guard_user_config_dropin_location_total",
     "existing_app_scope_guard_unknown_dropin_location_total",
 )
 GUARD_FILE_PREFIX = "zzzzzzzzzzzzzzzz-app-scopeprobe-preserve-"
+SYSTEMD_RUNTIME_DIR = "systemd"
+SYSTEMD_TRANSIENT_DIR = "transient"
+SYSTEMD_RUNTIME_CONTROL_DIR = "user.control"
+SYSTEMD_PROPERTY_SEED_FILE = "50-ManagedOOMPreference.conf"
 
 @dataclass(frozen=True)
 class GenericScopeDirectorySnapshot:
@@ -621,43 +627,199 @@ def ensure_scope_guard_directory(
 
 
 def scope_guard_directory(unit: str, properties: dict[str, str]) -> Path:
-    """Choose the drop-in search root matching a transient unit's fragment."""
+    """Return the unit-specific runtime directory used by systemd set-property."""
+    runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime_raw:
+        raise ProbeFailure("USER_RUNTIME_DIRECTORY_MISSING")
+    runtime_root = Path(runtime_raw)
+    systemd_root = runtime_root / SYSTEMD_RUNTIME_DIR
+    transient_root = systemd_root / SYSTEMD_TRANSIENT_DIR
     fragment_value = properties.get("FragmentPath", "")
     unit_file_state = properties.get("UnitFileState", "").casefold()
-    runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
-    transient_root = (
-        Path(runtime_raw) / "systemd" / "transient" if runtime_raw else None
-    )
     fragment_path = Path(fragment_value) if fragment_value else None
     fragment_is_transient = bool(
-        transient_root is not None
-        and fragment_path is not None
+        fragment_path is not None
         and fragment_path.is_absolute()
         and fragment_path.parent == transient_root
         and fragment_path.name == unit
     )
     if unit_file_state == "transient" or fragment_is_transient:
-        if not fragment_is_transient or transient_root is None or runtime_raw is None:
+        if not fragment_is_transient:
             raise ProbeFailure("SCOPE_GUARD_TRANSIENT_FRAGMENT_PATH_UNEXPECTED")
-        for directory in (
-            Path(runtime_raw),
-            Path(runtime_raw) / "systemd",
-            transient_root,
-        ):
-            try:
-                metadata = directory.lstat()
-            except OSError as exc:
-                raise ProbeFailure("SCOPE_GUARD_TRANSIENT_DIRECTORY_UNAVAILABLE") from exc
-            if (
-                stat.S_ISLNK(metadata.st_mode)
-                or not stat.S_ISDIR(metadata.st_mode)
-                or metadata.st_uid != os.geteuid()
-                or stat.S_IMODE(metadata.st_mode) & 0o022
-            ):
-                raise ProbeFailure("SCOPE_GUARD_TRANSIENT_DIRECTORY_UNSAFE")
         return transient_root / f"{unit}.d"
 
-    return SYSTEMD_DIR / f"{unit}.d"
+    # systemctl set-property --runtime writes non-transient user units under
+    # XDG_RUNTIME_DIR/systemd/user.control, not ~/.config/systemd/user.
+    return systemd_root / SYSTEMD_RUNTIME_CONTROL_DIR / f"{unit}.d"
+
+
+def scope_guard_directory_chain(unit: str, directory: Path) -> tuple[Path, ...]:
+    """Return the trusted runtime-to-unit directory chain in creation order."""
+    runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime_raw:
+        raise ProbeFailure("USER_RUNTIME_DIRECTORY_MISSING")
+    runtime_root = Path(runtime_raw)
+    systemd_root = runtime_root / SYSTEMD_RUNTIME_DIR
+    transient_root = systemd_root / SYSTEMD_TRANSIENT_DIR
+    control_root = systemd_root / SYSTEMD_RUNTIME_CONTROL_DIR
+    if directory == transient_root / f"{unit}.d":
+        base_root = transient_root
+    elif directory == control_root / f"{unit}.d":
+        base_root = control_root
+    else:
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_PATH_UNEXPECTED")
+    return runtime_root, systemd_root, base_root, directory
+
+
+def safe_guard_directory_identity(
+    path: Path, *, required: bool = False
+) -> tuple[int, int] | None:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        if required:
+            raise ProbeFailure("SCOPE_GUARD_DIRECTORY_UNAVAILABLE")
+        return None
+    except OSError as exc:
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_INSPECTION_FAILED") from exc
+    if (
+        stat.S_ISLNK(metadata.st_mode)
+        or not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != os.geteuid()
+        or stat.S_IMODE(metadata.st_mode) & 0o022
+    ):
+        raise ProbeFailure("SCOPE_GUARD_DIRECTORY_UNSAFE")
+    return metadata.st_dev, metadata.st_ino
+
+
+def capture_guard_directory_creations(
+    chain: tuple[Path, ...],
+    before: dict[Path, tuple[int, int] | None],
+    created_directories: list[tuple[Path, int, int]],
+) -> None:
+    """Track only directory inodes that appeared during set-property."""
+    for directory in chain[1:]:
+        previous = before[directory]
+        current = safe_guard_directory_identity(directory)
+        if previous is None:
+            if current is not None and not any(
+                item[0] == directory for item in created_directories
+            ):
+                created_directories.append((directory, *current))
+        elif current != previous:
+            raise ProbeFailure("SCOPE_GUARD_DIRECTORY_IDENTITY_CHANGED")
+
+
+def register_scope_guard_directory(
+    systemctl: str,
+    unit: str,
+    expected: tuple[str, str, str],
+    properties: dict[str, str],
+    directory: Path,
+    created_files: list[tuple[Path, int, int]],
+    created_directories: list[tuple[Path, int, int]],
+) -> dict[str, str]:
+    """Register a new unit drop-in directory in the manager's unit_path_cache.
+
+    systemd filters unit-specific drop-in directories through a path cache.
+    A directory created directly by this probe is not necessarily in that
+    cache. Writing the already-effective ManagedOOMPreference through
+    systemd registers the directory and creates a tracked seed drop-in; the
+    higher-priority preservation guard is then written beside it.
+    """
+    active_state, slice_name, oom = expected
+    chain = scope_guard_directory_chain(unit, directory)
+    safe_guard_directory_identity(chain[0], required=True)
+    transient = directory.parent.name == SYSTEMD_TRANSIENT_DIR
+    before = {
+        item: safe_guard_directory_identity(
+            item,
+            required=(item == chain[2] and transient),
+        )
+        for item in chain[1:]
+    }
+
+    dropins = _dropin_set(properties)
+    if any(Path(item).parent == directory for item in dropins):
+        return properties
+
+    if before[directory] is not None:
+        try:
+            if next(directory.iterdir(), None) is not None:
+                raise ProbeFailure("SCOPE_GUARD_UNREGISTERED_DIRECTORY_NOT_EMPTY")
+        except ProbeFailure:
+            raise
+        except OSError as exc:
+            raise ProbeFailure("SCOPE_GUARD_DIRECTORY_INSPECTION_FAILED") from exc
+
+    seed_path = directory / SYSTEMD_PROPERTY_SEED_FILE
+    try:
+        seed_path.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise ProbeFailure("SCOPE_GUARD_SEED_FILE_INSPECTION_FAILED") from exc
+    else:
+        raise ProbeFailure("SCOPE_GUARD_SEED_FILE_COLLISION")
+
+    try:
+        run_command(
+            [
+                systemctl,
+                "--user",
+                "set-property",
+                "--runtime",
+                unit,
+                f"ManagedOOMPreference={oom}",
+            ],
+            timeout=10,
+        )
+    except ProbeFailure:
+        capture_guard_directory_creations(chain, before, created_directories)
+        try:
+            seed_metadata = seed_path.lstat()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            raise ProbeFailure("SCOPE_GUARD_SEED_FILE_INSPECTION_FAILED") from exc
+        else:
+            if (
+                stat.S_ISREG(seed_metadata.st_mode)
+                and seed_metadata.st_uid == os.geteuid()
+                and seed_metadata.st_nlink == 1
+            ):
+                created_files.append(
+                    (seed_path, seed_metadata.st_dev, seed_metadata.st_ino)
+                )
+            else:
+                raise ProbeFailure("SCOPE_GUARD_SEED_FILE_UNSAFE")
+        raise
+
+    capture_guard_directory_creations(chain, before, created_directories)
+    try:
+        seed_metadata = seed_path.lstat()
+    except OSError as exc:
+        raise ProbeFailure("SCOPE_GUARD_SEED_FILE_MISSING") from exc
+    if (
+        stat.S_ISLNK(seed_metadata.st_mode)
+        or not stat.S_ISREG(seed_metadata.st_mode)
+        or seed_metadata.st_uid != os.geteuid()
+        or seed_metadata.st_nlink != 1
+    ):
+        raise ProbeFailure("SCOPE_GUARD_SEED_FILE_UNSAFE")
+    created_files.append((seed_path, seed_metadata.st_dev, seed_metadata.st_ino))
+
+    updated = query_unit(systemctl, unit)
+    if (
+        updated.get("Id") != unit
+        or updated.get("ActiveState") != active_state
+        or updated.get("Slice") != slice_name
+        or updated.get("ManagedOOMPreference") != oom
+    ):
+        raise ProbeFailure("SCOPE_GUARD_REGISTRATION_CHANGED_PROPERTIES")
+    if str(seed_path) not in _dropin_set(updated):
+        raise ProbeFailure("SCOPE_GUARD_REGISTRATION_NOT_LOADED")
+    return updated
 
 
 def create_scope_preservation_guards(
@@ -695,6 +857,15 @@ def create_scope_preservation_guards(
             raise ProbeFailure("EXISTING_APP_SCOPE_CHANGED_BEFORE_GUARD")
 
         directory = scope_guard_directory(unit, current)
+        current = register_scope_guard_directory(
+            systemctl,
+            unit,
+            expected,
+            current,
+            directory,
+            created_files,
+            created_directories,
+        )
         ensure_scope_guard_directory(directory, created_directories)
         path = directory / f"{GUARD_FILE_PREFIX}{token}.conf"
         content = (
@@ -830,17 +1001,28 @@ def preservation_guards_diagnostics(
             expected_filename = f"{GUARD_FILE_PREFIX}{token}.conf"
         else:
             expected_filename = expected_path.name
-            if expected_path.parent.parent == SYSTEMD_DIR:
+            runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
+            transient_root = (
+                Path(runtime_raw) / SYSTEMD_RUNTIME_DIR / SYSTEMD_TRANSIENT_DIR
+                if runtime_raw else None
+            )
+            runtime_control_root = (
+                Path(runtime_raw) / SYSTEMD_RUNTIME_DIR / SYSTEMD_RUNTIME_CONTROL_DIR
+                if runtime_raw else None
+            )
+            if transient_root is not None and expected_path.parent.parent == transient_root:
+                diagnostics["existing_app_scope_guard_transient_dropin_location_total"] += 1
+            elif (
+                runtime_control_root is not None
+                and expected_path.parent.parent == runtime_control_root
+            ):
+                diagnostics[
+                    "existing_app_scope_guard_user_runtime_control_dropin_location_total"
+                ] += 1
+            elif expected_path.parent.parent == SYSTEMD_DIR:
                 diagnostics["existing_app_scope_guard_user_config_dropin_location_total"] += 1
             else:
-                runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
-                transient_root = (
-                    Path(runtime_raw) / "systemd" / "transient" if runtime_raw else None
-                )
-                if transient_root is not None and expected_path.parent.parent == transient_root:
-                    diagnostics["existing_app_scope_guard_transient_dropin_location_total"] += 1
-                else:
-                    diagnostics["existing_app_scope_guard_unknown_dropin_location_total"] += 1
+                diagnostics["existing_app_scope_guard_unknown_dropin_location_total"] += 1
         if created_files is not None and expected_path is not None:
             file_state = guard_file_identity_state(expected_path, created_files)
             if file_state == "MATCH":
@@ -1152,9 +1334,14 @@ def preflight() -> tuple[
         ]
         runtime_raw = os.environ.get("XDG_RUNTIME_DIR")
         if runtime_raw:
-            directories.append(
-                Path(runtime_raw) / "systemd" / "transient" / f"{units[3]}.d"
-            )
+            runtime_systemd = Path(runtime_raw) / SYSTEMD_RUNTIME_DIR
+            for unit in units:
+                directories.extend(
+                    (
+                        runtime_systemd / SYSTEMD_TRANSIENT_DIR / f"{unit}.d",
+                        runtime_systemd / SYSTEMD_RUNTIME_CONTROL_DIR / f"{unit}.d",
+                    )
+                )
         for directory in directories:
             directory_state(directory)
 
@@ -1513,13 +1700,13 @@ def main() -> int:
             if created_directories else "NOT_REQUIRED"
         )
 
-        if created_files and cleanup_units_passed and files_removed:
+        if (created_files or created_directories) and cleanup_units_passed and files_removed:
             try:
                 run_command([systemctl, "--user", "daemon-reload"], timeout=12)
                 reload_status = "PASS"
             except ProbeFailure:
                 reload_status = "FAIL"
-        elif created_files and not cleanup_units_passed:
+        elif (created_files or created_directories) and not cleanup_units_passed:
             reload_status = "NOT_RUN"
         statuses["daemon_reload_after_cleanup"] = reload_status
         if reload_status == "PASS":
