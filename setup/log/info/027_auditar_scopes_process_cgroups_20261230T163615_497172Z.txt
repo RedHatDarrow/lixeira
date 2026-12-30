@@ -1,0 +1,99 @@
+AUDITORIA SANITIZADA — SCOPES NÃO CLASSIFICADOS, POLÍTICA EFETIVA E PROCESSOS CGROUP V2
+Coletado em UTC: 2026-12-30T16:36:15+00:00
+Escopo: scopes ativos não reconhecidos pela allowlist atual; propriedades efetivas do systemd e associação pontual por ControlGroup e /proc do usuário efetivo.
+
+PRÉ-CONDIÇÕES E ENUMERAÇÃO
+user_manager_environment: READY
+scope_list_state: PASS
+scope_units_listed_total: 11
+scope_known_allowlist_total: 5
+scope_unknown_candidates_total: 5
+scope_query_passed_total: 5
+scope_query_failed_total: 0
+scope_query_invalid_unit_name_total: 0
+scope_query_command_timeout_total: 0
+scope_query_command_spawn_error_total: 0
+scope_query_command_output_limit_total: 0
+scope_query_command_nonzero_exit_total: 0
+scope_query_properties_invalid_total: 0
+scope_query_id_mismatch_total: 0
+scope_query_not_active_total: 0
+scope_policy_slice_unavailable_total: 0
+scope_policy_oom_unavailable_total: 0
+scope_control_group_invalid_total: 0
+scope_outside_user_tree_total: 0
+scope_duplicate_control_group_total: 0
+scope_candidate_limit_exceeded_total: 0
+
+DETALHES ANÔNIMOS POR CANDIDATO
+scope_candidate_details_total: 5
+scope_candidate_01: family=DESKTOP_PLUS,prefix=APP,query=READY,slice=APP_GRAPHICAL,oom=NONE,processes=1,executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:1,APPIMAGE_FILE:0,OTHER:0,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0,appmanager_background_update_mode=YES:0,NO:1,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0
+scope_candidate_02: family=APP_OTHER,prefix=APP,query=READY,slice=APP_GRAPHICAL,oom=NONE,processes=1,executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:1,APPIMAGE_FILE:0,OTHER:0,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0,appmanager_background_update_mode=YES:1,NO:0,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0
+scope_candidate_03: family=OTHER,prefix=OTHER,query=READY,slice=APP,oom=NONE,processes=4,executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:0,APPIMAGE_FILE:0,OTHER:4,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0,appmanager_background_update_mode=YES:0,NO:4,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0
+scope_candidate_04: family=TMUX_SPAWN,prefix=TMUX,query=READY,slice=SESSION,oom=NONE,processes=2,executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:0,APPIMAGE_FILE:0,OTHER:1,UNAVAILABLE:1,UNVERIFIED:0,INVALID:0,appmanager_background_update_mode=YES:0,NO:1,UNAVAILABLE:0,UNVERIFIED:0,INVALID:1
+scope_candidate_05: family=APP_MANAGER_FUSE_RUNTIME,prefix=URUNTIME,query=READY,slice=APP,oom=NONE,processes=1,executables=APPIMAGE_UPDATE_TOOL:0,APPMANAGER_APPIMAGE_MOUNT:0,APPIMAGE_MOUNT:0,APPIMAGE_FILE:0,OTHER:1,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0,appmanager_background_update_mode=YES:0,NO:1,UNAVAILABLE:0,UNVERIFIED:0,INVALID:0
+
+POLÍTICA EFETIVA DOS SCOPES — SOMENTE BUCKETS FIXOS
+scope_policy_slice_distribution: APP=2,APP_GRAPHICAL=2,APP_INTERACTIVE=0,SESSION=1,SESSION_GRAPHICAL=0,UNSET=0,OTHER=0,UNAVAILABLE=0
+scope_policy_oom_distribution: NONE=5,AVOID=0,OMIT=0,UNSET=0,OTHER=0,UNAVAILABLE=0
+scope_app_prefix_total: 2
+scope_app_prefix_graphical_none_total: 2
+scope_app_prefix_other_policy_total: 0
+scope_app_prefix_policy_unavailable_total: 0
+
+CORRELAÇÃO COM PROCESSOS
+proc_scan_state: PASS
+proc_root_read_failed_total: 0
+proc_entries_seen_total: 445
+proc_entry_limit_exceeded_total: 0
+proc_process_directory_open_failed_total: 0
+proc_process_directory_vanished_total: 0
+proc_current_uid_cgroup_read_failed_total: 0
+proc_current_uid_cgroup_invalid_total: 0
+proc_matching_processes_total: 9
+proc_matching_process_stat_read_failed_total: 0
+proc_matching_process_stat_invalid_total: 0
+proc_matching_process_identity_changed_total: 0
+proc_matching_process_cgroup_changed_total: 0
+proc_matching_process_ambiguous_total: 0
+scope_candidates_ready_total: 5
+scope_candidates_with_process_total: 5
+scope_candidates_without_process_total: 0
+scope_process_association_total: 9
+proc_executable_origin_distribution: APPIMAGE_UPDATE_TOOL=0,APPMANAGER_APPIMAGE_MOUNT=0,APPIMAGE_MOUNT=2,APPIMAGE_FILE=0,OTHER=6,UNAVAILABLE=1,UNVERIFIED=0,INVALID=0
+proc_appmanager_background_update_mode_distribution: YES=1,NO=7,UNAVAILABLE=0,UNVERIFIED=0,INVALID=1
+
+PRIVACIDADE E ESCOPO
+unit_names_written: NO
+unit_family_codes_persisted_as_fixed_categories: YES
+per_report_candidate_ordinals_written: YES
+process_comm_labels_written: NO
+process_executable_paths_or_names_written: NO
+process_executable_origins_persisted_as_fixed_buckets: YES
+pids_ppids_or_starttimes_written: NO
+control_group_paths_or_user_ids_written: NO
+command_lines_or_environment_written: NO
+raw_command_line_contents_written: NO
+appmanager_background_update_mode_persisted_as_fixed_buckets: YES
+raw_systemctl_or_proc_contents_written: NO
+raw_slice_names_or_oom_values_written: NO
+effective_policy_values_persisted_as_fixed_buckets: YES
+configuration_or_runtime_state_changed: NO
+processes_or_units_started_stopped_or_controlled: NO
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- Slice e ManagedOOMPreference são consultados diretamente no user manager para cada scope desconhecido; o relatório registra somente buckets fixos.
+- Para unidades app-*, a linha app_prefix compara a política efetiva observada com graphical/none, sem presumir que a regra genérica de scopes já esteja instalada.
+- A correlação exige correspondência por componentes do ControlGroup; não usa nomes parecidos nem prefixos heurísticos.
+- Uma associação comprova apenas a localização do processo no cgroup observado nesta fotografia.
+- O alvo de /proc/PID/exe é lido duas vezes somente para classificar a origem executável em categorias fixas; caminho e basename nunca são persistidos.
+- /proc/PID/cmdline é inspecionado duas vezes com leitura limitada: argv[0] é descartado byte a byte, argv[1] é comparado com uma opção fixa da allowlist e só um byte adicional é consultado para rejeitar argumentos extras; nenhum argumento bruto é guardado.
+- appmanager_background_update_mode=YES identifica a assinatura de execução do daemon AppManager na fotografia, não uma atualização ativa. O daemon pode estar aguardando o próximo intervalo ou operando em modo apenas de notificação.
+- APPIMAGE_MOUNT/APPMANAGER_APPIMAGE_MOUNT identificam execução sob um mountpoint AppImage; APPIMAGE_UPDATE_TOOL exige basename presente na allowlist. Nenhuma categoria prova que uma atualização estava em andamento.
+- Cada candidato é identificado no relatório por ordinal local à coleta e família/prefixo allowlisted, sem nome dinâmico.
+- Família, estado da consulta, Slice/OOM categorizados e quantidade de processos ficam vinculados ao mesmo ordinal.
+- O relatório é suficiente para revisão remota; não é necessário transcrever saída do terminal e nenhuma saída bruta é persistida.
+- OTHER significa que o link observado não correspondeu a um padrão AppImage conhecido; não prova ausência de qualquer mecanismo AppImage.
+- Scopes sem processo associado, caminhos duplicados ou falhas permanecem sem atribuição.
+- Nenhuma associação autoriza automaticamente mudança em data/app-policy.toml.
