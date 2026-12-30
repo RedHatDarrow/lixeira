@@ -708,7 +708,7 @@ def preservation_guards_diagnostics(
         error_code = "EXISTING_APP_SCOPE_GUARD_PROPERTIES_MISMATCH"
     elif diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"]:
         error_code = "EXISTING_APP_SCOPE_GUARD_DROPINPATHS_UNAVAILABLE"
-    elif should_be_loaded and diagnostics["existing_app_scope_guard_filename_present_total"] > diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"]:
+    elif should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_filename_present_total"] > diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"]:
         error_code = "EXISTING_APP_SCOPE_GUARD_PATH_REPRESENTATION_MISMATCH"
     elif should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"]:
         error_code = "EXISTING_APP_SCOPE_GUARD_DROPIN_PATH_MISSING"
