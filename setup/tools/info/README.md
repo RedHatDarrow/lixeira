@@ -315,3 +315,12 @@ O próximo handoff chama exclusivamente `023_auditar_scopes_process_cgroups_read
 ### Preparação do próximo handoff — coletor 023
 
 A próxima coleta após a instalação phase09 será exclusivamente `023_auditar_scopes_process_cgroups_readonly.py`. O escopo inclui generic_scope (fallback de política, sem identidade funcional) e scopes cuja família permanece None. O coletor correlaciona ControlGroup com processos/cgroups do usuário e grava buckets fixos/ordinais em `027_auditar_scopes_process_cgroups_<timestamp>.txt`. Não altera catálogo, manifesto, drop-ins, processos, unidades ou configuração. A CI da preparação (52791723162) foi aprovada: 589 testes em cada runtime, compileall e Bash PASS. NEXT.sh foi publicado isoladamente e chama somente o coletor 023, sem install, daemon-reload ou controle de unidades. Execute-o como usuário normal em terminal interativo após sincronizar o commit; envie o relatório sanitizado 027. Não repetir instalação ou prova mutável 002 e não fazer commits até revisar o relatório.
+
+
+## Resultado da auditoria 023 — 30/12/2026 16:36 UTC
+
+O relatório `027_auditar_scopes_process_cgroups_20261230T163615_497172Z.txt` terminou PASS: 5 candidatos, 5 consultas systemd aprovadas, 9 associações processo/cgroup e zero falhas de estabilidade. Os dois candidatos app-* (DESKTOP_PLUS e APP_OTHER com o daemon AppManager background) estão em APP_GRAPHICAL/NONE. O sinal YES do candidato APP_OTHER comprova modo de inicialização do daemon, não atividade de atualização. O nome específico derivado do desktop ID AppManager não foi observado; o default generic app scope já atende à política. TMUX/SESSION e FUSE/APP permanecem fora do prefixo; o scope OTHER continua sem atribuição. Nenhuma regra TOML nova é necessária.
+
+### Próxima etapa: avaliação prática de responsividade
+
+O coletor existente `020_observar_responsividade_readonly.py` deverá ser executado em 900 s/10 s durante uso normal, sem workload artificial. O handoff será isolado e chamará somente essa ferramenta. Marcadores 0–3 são opcionais e refletem percepção global; não identificam uma aplicação nem são medida objetiva de frame time. A trilha de I/O permanece suspensa neste host.

@@ -1254,3 +1254,12 @@ A instalação genérica foi concluída; não repetir sync/install. A auditoria 
 
 
 O handoff final está registrado em `docs/stats/076_handoff_auditoria_identidade_scopes_023.md`. Não realizar novos commits até o relatório 027 ser analisado.
+
+
+## Auditoria de identidade pós-instalação — 30/12/2026
+
+O relatório 027 terminou PASS: cinco scopes candidatos consultados e nove associações com processos/cgroups, sem falhas. Desktop Plus e o daemon AppManager background, ambos no prefixo `app-`, agora estão em `app-graphical.slice`/none. O daemon foi identificado pelo marcador de modo `--background-update` no candidato APP_OTHER; o padrão específico `app-com.github.AppManager-` não foi observado e não é necessário, pois o default genérico já atende a política. O runtime FUSE continua em app.slice, TMUX em session.slice e um candidato OTHER permanece sem identidade; nenhuma regra foi inferida para eles.
+
+## Próxima avaliação de responsividade
+
+A próxima etapa é o coletor read-only 020, com janela de 900 segundos e intervalo de 10 segundos, durante uso habitual e sem carga artificial. Ele observa PSI CPU/memória, eventos de memória, reclaim/refault, swap, métricas cgroup e alinhamento da política antes/depois. Os marcadores numéricos 0–3 são percepção global do desktop; não identificam a aplicação causadora nem medem FPS/frame time. I/O continua fora de qualquer proposta de alteração enquanto não houver balanceamento proporcional ativo.

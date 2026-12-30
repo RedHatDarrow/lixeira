@@ -106,3 +106,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/075_preparacao_auditoria_identidade_scopes.md](stats/075_preparacao_auditoria_identidade_scopes.md): prepara o coletor 023 read-only para investigar os dois generic_scope e os outros dois scopes sem família; NEXT.sh ausente durante CI.
 
 - [stats/076_handoff_auditoria_identidade_scopes_023.md](stats/076_handoff_auditoria_identidade_scopes_023.md): registra CI da preparação aprovada e o handoff final do coletor 023, que produz o relatório sanitizado 027 sem alterar o host.
+
+- [stats/077_resultado_auditoria_identidade_scopes.md](stats/077_resultado_auditoria_identidade_scopes.md): registra que os dois scopes app-* genéricos (Desktop Plus e daemon AppManager) estão em graphical/none; mantém sem identidade um scope não-app e preserva TMUX/runtime FUSE. Define a observação prática de responsividade como próximo passo.

@@ -412,3 +412,10 @@ O próximo relatório esperado é `027_auditar_scopes_process_cgroups_<timestamp
 ### Handoff final do coletor 023
 
 A CI da preparação (execução 52791723162) passou em Python 3.12/3.14, com 589 testes em cada runtime, compileall e verificações Bash. NEXT.sh foi publicado como último commit e chama exclusivamente o coletor read-only 023. Relatório esperado: `027_auditar_scopes_process_cgroups_<timestamp>.txt`. A coleta não altera processos, unidades, cgroups ou política. Não fazer novos commits até a análise do relatório.
+
+
+### Auditoria de identidade de scopes — 30/12/2026 16:36 UTC
+
+`027_auditar_scopes_process_cgroups_20261230T163615_497172Z.txt`: PASS; cinco candidatos consultados, nove associações de processos/cgroups, zero falhas. Os dois scopes APP genéricos estão em APP_GRAPHICAL/NONE: DESKTOP_PLUS e APP_OTHER (este último contém a assinatura do daemon AppManager background). O padrão específico app-com.github.AppManager não foi observado; o default genérico já é suficiente. TMUX permanece em SESSION, runtime FUSE em APP e um candidato OTHER em APP continua sem identidade. Nenhuma mudança de host/política foi realizada durante a coleta.
+
+Próxima coleta preparada: `024_observar_responsividade_<timestamp>.txt`, pelo coletor 020, 900 s/10 s, uso habitual e marcadores numéricos voluntários. Não produzir carga artificial nem retomar mudanças de I/O sem suporte proporcional ativo.
