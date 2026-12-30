@@ -68,6 +68,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/062_guard_transient_path_scope.md](stats/062_guard_transient_path_scope.md): direciona guards de scopes transitórios para a árvore runtime do respectivo FragmentPath e preserva a validação exata/limpeza por identidade.
 - [stats/063_prova_isolada_nome_escapado_app_scope.md](stats/063_prova_isolada_nome_escapado_app_scope.md): registra o segundo relatório 028 FAIL e prepara um scope temporário com ID escapado para isolar a descoberta dos drop-ins genérico e específico no systemd.
 - [stats/064_correcao_sintaxe_prova_nome_escapado.md](stats/064_correcao_sintaxe_prova_nome_escapado.md): registra a falha de sintaxe da CI #329, a correção de indentação e o novo gate de CI antes do handoff.
+- [stats/065_restaurar_snapshot_scope_escapado.md](stats/065_restaurar_snapshot_scope_escapado.md): registra a restauração da variável `escaped_snapshot`, necessária para criar o guard do scope de controle.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

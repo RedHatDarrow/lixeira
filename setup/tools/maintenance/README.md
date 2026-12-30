@@ -49,4 +49,4 @@ A CI #316 (execução 52669635863) aprovou a prova temporária revisada: 576 tes
 
 ## Correção da CI #329 — prova com nome escapado
 
-A CI #329 (execução `52694153878`) identificou uma linha `print` com indentação incorreta no bloco `try`, impedindo o `compileall` em Python 3.12 e 3.14. A indentação foi corrigida e a variável local sem uso removida. O controle escapado e todos os gates continuam obrigatórios. O `NEXT.sh` permanece ausente até a CI completa aprovar a revisão corrigida.
+A CI #329 (execução `52694153878`) identificou uma linha `print` com indentação incorreta no bloco `try`, impedindo o `compileall` em Python 3.12 e 3.14. A indentação foi corrigida. Na revisão do diff, foi detectado que `escaped_snapshot` ainda era usado na criação do guard de controle; sua declaração e atribuição foram restauradas. O controle escapado e todos os gates continuam obrigatórios. O `NEXT.sh` permanece ausente até a CI completa aprovar a árvore corrigida.

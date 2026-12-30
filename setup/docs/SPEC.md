@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.94  
+**Versão:** 2.95  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2103,7 +2103,11 @@ Antes de liberar a prova genérica, a ferramenta deve iniciar um quarto scope de
 
 ### 8.82 Correção de sintaxe da prova isolada
 
-A CI #329 (execução `52694153878`) não chegou a executar a suíte: os dois jobs (Python 3.12 e Python 3.14) pararam no `compileall` porque uma linha `print` do novo bloco `try` ficou com indentação incompatível. A linha foi alinhada ao bloco, e a variável local não utilizada foi removida. Esta correção não altera o comportamento da prova nem as políticas do host. O `NEXT.sh` permanece ausente até a CI completa voltar a PASS.
+A CI #329 (execução `52694153878`) não chegou a executar a suíte: os dois jobs (Python 3.12 e Python 3.14) pararam no `compileall` porque uma linha `print` do novo bloco `try` ficou com indentação incompatível. A linha foi alinhada ao bloco. Uma revisão posterior corrigiu também o estado da variável de snapshot usada na criação do guard, conforme a seção 8.83. Esta correção não altera as políticas do host. O `NEXT.sh` permanece ausente até a CI completa voltar a PASS.
+
+### 8.83 Restauração do snapshot do scope de controle
+
+Na revisão do diff do commit `0f19de0f`, foi detectado que a variável `escaped_snapshot` havia sido removida embora ainda fosse consumida por `create_scope_preservation_guards()`. A declaração e a atribuição foram restauradas antes de qualquer handoff ou execução host. A nota anterior que descrevia essa variável como não utilizada estava incorreta; o snapshot é necessário para fixar `Slice=app.slice` e `ManagedOOMPreference=avoid` no guard do scope de controle. O gate de identidade e `DropInPaths` permanece inalterado.
 
 ## 9. zram e parâmetros de memória do kernel
 
@@ -3158,5 +3162,6 @@ oomctl --no-pager dump
 | 2.92 | 30/12/2026 | Direciona guards de unidades transient para a árvore runtime de FragmentPath e adiciona validação estrita de diretórios, identidade e limpeza por device/inode; CI #327/#328 aprovada. A execução host seguinte mostrou que a mudança de destino não resolve um caso com nome escapado, mantendo a política genérica desligada. |
 | 2.93 | 30/12/2026 | Analisa o segundo relatório 028 FAIL e acrescenta um quarto scope temporário com ID escapado `\x2d`, Slice/OOM controlados e validação simultânea dos drop-ins genérico e específico após reload. Nenhuma política de produção é alterada. |
 | 2.94 | 30/12/2026 | Corrige a indentação do bloco de mensagens, removendo o erro de sintaxe identificado pela CI #329 em ambos os runtimes. Registra que a prova continua sem handoff até a CI completa aprovar a revisão. |
+| 2.95 | 30/12/2026 | Restaura a declaração e a atribuição de `escaped_snapshot`, variável usada pelo criador do guard de controle escapado e removida incorretamente na revisão 2.94. A correção foi detectada na revisão do diff, antes do handoff; CI da árvore corrigida pendente. |
 
 **Fim da especificação mestre do projeto setup.**
