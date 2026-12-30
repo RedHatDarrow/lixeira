@@ -40,6 +40,8 @@ As tentativas anteriores dos relatórios 028 foram bloqueadas por scopes ativos 
 
 A proteção não altera propriedades em runtime, não move processos, não reinicia aplicativos e não instala política persistente. O relatório grava apenas a quantidade de guards, nunca nomes de unidade, valores de Slice/OOM ou caminhos. Limite de 64 scopes ativos; propriedade ausente, valor inválido, diretório inseguro, colisão, identidade divergente ou mudança no snapshot bloqueiam/fazem falhar a prova. Não encerrar processos, não alterar propriedades manualmente e não remover o drop-in OOMD legítimo da fase 06.
 
+A verificação dos guards após o primeiro `daemon-reload` registra diagnóstico agregado por dimensão: consultas bem-sucedidas/falhas, divergências de identidade/estado/Slice/OOM, disponibilidade de `DropInPaths`, presença do caminho exato e presença do nome de arquivo sob outro caminho. O relatório não conserva nomes, caminhos, propriedades efetivas ou saída do systemd. O código de falha distingue consulta, propriedades, campo indisponível, caminho ausente e representação de caminho divergente; qualquer uma dessas condições mantém a prova em FAIL. A verificação de limpeza continua exigindo que os guards não estejam carregados.
+
 ## CI e próximo handoff
 
 A CI #316 (execução 52669635863) aprovou a prova temporária revisada: 576 testes em Python 3.12 e 576 em Python 3.14, compileall e sintaxe Bash PASS. O NEXT.sh, ausente durante a validação, será publicado como commit isolado e executará somente a prova 002. A regra genérica de produção continua inativa até um relatório 028 integralmente PASS.

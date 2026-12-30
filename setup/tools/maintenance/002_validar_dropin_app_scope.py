@@ -43,6 +43,18 @@ SLICE_UNIT_PATTERN = re.compile(
     r"^(?:[A-Za-z0-9:_.@-]|\\x[0-9A-Fa-f]{2})+\.slice$"
 )
 VALID_OOM_PREFERENCES = {"none", "avoid", "omit"}
+GUARD_DIAGNOSTIC_KEYS = (
+    "existing_app_scope_guard_queries_passed_total",
+    "existing_app_scope_guard_queries_failed_total",
+    "existing_app_scope_guard_identity_mismatch_total",
+    "existing_app_scope_guard_state_mismatch_total",
+    "existing_app_scope_guard_slice_mismatch_total",
+    "existing_app_scope_guard_oom_mismatch_total",
+    "existing_app_scope_guard_dropinpaths_unavailable_total",
+    "existing_app_scope_guard_dropinpaths_exact_path_present_total",
+    "existing_app_scope_guard_dropinpaths_exact_path_absent_total",
+    "existing_app_scope_guard_dropinpaths_filename_present_total",
+)
 GUARD_FILE_PREFIX = "zzzzzzzzzzzzzzzz-app-scopeprobe-preserve-"
 
 @dataclass(frozen=True)
@@ -626,13 +638,23 @@ def create_scope_preservation_guards(
     return guard_count
 
 
-def preservation_guards_match(
+def empty_guard_diagnostics() -> dict[str, int]:
+    return {key: 0 for key in GUARD_DIAGNOSTIC_KEYS}
+
+
+def preservation_guards_diagnostics(
     systemctl: str,
     snapshot: dict[str, tuple[str, str, str]],
     token: str,
     *,
     should_be_loaded: bool,
-) -> bool:
+) -> tuple[bool, dict[str, int], str]:
+    """Verify guards and retain only aggregate failure dimensions.
+
+    Unit names, paths, property values and command output remain in memory;
+    the returned diagnostics contain fixed counters only.
+    """
+    diagnostics = empty_guard_diagnostics()
     for unit, expected in snapshot.items():
         active_state, slice_name, oom = expected
         if (slice_name, oom) == ("app-graphical.slice", "none"):
@@ -640,22 +662,74 @@ def preservation_guards_match(
         try:
             properties = query_unit(systemctl, unit)
         except ProbeFailure:
-            return False
-        if (
-            properties.get("Id") != unit
-            or properties.get("ActiveState") != active_state
-            or properties.get("Slice") != slice_name
-            or properties.get("ManagedOOMPreference") != oom
-        ):
-            return False
+            diagnostics["existing_app_scope_guard_queries_failed_total"] += 1
+            continue
+
+        diagnostics["existing_app_scope_guard_queries_passed_total"] += 1
+        if properties.get("Id") != unit:
+            diagnostics["existing_app_scope_guard_identity_mismatch_total"] += 1
+        if properties.get("ActiveState") != active_state:
+            diagnostics["existing_app_scope_guard_state_mismatch_total"] += 1
+        if properties.get("Slice") != slice_name:
+            diagnostics["existing_app_scope_guard_slice_mismatch_total"] += 1
+        if properties.get("ManagedOOMPreference") != oom:
+            diagnostics["existing_app_scope_guard_oom_mismatch_total"] += 1
+
+        if "DropInPaths" not in properties:
+            diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"] += 1
+            continue
+
         expected_path = str(
             SYSTEMD_DIR / f"{unit}.d" / f"{GUARD_FILE_PREFIX}{token}.conf"
         )
-        loaded = expected_path in set(properties.get("DropInPaths", "").split())
-        if loaded != should_be_loaded:
-            return False
-    return True
+        expected_filename = Path(expected_path).name
+        dropins = _dropin_set(properties)
+        path_present = expected_path in dropins
+        filename_present = any(Path(item).name == expected_filename for item in dropins)
+        if path_present:
+            diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"] += 1
+        else:
+            diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"] += 1
+        if filename_present:
+            diagnostics["existing_app_scope_guard_dropinpaths_filename_present_total"] += 1
 
+    property_mismatch = any(
+        diagnostics[key]
+        for key in (
+            "existing_app_scope_guard_identity_mismatch_total",
+            "existing_app_scope_guard_state_mismatch_total",
+            "existing_app_scope_guard_slice_mismatch_total",
+            "existing_app_scope_guard_oom_mismatch_total",
+        )
+    )
+    if diagnostics["existing_app_scope_guard_queries_failed_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_QUERY_FAILED"
+    elif property_mismatch:
+        error_code = "EXISTING_APP_SCOPE_GUARD_PROPERTIES_MISMATCH"
+    elif diagnostics["existing_app_scope_guard_dropinpaths_unavailable_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_DROPINPATHS_UNAVAILABLE"
+    elif should_be_loaded and diagnostics["existing_app_scope_guard_filename_present_total"] > diagnostics["existing_app_scope_guard_dropinpaths_exact_path_present_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_PATH_REPRESENTATION_MISMATCH"
+    elif should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_DROPIN_PATH_MISSING"
+    elif not should_be_loaded and diagnostics["existing_app_scope_guard_dropinpaths_filename_present_total"]:
+        error_code = "EXISTING_APP_SCOPE_GUARD_STILL_LOADED"
+    else:
+        error_code = "NONE"
+    return error_code == "NONE", diagnostics, error_code
+
+
+def preservation_guards_match(
+    systemctl: str,
+    snapshot: dict[str, tuple[str, str, str]],
+    token: str,
+    *,
+    should_be_loaded: bool,
+) -> bool:
+    matches, _diagnostics, _error_code = preservation_guards_diagnostics(
+        systemctl, snapshot, token, should_be_loaded=should_be_loaded
+    )
+    return matches
 
 def snapshot_unchanged(
     systemctl: str,
@@ -881,6 +955,7 @@ def write_sanitized_report(
     result: str,
     systemd_cli_major: int | None,
     guard_count: int = 0,
+    guard_diagnostics: dict[str, int] | None = None,
 ) -> str:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     name = f"028_validar_dropin_generico_app_scope_{stamp}.txt"
@@ -893,8 +968,10 @@ def write_sanitized_report(
         + (str(systemd_cli_major) if systemd_cli_major is not None else "UNKNOWN"),
     ]
     lines.extend(f"{key}={value}" for key, value in statuses.items())
+    counters = empty_guard_diagnostics() if guard_diagnostics is None else guard_diagnostics
     lines.extend(
         [
+            *(f"{key}: {counters.get(key, 0)}" for key in GUARD_DIAGNOSTIC_KEYS),
             f"existing_app_scope_guard_count: {guard_count}",
             f"error_code={error_code}",
             f"RESULTADO_GLOBAL={result}",
@@ -957,6 +1034,7 @@ def main() -> int:
     systemd_cli_major: int | None = None
     managed_oomd_snapshot: GenericScopeDirectorySnapshot | None = None
     guard_count = 0
+    guard_diagnostics = empty_guard_diagnostics()
 
     try:
         try:
@@ -1028,11 +1106,12 @@ def main() -> int:
             raise ProbeFailure("MANAGED_OOMD_DROPIN_CHANGED_AFTER_RELOAD")
         statuses["managed_oomd_dropin_preserved_after_reload"] = "PASS"
 
-        if not preservation_guards_match(
+        guards_match, guard_diagnostics, guard_error_code = preservation_guards_diagnostics(
             systemctl, existing_snapshot, token, should_be_loaded=True
-        ):
+        )
+        if not guards_match:
             statuses["existing_app_scope_guards_loaded"] = "FAIL"
-            raise ProbeFailure("EXISTING_APP_SCOPE_GUARD_NOT_EFFECTIVE")
+            raise ProbeFailure(guard_error_code)
         statuses["existing_app_scope_guards_loaded"] = "PASS"
         if not snapshot_unchanged(systemctl, existing_snapshot, set(units)):
             statuses["existing_app_scopes_preserved_after_reload"] = "FAIL"
@@ -1186,7 +1265,12 @@ def main() -> int:
 
     try:
         report_name = write_sanitized_report(
-            statuses, error_code, result, systemd_cli_major, guard_count
+            statuses,
+            error_code,
+            result,
+            systemd_cli_major,
+            guard_count,
+            guard_diagnostics,
         )
     except ProbeFailure:
         report_name = "NOT_WRITTEN"

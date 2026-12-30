@@ -283,6 +283,112 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "SCOPE_GUARD_SLICE_VALUE_UNSAFE")
             self.assertEqual(list(systemd_dir.iterdir()), [])
 
+    def test_guard_diagnostics_distinguish_missing_paths_and_changed_properties(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            expected_path = str(
+                systemd_dir / f"{unit}.d" / f"{MODULE.GUARD_FILE_PREFIX}token.conf"
+            )
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": "",
+            }
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                matches, counts, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=True
+                )
+            self.assertFalse(matches)
+            self.assertEqual(reason, "EXISTING_APP_SCOPE_GUARD_DROPIN_PATH_MISSING")
+            self.assertEqual(counts["existing_app_scope_guard_queries_passed_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_exact_path_absent_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_filename_present_total"], 0)
+
+            properties["Slice"] = "app.slice"
+            properties["DropInPaths"] = expected_path
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                matches, counts, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=True
+                )
+            self.assertFalse(matches)
+            self.assertEqual(reason, "EXISTING_APP_SCOPE_GUARD_PROPERTIES_MISMATCH")
+            self.assertEqual(counts["existing_app_scope_guard_slice_mismatch_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_exact_path_present_total"], 1)
+
+    def test_guard_diagnostics_detect_path_representation_and_query_failures(self) -> None:
+        from unittest.mock import patch
+
+        unit = "app-desktop-plus-example.scope"
+        snapshot = {unit: ("active", "other.slice", "none")}
+        with tempfile.TemporaryDirectory() as temporary:
+            systemd_dir = Path(temporary) / "systemd" / "user"
+            systemd_dir.mkdir(parents=True)
+            expected = systemd_dir / f"{unit}.d" / f"{MODULE.GUARD_FILE_PREFIX}token.conf"
+            properties = {
+                "Id": unit,
+                "ActiveState": "active",
+                "Slice": "other.slice",
+                "ManagedOOMPreference": "none",
+                "DropInPaths": str(systemd_dir / "different" / expected.name),
+            }
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", return_value=properties),
+            ):
+                matches, counts, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=True
+                )
+            self.assertFalse(matches)
+            self.assertEqual(reason, "EXISTING_APP_SCOPE_GUARD_PATH_REPRESENTATION_MISMATCH")
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_filename_present_total"], 1)
+            self.assertEqual(counts["existing_app_scope_guard_dropinpaths_exact_path_present_total"], 0)
+
+            with (
+                patch.object(MODULE, "SYSTEMD_DIR", systemd_dir),
+                patch.object(MODULE, "query_unit", side_effect=MODULE.ProbeFailure("redacted")),
+            ):
+                matches, counts, reason = MODULE.preservation_guards_diagnostics(
+                    "/usr/bin/systemctl", snapshot, "token", should_be_loaded=True
+                )
+            self.assertFalse(matches)
+            self.assertEqual(reason, "EXISTING_APP_SCOPE_GUARD_QUERY_FAILED")
+            self.assertEqual(counts["existing_app_scope_guard_queries_failed_total"], 1)
+
+    def test_guard_diagnostics_report_is_aggregate_and_redacted(self) -> None:
+        from unittest.mock import patch
+
+        diagnostics = MODULE.empty_guard_diagnostics()
+        diagnostics["existing_app_scope_guard_queries_passed_total"] = 3
+        diagnostics["existing_app_scope_guard_dropinpaths_exact_path_absent_total"] = 2
+        with tempfile.TemporaryDirectory() as temporary:
+            with patch.object(MODULE, "REPORT_DIR", Path(temporary)):
+                report_name = MODULE.write_sanitized_report(
+                    {"preflight": "PASS", "existing_app_scope_guards_loaded": "FAIL"},
+                    "EXISTING_APP_SCOPE_GUARD_DROPIN_PATH_MISSING",
+                    "FAIL",
+                    263,
+                    guard_count=3,
+                    guard_diagnostics=diagnostics,
+                )
+            report = (Path(temporary) / report_name).read_text(encoding="utf-8")
+        self.assertIn("existing_app_scope_guard_queries_passed_total: 3", report)
+        self.assertIn("existing_app_scope_guard_dropinpaths_exact_path_absent_total: 2", report)
+        self.assertNotIn(unit if "unit" in locals() else "app-desktop-plus", report)
+        self.assertNotIn(str(temporary), report)
+
     def test_systemd_version_is_read_from_systemctl_output(self) -> None:
         self.assertEqual(
             MODULE.systemd_major_version("systemd 262 (262.26-1-arch)\n+PAM"),
