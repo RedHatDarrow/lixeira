@@ -465,7 +465,10 @@ def resolve_unknown_scopes(
     for unit in units:
         if unit == "init.scope":
             continue
-        if SCOPE_AUDIT.identify_family(unit, "scope") is None:
+        family = SCOPE_AUDIT.identify_family(unit, "scope")
+        # generic_scope is a policy family, not an application identity.
+        # Keep it eligible for this separate process/cgroup investigation.
+        if family is None or family == "generic_scope":
             if not UNIT_COMPONENT_RE.fullmatch(unit):
                 record_scope_query_failure(unit, "INVALID_UNIT_NAME", stats, [])
                 continue

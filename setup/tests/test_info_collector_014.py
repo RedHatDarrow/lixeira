@@ -150,7 +150,7 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             report_lines,
         )
         self.assertIn(
-            "- A fotografia não confirma workers KIO nem autoriza um padrão Firefox; o prefixo Ghostty foi comprovado na auditoria host e está cadastrado no grupo interactive.",
+            "- Dolphin, Ghostty, Kando e Kitty permanecem como quatro exceções explícitas; demais unidades app-* usam graphical quando não há exceção.",
             report_lines,
         )
         self.assertIn("- Nenhuma unidade é iniciada, parada, recarregada ou modificada.", report_lines)
