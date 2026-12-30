@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.99  
+**Versão:** 3.00  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -3186,5 +3186,15 @@ oomctl --no-pager dump
 | 2.97 | 30/12/2026 | Diagnostica que o systemd v263 filtra pastas específicas de drop-in por `unit_path_cache`; a prova registra diretórios via `set-property --runtime` reaplicando a ManagedOOMPreference atual, antes de criar o guard exato. Seed e guard são limpos por identidade. Nenhuma política de produção é modificada; CI/host pendentes. |
 | 2.98 | 30/12/2026 | Corrige a CI #334: remove declaração duplicada/sem corpo do teste transient e normaliza o ID escapado da fixture para uma única barra invertida literal. Código funcional e política permanecem inalterados; CI retest pendente. |
 | 2.99 | 30/12/2026 | Registra CI #337 (execução 52700631439) aprovada para o registro de pastas específicas: 586 testes em Python 3.12 e 586 em Python 3.14, compileall e verificações Bash PASS. A prova real no host continua necessária; nenhuma regra de produção foi ativada. |
+| 2.100 | 30/12/2026 | Analisa o relatório host 028 de 07:35 UTC: preflight/cleanup PASS, registro do guard FAIL e cenários funcionais NOT_RUN. Identifica a representação shell-quoted de DropInPaths como incompatível com split por espaços; prepara parser shlex com comparação de caminho exato, regressões e documentação. CI e nova prova host pendentes; política produtiva inalterada. |
+
+### 8.84 Parsing correto da propriedade DropInPaths
+
+O relatório host \`028_validar_dropin_generico_app_scope_20261230T073513_876889Z.txt\` terminou em FAIL com \`SCOPE_GUARD_REGISTRATION_NOT_LOADED\`. O preflight e a limpeza passaram; a prova não chegou aos cenários funcionais. A inspeção da implementação systemd mostra que \`systemctl show\` imprime arrays de strings usando \`shell_maybe_quote\`, não como uma lista simples separada por espaços. O parser anterior com \`str.split()\` preservava aspas e barras invertidas duplicadas em caminhos de unidade escapados, causando falha na comparação do caminho do seed/guard.
+
+A prova usa agora \`shlex.split(value, comments=False, posix=True)\` para reconstruir os itens de \`DropInPaths\`. A validação continua exigindo o caminho absoluto exato e identidade device/inode do arquivo criado; não aceita apenas o basename nem relaxa qualquer propriedade de preservação. Entrada com quoting inválido falha fechado com \`DROPIN_PATHS_PARSE_FAILED\`. Os testes simulam a representação shell-quoted com \`\x2d\` e a rejeição de aspas não terminadas.
+
+Esta correção não ativa a regra genérica, não muda \`data/app-policy.toml\`, a fase 08, o drop-in OOMD da fase 06 ou qualquer configuração do host. CI e nova execução host são gates obrigatórios antes de qualquer alteração produtiva.
+
 
 **Fim da especificação mestre do projeto setup.**

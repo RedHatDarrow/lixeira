@@ -12,6 +12,7 @@ import hashlib
 import os
 import re
 import secrets
+import shlex
 import shutil
 import stat
 import subprocess
@@ -142,7 +143,13 @@ def parse_properties(output: str) -> dict[str, str]:
 
 
 def _dropin_set(properties: dict[str, str]) -> set[str]:
-    return set(properties.get("DropInPaths", "").split())
+    """Parse systemctl's shell-quoted string-array representation."""
+    try:
+        return set(
+            shlex.split(properties.get("DropInPaths", ""), comments=False, posix=True)
+        )
+    except ValueError as exc:
+        raise ProbeFailure("DROPIN_PATHS_PARSE_FAILED") from exc
 
 
 def evaluate_generic_scope(properties: dict[str, str], generic_path: str) -> dict[str, str]:

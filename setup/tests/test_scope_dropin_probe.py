@@ -304,7 +304,10 @@ class AppScopeDropinProbeTests(unittest.TestCase):
                 if seed_path.is_file():
                     paths.append(str(seed_path))
                 paths.extend(str(item) for item in tracked_guards if item.is_file())
-                result["DropInPaths"] = " ".join(paths)
+                result["DropInPaths"] = " ".join(
+                    f'"{path.replace(chr(92), chr(92) * 2)}"' if "\\" in path else path
+                    for path in paths
+                )
                 return result
 
             with (
@@ -834,6 +837,24 @@ class AppScopeDropinProbeTests(unittest.TestCase):
         )
         self.assertEqual(parsed["Id"], "app-test.scope")
         self.assertIn("app-.scope.d/10-test.conf", parsed["DropInPaths"])
+
+    def test_dropin_set_parses_shell_quoted_paths_and_fails_closed(self) -> None:
+        escaped_path = (
+            r"/run/user/1000/systemd/transient/"
+            r"app-demo\x2descaped.scope.d/50-ManagedOOMPreference.conf"
+        )
+        systemctl_quoted = '"' + escaped_path.replace("\\", "\\\\") + '"'
+        plain_path = "/usr/lib/systemd/user/example.conf"
+        self.assertEqual(
+            MODULE._dropin_set(
+                {"DropInPaths": f"{systemctl_quoted} {plain_path}"}
+            ),
+            {escaped_path, plain_path},
+        )
+
+        with self.assertRaises(MODULE.ProbeFailure) as caught:
+            MODULE._dropin_set({"DropInPaths": '"unterminated'})
+        self.assertEqual(caught.exception.code, "DROPIN_PATHS_PARSE_FAILED")
 
     def test_generic_scope_requires_dropin_slice_and_oom_preference(self) -> None:
         generic = "/home/test/.config/systemd/user/app-.scope.d/10-cachyos-app-defaults.conf"

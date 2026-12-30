@@ -73,6 +73,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/067_registro_cache_dropin_guard_scope.md](stats/067_registro_cache_dropin_guard_scope.md): explica o cache de caminhos do systemd, o registro pelo set-property com valor OOM inalterado e a limpeza do seed/guard por device/inode.
 - [stats/068_correcao_ci334_regressao_transient.md](stats/068_correcao_ci334_regressao_transient.md): registra a correção da declaração duplicada e do escape literal na fixture transient após a falha de sintaxe da CI #334.
 - [stats/069_ci337_cache_dropin_scope_aprovado.md](stats/069_ci337_cache_dropin_scope_aprovado.md): registra a aprovação da prova com registro do cache pelo próprio systemd, 586 testes em cada runtime e a pendência da reprodução host.
+- [stats/070_correcao_parse_dropinpaths_shell_quoted.md](stats/070_correcao_parse_dropinpaths_shell_quoted.md): registra a falha host 028, a correção de parsing shell-quoted com `shlex` e os gates ainda pendentes.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

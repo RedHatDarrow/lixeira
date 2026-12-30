@@ -72,3 +72,12 @@ A CI #334 (execução `52700225262`) parou no `compileall` porque a declaração
 ### CI #337 — aprovação do cache de caminhos e guards runtime
 
 A CI #337 (execução `52700631439`) aprovou o commit `17ce204d8b28ae519bb42f360266132d5de28717`: 586 testes em Python 3.12 e 586 em Python 3.14; `compileall`, sintaxe Bash e verificação do NEXT ausente PASS. Os testes novos cobrem o registro com `set-property --runtime`, destinos `transient` e `user.control`, preservação de diretórios/files preexistentes e limpeza por device/inode. Essa CI não comprova o manager real; o novo handoff executará exclusivamente a prova 002.
+
+
+### Relatório 028 de 30/12/2026 07:35 UTC — parsing de DropInPaths
+
+A execução host passou no preflight e na limpeza, mas terminou em FAIL com \`SCOPE_GUARD_REGISTRATION_NOT_LOADED\`; os cenários genérico, override e controle negativo não foram executados. Nenhuma política persistente ou catálogo foi alterado.
+
+A causa está na representação da propriedade: \`systemctl show\` imprime arrays de strings usando quoting de shell (\`shell_maybe_quote\`), enquanto a prova separava \`DropInPaths\` apenas por espaços. Para caminhos com nome de unidade escapado, a barra invertida chega com quoting e escaping adicionais, impedindo a igualdade textual embora o arquivo-semente exista. A correção usa \`shlex.split(..., posix=True)\` para reconstruir os itens e continua exigindo igualdade do caminho completo, identidade device/inode e propriedades efetivas. Quoting malformado falha fechado com \`DROPIN_PATHS_PARSE_FAILED\`; não há fallback por basename.
+
+A regressão automatizada reproduz a saída shell-quoted de um caminho com \`\x2d\`. A CI da correção e a nova prova no host ainda são obrigatórias. A regra genérica de produção permanece inativa.
