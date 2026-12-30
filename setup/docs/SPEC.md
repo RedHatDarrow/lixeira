@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.97  
+**Versão:** 2.98  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2120,6 +2120,10 @@ O relatório host `028_validar_dropin_generico_app_scope_20261230T063647_396812Z
 A ferramenta 002 deve, portanto, usar `systemctl --user set-property --runtime UNIT ManagedOOMPreference=<valor efetivo atual>` antes de criar um guard em diretório específico ainda não registrado. O valor reaplicado deve ser exatamente o que foi capturado e revalidado. Não usar `set-property` para `Slice` em unidade ativa: a implementação systemd recusa a alteração de Slice quando a unidade já está ativa. Para unidades transitórias, o seed usa `$XDG_RUNTIME_DIR/systemd/transient`; para unidades não transitórias, usa `$XDG_RUNTIME_DIR/systemd/user.control`. O seed `50-ManagedOOMPreference.conf` e o guard de precedência superior são registrados por identidade device/inode, e todos os diretórios criados pelo manager são capturados antes de cleanup. Se já houver um caminho listado em `DropInPaths`, o seed é dispensado. Uma pasta não registrada e não vazia, seed preexistente, caminho inseguro ou mudança de propriedade causa bloqueio/falha sem sobrescrita.
 
 A prova continua removendo apenas objetos criados e identificados por ela, preservando arquivos preexistentes e o drop-in OOMD da fase 06. A CI precisa validar tanto o caminho `user.control` quanto o transient, inclusive a recusa de pasta não registrada com conteúdo desconhecido. Depois da CI, novo handoff isolado executará somente a prova 002. Nenhuma regra de produção é alterada nesta revisão.
+### 8.86 Correção de sintaxe da regressão transient
+
+A CI #334 (execução `52700225262`) falhou em ambos os runtimes durante `compileall`: a substituição do bloco de testes deixou uma declaração duplicada de `test_transient_scope_guard_rejects_unexpected_fragment_path`, seguida de uma declaração sem corpo. A duplicação foi removida. A mesma revisão corrigiu a fixture do ID escapado para conter uma única barra invertida literal antes de `x2d`, como o padrão de unidade systemd e o matcher realmente esperam. Nenhuma lógica de produção nem política foi alterada; a nova CI deve validar a suíte completa antes de recolocar `NEXT.sh`.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -3176,5 +3180,6 @@ oomctl --no-pager dump
 | 2.95 | 30/12/2026 | Restaura a declaração e a atribuição de `escaped_snapshot`, variável usada pelo criador do guard de controle escapado e removida incorretamente na revisão 2.94. A correção foi detectada na revisão do diff, antes do handoff; CI da árvore corrigida pendente. |
 | 2.96 | 30/12/2026 | Registra CI #331 (execução 52694909306) aprovada para a árvore corrigida: 584 testes em Python 3.12 e 584 em Python 3.14, compileall e verificações Bash PASS. O teste host real continua pendente e o NEXT.sh será publicado isoladamente. |
 | 2.97 | 30/12/2026 | Diagnostica que o systemd v263 filtra pastas específicas de drop-in por `unit_path_cache`; a prova registra diretórios via `set-property --runtime` reaplicando a ManagedOOMPreference atual, antes de criar o guard exato. Seed e guard são limpos por identidade. Nenhuma política de produção é modificada; CI/host pendentes. |
+| 2.98 | 30/12/2026 | Corrige a CI #334: remove declaração duplicada/sem corpo do teste transient e normaliza o ID escapado da fixture para uma única barra invertida literal. Código funcional e política permanecem inalterados; CI retest pendente. |
 
 **Fim da especificação mestre do projeto setup.**

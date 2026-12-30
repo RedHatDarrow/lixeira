@@ -71,6 +71,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/065_restaurar_snapshot_scope_escapado.md](stats/065_restaurar_snapshot_scope_escapado.md): registra a restauração da variável `escaped_snapshot`, necessária para criar o guard do scope de controle.
 - [stats/066_ci331_prova_nome_escapado.md](stats/066_ci331_prova_nome_escapado.md): registra a aprovação da CI #331 para a prova com quatro scopes, incluindo o controle de nome escapado.
 - [stats/067_registro_cache_dropin_guard_scope.md](stats/067_registro_cache_dropin_guard_scope.md): explica o cache de caminhos do systemd, o registro pelo set-property com valor OOM inalterado e a limpeza do seed/guard por device/inode.
+- [stats/068_correcao_ci334_regressao_transient.md](stats/068_correcao_ci334_regressao_transient.md): registra a correção da declaração duplicada e do escape literal na fixture transient após a falha de sintaxe da CI #334.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 

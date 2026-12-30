@@ -62,3 +62,8 @@ A CI #331 (execução `52694909306`) aprovou o commit `2960611febb1ab2620617d68e
 ### Correção do cache de caminhos em systemd v263
 
 A descoberta de drop-ins específicos consulta o `unit_path_cache`; pastas novas criadas pelo teste não entram necessariamente nesse cache. A ferramenta registra a pasta por meio de `systemctl --user set-property --runtime UNIT ManagedOOMPreference=<valor efetivo atual>`, reaplicando somente a preferência já observada. O systemd cria o seed `50-ManagedOOMPreference.conf` e registra a pasta: transient usa `$XDG_RUNTIME_DIR/systemd/transient`, não-transient usa `$XDG_RUNTIME_DIR/systemd/user.control`. O guard de alta precedência é criado ao lado do seed. Seed, guard e diretórios criados são rastreados por device/inode, e o cleanup executa daemon-reload mesmo se o comando tiver criado somente diretórios antes de falhar. Não usar set-property para Slice em unidades ativas.
+
+
+### Correção da CI #334
+
+A CI #334 (execução `52700225262`) parou no `compileall` porque a declaração do teste `test_transient_scope_guard_rejects_unexpected_fragment_path` foi duplicada durante a substituição do bloco de testes, deixando a primeira declaração sem corpo. A declaração vazia foi removida. A fixture do nome de unidade escapado também foi ajustada para representar exatamente uma barra invertida literal antes de `x2d`. Nenhuma regra host ou lógica produtiva foi alterada; a CI completa precisa aprovar antes de novo handoff.

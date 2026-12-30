@@ -260,7 +260,7 @@ class AppScopeDropinProbeTests(unittest.TestCase):
     def test_transient_scope_guard_uses_runtime_fragment_directory(self) -> None:
         from unittest.mock import patch
 
-        unit = r"app-desktop\\x2dplus-example.scope"
+        unit = r"app-desktop\x2dplus-example.scope"
         snapshot = {unit: ("active", "other.slice", "none")}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -428,8 +428,6 @@ class AppScopeDropinProbeTests(unittest.TestCase):
             run.assert_not_called()
             self.assertTrue(MODULE.remove_file_if_identity(guard_path, *files[0][1:]))
             self.assertTrue(existing.is_file())
-
-    def test_transient_scope_guard_rejects_unexpected_fragment_path(self) -> None:
 
     def test_transient_scope_guard_rejects_unexpected_fragment_path(self) -> None:
         from unittest.mock import patch
