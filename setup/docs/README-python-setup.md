@@ -1246,3 +1246,8 @@ A instalação host foi concluída em 30/12/2026: preflight PASS, plano CREATE=1
 Dois scopes foram classificados como `generic_scope` e alinhados em `app-graphical.slice`/OOM `none`. Outros dois scopes continuam sem família conhecida; `scope_unclassified_total=2` não inclui os genéricos. Contagem zero de outra família é somente ausência de match naquela fotografia.
 
 Próxima etapa: executar, via novo NEXT.sh isolado, somente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`, para investigar identidade/cgroups sem alterar política. Não repetir a instalação nem a prova mutável 002.
+
+
+## Próxima auditoria de identidade de scopes
+
+A instalação genérica foi concluída; não repetir sync/install. A auditoria 012 encontrou dois scopes generic_scope (fallback graphical/none) e outros dois sem família conhecida. Para investigar a identidade sem inferir aplicativos, o próximo passo é o coletor read-only 023, que correlaciona ControlGroup e processos/cgroups e grava somente categorias/contagens sanitizadas no relatório 027. O handoff ainda está em preparação; NEXT.sh permanece ausente até a CI aprovar a documentação. A futura execução chamará somente o coletor 023, sem alterar a política.

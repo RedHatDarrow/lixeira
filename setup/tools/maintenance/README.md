@@ -101,3 +101,8 @@ O plano esperado é CREATE=1/KEEP=12/UPDATE=1/REMOVE=2 e total final de 13 drop-
 ## Encerramento da prova e instalação da Fase 09
 
 A prova temporária 002 foi executada anteriormente e aprovada no relatório 028; não a execute novamente. A instalação produtiva da regra genérica app-*.scope foi concluída em 30/12/2026 e confirmada pelos relatórios 018/019/013. Não há ação de manutenção mutável pendente nesta pasta. A próxima atividade é uma coleta read-only no diretório `tools/info/`, usando somente o coletor 023 para investigar scopes genéricos e não classificados. Não repetir sync --install nem a prova 002.
+
+
+### Próxima etapa read-only
+
+A Fase 09 está instalada e verificada; não repetir os scripts de instalação nem a prova mutável 002. A investigação pendente é um coletor em `tools/info/`, não uma ação desta pasta: `023_auditar_scopes_process_cgroups_readonly.py`. Ele não modifica o host e deverá ser chamado sozinho por um NEXT.sh publicado após a CI de preparação.

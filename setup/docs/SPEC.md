@@ -3179,6 +3179,7 @@ oomctl --no-pager dump
 | 2.103 | 30/12/2026 | Corrige a distinção entre política e identidade: auditor 012/runtime 016 usam generic_scope como fallback graphical, enquanto coletor 023 continua correlacionando generic_scope como candidato sem identidade funcional. Ajusta fixture textual do preflight 014 após CI #342. Nova CI completa pendente. |
 | 2.104 | 30/12/2026 | CI #343 (52788265645) aprovada após a correção da integração generic_scope: 589 testes em Python 3.12 e 589 em Python 3.14, compileall e sintaxe Bash PASS. Publica NEXT.sh isolado como último commit para preflight 014, instalação guardada 015 e auditoria read-only 012; instalação host ainda não executada. |
 | 2.105 | 30/12/2026 | Registra a instalação host genérica app-*.scope: preflight e sync PASS, 13 drop-ins EXACT, journal identity-v3 COMMITTED e auditoria pós-instalação alinhada; distingue dois generic_scope de outros dois scopes sem identidade e prepara auditoria 023 read-only. |
+| 2.106 | 30/12/2026 | Prepara auditoria read-only 023 após a instalação: investiga separadamente generic_scope (fallback de política) e scopes sem família via ControlGroup/processos; relatório 027 sanitizado, sem alteração de catálogo/host. NEXT.sh ausente durante CI. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
@@ -3214,5 +3215,13 @@ Não repetir o preflight/install como parte de diagnóstico, não executar novam
 O próximo passo é o coletor existente `tools/info/023_auditar_scopes_process_cgroups_readonly.py`. Ele precisa tratar tanto `generic_scope` (fallback de política sem identidade de aplicativo) quanto a família `None` (scope sem padrão conhecido) como candidatos à investigação; essa distinção foi preservada na CI #343. A correlação usa ControlGroup e cgroups de processos do usuário, mantendo buckets fixos no relatório. A assinatura minimizada `--background-update` identifica o modo de inicialização do daemon AppManager, nunca prova que uma atualização está ocorrendo.
 
 A coleta é read-only: não altera catálogo, configuração, processos, unidades ou slices. NEXT.sh será publicado em commit isolado final, depois da validação documental, e chamará exclusivamente esse coletor. A instalação de produção desta etapa está concluída.
+
+### 8.88 Preparação da auditoria de identidade após a instalação
+
+A auditoria 012 posterior à instalação genérica terminou PASS. Foram vistos dois scopes `generic_scope`, alinhados ao fallback graphical/none, e outros dois scopes em `scope_unclassified_total`. O segundo contador exclui os generic_scope. A auditoria 012 não preserva nomes/IDs dos scopes sem família e não fornece identidade funcional. Nenhuma alteração de catálogo deve decorrer desses contadores isoladamente.
+
+A ferramenta existente `tools/info/023_auditar_scopes_process_cgroups_readonly.py` foi concebida para investigar tanto scopes sem família (`None`) quanto `generic_scope`. O coletor correlaciona ControlGroup de unidades do systemd --user com cgroups de processos pertencentes ao usuário, e registra apenas buckets fixos/ordinais. Também categoriza a origem executável e reconhece por comparação minimizada a assinatura do daemon AppManager `--background-update`; YES significa que o processo foi iniciado nesse modo, não que um download/instalação esteja ativo.
+
+A etapa atual é apenas preparação documental. O coletor não foi executado, não houve mudança no host/catálogo/manifesto/drop-ins e NEXT.sh permanece ausente durante a CI. Após CI PASS, um handoff final separado publicará NEXT.sh para chamar exclusivamente o coletor 023. Não repetir a instalação 014/015 nem a prova mutável 002.
 
 **Fim da especificação mestre do projeto setup.**

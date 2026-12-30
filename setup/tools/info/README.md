@@ -310,3 +310,8 @@ A família AppManager foi acrescentada à auditoria 012 com o padrão de scope `
 A instalação genérica de `app-*.scope` foi concluída e a auditoria 012 confirmou dois scopes genéricos alinhados ao fallback graphical/none, além de outros dois scopes sem família identificada. Não confundir `generic_scope` (classificação de política) com identidade funcional do aplicativo. O coletor 023 deve investigar ambos os tipos de candidato, correlacionando ControlGroup com processos/cgroups do usuário; nenhuma inferência de identidade é feita pela auditoria 012.
 
 O próximo handoff chama exclusivamente `023_auditar_scopes_process_cgroups_readonly.py`. A ferramenta é read-only, não altera TOML, manifesto, drop-ins, processos ou unidades e grava relatório agregado `027_auditar_scopes_process_cgroups_<timestamp>.txt`. O relatório pode identificar a assinatura minimizada do modo de inicialização do daemon AppManager, mas YES não demonstra download/instalação ativo. A instalação da fase 09 não deve ser repetida.
+
+
+### Preparação do próximo handoff — coletor 023
+
+A próxima coleta após a instalação phase09 será exclusivamente `023_auditar_scopes_process_cgroups_readonly.py`. O escopo inclui generic_scope (fallback de política, sem identidade funcional) e scopes cuja família permanece None. O coletor correlaciona ControlGroup com processos/cgroups do usuário e grava buckets fixos/ordinais em `027_auditar_scopes_process_cgroups_<timestamp>.txt`. Não altera catálogo, manifesto, drop-ins, processos, unidades ou configuração. A preparação documental não contém NEXT.sh; o handoff será publicado somente após CI PASS. Não repetir a instalação nem a prova mutável 002.

@@ -402,3 +402,8 @@ A enumeração dos scopes ativos usa systemctl --user list-units --type=scope --
 - `019_fase09_instalacao_catalogo_scopes_20261230T161930_326339Z.txt`: instalação PASS, exit 0, daemon-reload confirmado, journal COMMITTED e 13 drop-ins EXACT; zero avisos de reinício para unidades carregadas.
 - `013_auditar_scopes_transitorios_20261230T161930_469197Z.txt`: auditoria PASS; dois generic_scope alinhados em graphical/none e dois outros scopes sem família identificada. O relatório preserva somente buckets/contagens, sem nomes dinâmicos.
 - Próxima coleta: `027_auditar_scopes_process_cgroups_<timestamp>.txt`, pelo coletor read-only 023, para correlacionar scopes candidatos a processos/cgroups sem alterar configuração.
+
+
+### Próxima coleta preparada
+
+O próximo relatório esperado é `027_auditar_scopes_process_cgroups_<timestamp>.txt`, gerado pelo coletor read-only 023. A investigação inclui dois generic_scope e dois scopes sem família, sem pressupor que pertençam ao mesmo grupo. O relatório correlaciona unidades/cgroups e processos do usuário por categorias fixas; não grava nomes dinâmicos, PIDs, caminhos ou argv. A preparação não executou o coletor e não alterou o host. A instalação da Fase 09 não deve ser repetida.
