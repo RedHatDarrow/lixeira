@@ -108,3 +108,5 @@ A pasta `stats/` segue um ciclo periódico de compactação do histórico: quand
 - [stats/076_handoff_auditoria_identidade_scopes_023.md](stats/076_handoff_auditoria_identidade_scopes_023.md): registra CI da preparação aprovada e o handoff final do coletor 023, que produz o relatório sanitizado 027 sem alterar o host.
 
 - [stats/077_resultado_auditoria_identidade_scopes.md](stats/077_resultado_auditoria_identidade_scopes.md): registra que os dois scopes app-* genéricos (Desktop Plus e daemon AppManager) estão em graphical/none; mantém sem identidade um scope não-app e preserva TMUX/runtime FUSE. Define a observação prática de responsividade como próximo passo.
+
+- [stats/078_handoff_observacao_responsividade_pos_scopes.md](stats/078_handoff_observacao_responsividade_pos_scopes.md): publica o handoff isolado para observação prática de responsividade pós-regra genérica, coletor 020, 900 s/10 s, relatório sanitizado 024.

@@ -324,3 +324,8 @@ O relatório `027_auditar_scopes_process_cgroups_20261230T163615_497172Z.txt` te
 ### Próxima etapa: avaliação prática de responsividade
 
 O coletor existente `020_observar_responsividade_readonly.py` deverá ser executado em 900 s/10 s durante uso normal, sem workload artificial. O handoff será isolado e chamará somente essa ferramenta. Marcadores 0–3 são opcionais e refletem percepção global; não identificam uma aplicação nem são medida objetiva de frame time. A trilha de I/O permanece suspensa neste host.
+
+
+## Handoff final — observação prática de responsividade pós-scopes
+
+O NEXT.sh final executa exclusivamente `020_observar_responsividade_readonly.py --duration-seconds 900 --interval-seconds 10`, como usuário normal em terminal interativo. A ferramenta valida política/alinhamento antes e depois; observa PSI CPU/memória/I/O, memória/swap, eventos, reclaim/refault e contadores cgroup em grupos fixos. Use o desktop naturalmente, idealmente com o padrão habitual de aplicações comuns/interativas, sem carga artificial. Marcadores voluntários: 0 normal, 1 pequeno atraso, 2 lentidão perceptível, 3 travamento severo; `q` encerra cedo. Texto livre é descartado. Relatório esperado: `024_observar_responsividade_<timestamp>.txt`. Marcadores são percepção global e não identificam a aplicação causadora; não inferir causalidade nem usar I/O para ajustes enquanto não existir balanceamento proporcional ativo.

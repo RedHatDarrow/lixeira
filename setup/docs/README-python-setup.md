@@ -1263,3 +1263,8 @@ O relatório 027 terminou PASS: cinco scopes candidatos consultados e nove assoc
 ## Próxima avaliação de responsividade
 
 A próxima etapa é o coletor read-only 020, com janela de 900 segundos e intervalo de 10 segundos, durante uso habitual e sem carga artificial. Ele observa PSI CPU/memória, eventos de memória, reclaim/refault, swap, métricas cgroup e alinhamento da política antes/depois. Os marcadores numéricos 0–3 são percepção global do desktop; não identificam a aplicação causadora nem medem FPS/frame time. I/O continua fora de qualquer proposta de alteração enquanto não houver balanceamento proporcional ativo.
+
+
+## Handoff de observação de responsividade pós-regra genérica
+
+A CI da preparação (52794360358) passou em Python 3.12/3.14 com 589 testes por runtime, `compileall` e sintaxe Bash PASS. O NEXT.sh final chama somente `020_observar_responsividade_readonly.py` com 900 segundos/10 segundos. Após sincronizar o commit, execute `./NEXT.sh` como usuário normal em terminal interativo. Use o desktop normalmente, sem carga artificial. Os marcadores 0–3 são voluntários e representam percepção global; `q` encerra cedo. Relatório esperado: `024_observar_responsividade_<timestamp>.txt`. Não fazer commits enquanto aguarda esse relatório.

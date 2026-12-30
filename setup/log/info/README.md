@@ -419,3 +419,8 @@ A CI da preparação (execução 52791723162) passou em Python 3.12/3.14, com 58
 `027_auditar_scopes_process_cgroups_20261230T163615_497172Z.txt`: PASS; cinco candidatos consultados, nove associações de processos/cgroups, zero falhas. Os dois scopes APP genéricos estão em APP_GRAPHICAL/NONE: DESKTOP_PLUS e APP_OTHER (este último contém a assinatura do daemon AppManager background). O padrão específico app-com.github.AppManager não foi observado; o default genérico já é suficiente. TMUX permanece em SESSION, runtime FUSE em APP e um candidato OTHER em APP continua sem identidade. Nenhuma mudança de host/política foi realizada durante a coleta.
 
 Próxima coleta preparada: `024_observar_responsividade_<timestamp>.txt`, pelo coletor 020, 900 s/10 s, uso habitual e marcadores numéricos voluntários. Não produzir carga artificial nem retomar mudanças de I/O sem suporte proporcional ativo.
+
+
+### Próxima coleta — responsividade após a regra genérica de scopes
+
+Relatório esperado: `024_observar_responsividade_<timestamp>.txt`, pelo coletor 020, janela 900 s/intervalo 10 s. A coleta registra série temporal de PSI CPU/memória/I/O, memória/swap, eventos e reclaim/refault para grupos fixos; marcadores 0–3 são percepção global do usuário. Executar em uso habitual, sem workload artificial. A política é verificada antes/depois; nenhuma configuração é alterada. CI de preparação #52794360358 aprovada; NEXT.sh é o último commit e deve aguardar o relatório 024 antes de novas escritas.

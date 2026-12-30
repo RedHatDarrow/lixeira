@@ -3188,6 +3188,7 @@ oomctl --no-pager dump
 | 2.106 | 30/12/2026 | Prepara auditoria read-only 023 após a instalação: investiga separadamente generic_scope (fallback de política) e scopes sem família via ControlGroup/processos; relatório 027 sanitizado, sem alteração de catálogo/host. NEXT.sh ausente durante CI. |
 | 2.107 | 30/12/2026 | CI da preparação 52791723162 aprovada (589 testes em Python 3.12/3.14, compileall e Bash PASS); publica NEXT.sh isolado para executar somente o coletor read-only 023. Aguardar o relatório 027 antes de novos commits. |
 | 2.108 | 30/12/2026 | Analisa o relatório 027 pós-instalação: os dois scopes app-* antes fora de graphical estão alinhados em app-graphical/none; AppManager background daemon foi identificado em APP_OTHER e também recebe o default. Fecha prova/instalação e define avaliação de responsividade pós-mudança via coletor 020; CI e handoff pendentes. |
+| 2.109 | 30/12/2026 | CI #52794360358 aprova a preparação da observação de responsividade (589 testes em Python 3.12/3.14, compileall e Bash PASS); publica NEXT.sh isolado para o coletor 020, 900 s/10 s, sem alteração host/política. Aguardar relatório 024. |
 
 ### 8.84 Parsing correto da propriedade DropInPaths
 
@@ -3255,5 +3256,15 @@ Os demais candidatos mantêm seus domínios observados: `OTHER`/prefixo OTHER em
 O relatório persistiu somente famílias, ordinais, contagens e buckets fixos; não gravou nomes de unidades/processos, PIDs, caminhos, argv, ambiente ou saída bruta. Nenhum processo/unidade foi iniciado, parado, movido ou controlado; configuração, política, drop-ins e catálogo permaneceram inalterados durante a coleta.
 
 O resumo integral e a decisão estão em `docs/stats/077_resultado_auditoria_identidade_scopes.md`.
+
+### 8.91 Handoff pós-instalação para observação de responsividade
+
+A CI #52794360358 aprovou a preparação documental: 589 testes em Python 3.12 e 589 em Python 3.14, `compileall` e verificações Bash PASS. O NEXT.sh deste commit executa exclusivamente `tools/info/020_observar_responsividade_readonly.py`, com janela de 900 segundos e intervalo de 10 segundos. Ele valida o symlink `PROJETO`, a pasta `setup/`, usuário normal, terminal interativo e o coletor como arquivo regular/não symlink.
+
+Execute `./NEXT.sh` depois de sincronizar este commit. Durante a janela, use o desktop como de costume; é útil que a rotina normal inclua aplicações comuns e interativas que já seriam usadas, mas não abra apps nem produza carga artificial apenas para a coleta. Os marcadores voluntários no terminal são 0 (normal), 1 (pequeno atraso), 2 (lentidão perceptível), 3 (travamento severo); digite o código e Enter no momento observado. `q` encerra cedo. Texto livre não é preservado.
+
+O relatório esperado é `log/info/024_observar_responsividade_<timestamp>.txt`. A ferramenta observa PSI CPU/memória/I/O, eventos de memória, reclaim/refault, swap e contadores cgroup em grupos fixos, com validação da política antes/depois. Marcadores representam percepção global, não identificam a aplicação causadora nem medem FPS/frame time. Não inferir causalidade apenas por coincidência temporal. Métricas de I/O permanecem observacionais e não autorizam mudanças enquanto BFQ/IOCost estiverem inativos.
+
+Este é o commit final do handoff. Não fazer commits adicionais até receber e analisar o relatório 024.
 
 **Fim da especificação mestre do projeto setup.**
