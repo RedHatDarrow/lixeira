@@ -1,0 +1,35 @@
+PREFLIGHT SANITIZADO — CATÁLOGO DE SCOPES / FASE 09
+Coletado em UTC: 2026-12-30T16:19:29+00:00
+Escopo: validação do TOML, matcher de produção e sync --status/--dry-run.
+
+PRÉ-CONDIÇÕES
+catalogue_validation: PASS
+scope_mapping_validation: PASS
+catalogue_application_count: 12
+catalogue_scope_rule_count: 4
+identity_journal_state: COMMITTED
+
+FASE 08 — SOMENTE LEITURA
+phase08_status: PASS
+phase08_dry_run: PASS
+dry_run_action_counts: CREATE=1,KEEP=12,UPDATE=1,REMOVE=2
+dry_run_plan_contract: PASS
+read_only_snapshot: PASS
+
+GARANTIAS DE ESCOPO
+raw_status_or_dry_run_output_written: NO
+host_paths_or_unit_names_written: NO
+dynamic_identifiers_or_pids_written: NO
+file_contents_or_hashes_written: NO
+install_or_rollback_attempted: NO
+systemd_daemon_reload_or_unit_control_attempted: NO
+persistent_configuration_or_runtime_state_changed: NO
+
+RESULTADO_GLOBAL: PASS
+
+INTERPRETAÇÃO
+- O plano esperado é CREATE=1 (regra genérica app-.scope), KEEP=12, UPDATE=1 (manifesto) e REMOVE=2 (regras gráficas antigas de Chromium/Vivaldi). AppManager não estava no manifesto instalado e não conta como remoção.
+- Qualquer contagem diferente exige revisão; este coletor nunca aplica o plano.
+- PASS confirma apenas o preflight read-only. A instalação requer handoff separado.
+- Dolphin, Ghostty, Kando e Kitty permanecem como quatro exceções explícitas; demais unidades app-* usam graphical quando não há exceção.
+- Nenhuma unidade é iniciada, parada, recarregada ou modificada.
