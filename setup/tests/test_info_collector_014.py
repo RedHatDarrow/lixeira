@@ -99,9 +99,9 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
         self.assertEqual(state, "PASS")
         mapping, desired = MODULE.validate_scope_mapping(module, catalogue)
         self.assertEqual(mapping, "PASS")
-        self.assertEqual(len(desired), 14)
-        self.assertEqual(len(catalogue["applications"]), 11)
-        self.assertEqual(sum(len(app.get("scope_units", [])) for app in catalogue["applications"]), 6)
+        self.assertEqual(len(desired), 15)
+        self.assertEqual(len(catalogue["applications"]), 12)
+        self.assertEqual(sum(len(app.get("scope_units", [])) for app in catalogue["applications"]), 7)
 
     def test_snapshot_detects_regular_file_changes(self) -> None:
         with TemporaryDirectory() as temporary:
@@ -136,8 +136,8 @@ class Phase09ScopeCataloguePreflightTests(unittest.TestCase):
             action_counts={"CREATE": 1, "KEEP": 13, "UPDATE": 1, "REMOVE": 0},
             plan_state="PASS",
             snapshot_state="PASS",
-            app_count=11,
-            scope_rule_count=6,
+            app_count=12,
+            scope_rule_count=7,
         )
         report_lines = report.splitlines()
         self.assertIn("dry_run_action_counts: CREATE=1,KEEP=13,UPDATE=1,REMOVE=0", report_lines)

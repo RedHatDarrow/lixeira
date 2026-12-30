@@ -201,11 +201,11 @@ class TransientScopeCollectorTests(unittest.TestCase):
     def test_registered_appmanager_daemon_scope_can_be_verified_aligned(self) -> None:
         unit = "app-com.github.AppManager-12345.scope"
         output = (
-            f"Id={unit}\\n"
-            "LoadState=loaded\\n"
-            "ActiveState=active\\n"
-            "Slice=app-graphical.slice\\n"
-            "ManagedOOMPreference=none\\n"
+            f"Id={unit}\n"
+            "LoadState=loaded\n"
+            "ActiveState=active\n"
+            "Slice=app-graphical.slice\n"
+            "ManagedOOMPreference=none\n"
         )
         state, module, catalogue, patterns = MODULE.load_catalogue()
         self.assertEqual(state, "PASS")

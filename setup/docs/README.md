@@ -56,6 +56,7 @@ Esta pasta reúne a especificação normativa, o guia da implementação Python 
 - [stats/050_correcao_ci_leitura_cmdline_appmanager.md](stats/050_correcao_ci_leitura_cmdline_appmanager.md): registra as falhas da CI #305 e corrige fixtures NUL, processo sem argv[1] e privacidade da saída; CI de reteste pendente.
 - [stats/051_ci_aprovada_identificacao_daemon_appmanager.md](stats/051_ci_aprovada_identificacao_daemon_appmanager.md): registra a CI #306 aprovada nos dois runtimes para a leitura minimizada da assinatura de daemon AppManager; NEXT.sh isolado será o handoff host seguinte.
 - [stats/052_appmanager_scope_especifico.md](stats/052_appmanager_scope_especifico.md): identifica o daemon no candidato 02, deriva o scope do desktop ID oficial e registra a regra específica no catálogo, sem ativar app-.scope global.
+- [stats/053_correcao_ci_catalogo_appmanager.md](stats/053_correcao_ci_catalogo_appmanager.md): corrige duas expectativas de testes reveladas pela CI #310; sem alteração adicional na regra de produção ou no host.
 
 A pasta `stats/` segue um ciclo periódico de compactação do histórico: quando os registros incrementais acumularem volume ou redundância excessivos, suas informações ainda relevantes serão incorporadas ao 001; os incrementais absorvidos serão removidos da árvore corrente e a sequência recomeçará em 002. O histórico antigo permanece no Git. Os relatórios de migração e validação ficam em `../log/migration/`; os relatórios sanitizados de coleta host ficam em `../log/info/`. São evidências datadas e não devem ser reescritos.
 
