@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.95  
+**Versão:** 2.96  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2109,6 +2109,10 @@ A CI #329 (execução `52694153878`) não chegou a executar a suíte: os dois jo
 
 Na revisão do diff do commit `0f19de0f`, foi detectado que a variável `escaped_snapshot` havia sido removida embora ainda fosse consumida por `create_scope_preservation_guards()`. A declaração e a atribuição foram restauradas antes de qualquer handoff ou execução host. A nota anterior que descrevia essa variável como não utilizada estava incorreta; o snapshot é necessário para fixar `Slice=app.slice` e `ManagedOOMPreference=avoid` no guard do scope de controle. O gate de identidade e `DropInPaths` permanece inalterado.
 
+### 8.84 CI #331 aprovada para o controle de nome escapado
+
+O commit `2960611febb1ab2620617d68e5b80b49d6d70824` foi aprovado pela CI #331 (execução `52694909306`). Python 3.12 e Python 3.14 executaram 584 testes cada, ambos PASS; `compileall`, `bash -n NEXT.sh` e a verificação de sintaxe de todos os scripts Bash também passaram. A aprovação cobre compilação e regressões automatizadas, não o comportamento do manager systemd no host. A próxima ação ainda é um handoff isolado com `NEXT.sh`; não instalar a regra genérica de produção.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -3163,5 +3167,6 @@ oomctl --no-pager dump
 | 2.93 | 30/12/2026 | Analisa o segundo relatório 028 FAIL e acrescenta um quarto scope temporário com ID escapado `\x2d`, Slice/OOM controlados e validação simultânea dos drop-ins genérico e específico após reload. Nenhuma política de produção é alterada. |
 | 2.94 | 30/12/2026 | Corrige a indentação do bloco de mensagens, removendo o erro de sintaxe identificado pela CI #329 em ambos os runtimes. Registra que a prova continua sem handoff até a CI completa aprovar a revisão. |
 | 2.95 | 30/12/2026 | Restaura a declaração e a atribuição de `escaped_snapshot`, variável usada pelo criador do guard de controle escapado e removida incorretamente na revisão 2.94. A correção foi detectada na revisão do diff, antes do handoff; CI da árvore corrigida pendente. |
+| 2.96 | 30/12/2026 | Registra CI #331 (execução 52694909306) aprovada para a árvore corrigida: 584 testes em Python 3.12 e 584 em Python 3.14, compileall e verificações Bash PASS. O teste host real continua pendente e o NEXT.sh será publicado isoladamente. |
 
 **Fim da especificação mestre do projeto setup.**

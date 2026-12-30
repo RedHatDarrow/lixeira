@@ -50,3 +50,8 @@ A CI #316 (execução 52669635863) aprovou a prova temporária revisada: 576 tes
 ## Correção da CI #329 — prova com nome escapado
 
 A CI #329 (execução `52694153878`) identificou uma linha `print` com indentação incorreta no bloco `try`, impedindo o `compileall` em Python 3.12 e 3.14. A indentação foi corrigida. Na revisão do diff, foi detectado que `escaped_snapshot` ainda era usado na criação do guard de controle; sua declaração e atribuição foram restauradas. O controle escapado e todos os gates continuam obrigatórios. O `NEXT.sh` permanece ausente até a CI completa aprovar a árvore corrigida.
+
+
+### CI #331 — aprovação da prova com nome escapado
+
+A CI #331 (execução `52694909306`) aprovou o commit `2960611febb1ab2620617d68e5b80b49d6d70824`: 584 testes em Python 3.12 e 584 em Python 3.14, `compileall`, `bash -n NEXT.sh` e sintaxe de todos os scripts Bash PASS. Esta CI não substitui a prova do manager systemd no host. O próximo `NEXT.sh` será publicado como commit isolado e executará somente a ferramenta 002; a política genérica permanece inativa.
