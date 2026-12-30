@@ -1,6 +1,6 @@
 # Especificação mestre — projeto setup
 
-**Versão:** 2.98  
+**Versão:** 2.99  
 **Data:** 30/12/2026  
 **Escopo:** especificação funcional, arquitetura, estrutura, contratos de implementação, segurança, estado atual e continuidade do projeto.  
 **Repositório:** RedHatDarrow/lixeira, diretório canônico **setup/**.  
@@ -2124,6 +2124,10 @@ A prova continua removendo apenas objetos criados e identificados por ela, prese
 
 A CI #334 (execução `52700225262`) falhou em ambos os runtimes durante `compileall`: a substituição do bloco de testes deixou uma declaração duplicada de `test_transient_scope_guard_rejects_unexpected_fragment_path`, seguida de uma declaração sem corpo. A duplicação foi removida. A mesma revisão corrigiu a fixture do ID escapado para conter uma única barra invertida literal antes de `x2d`, como o padrão de unidade systemd e o matcher realmente esperam. Nenhuma lógica de produção nem política foi alterada; a nova CI deve validar a suíte completa antes de recolocar `NEXT.sh`.
 
+### 8.87 CI #337 aprovada — registro do cache de drop-ins
+
+O commit `17ce204d8b28ae519bb42f360266132d5de28717` foi aprovado pela CI #337 (execução `52700631439`). Python 3.12 e Python 3.14 executaram 586 testes cada, ambos PASS; `compileall`, sintaxe dos scripts Bash, validação sintática de NEXT quando presente e verificação da ausência de NEXT nesta etapa também passaram. Os testes incluem registro da pasta runtime pelo writer de `ManagedOOMPreference`, seed e guard temporários, destino transient/user.control, recusa de diretório não registrado com conteúdo desconhecido, reaproveitamento de pasta já carregada e limpeza por device/inode. A CI valida o código e os mocks, não substitui a próxima prova real no user manager systemd do host. O handoff seguinte será isolado e chamará somente a ferramenta 002; a regra de produção permanece inativa.
+
 ## 9. zram e parâmetros de memória do kernel
 
 ### 9.1 zram
@@ -3181,5 +3185,6 @@ oomctl --no-pager dump
 | 2.96 | 30/12/2026 | Registra CI #331 (execução 52694909306) aprovada para a árvore corrigida: 584 testes em Python 3.12 e 584 em Python 3.14, compileall e verificações Bash PASS. O teste host real continua pendente e o NEXT.sh será publicado isoladamente. |
 | 2.97 | 30/12/2026 | Diagnostica que o systemd v263 filtra pastas específicas de drop-in por `unit_path_cache`; a prova registra diretórios via `set-property --runtime` reaplicando a ManagedOOMPreference atual, antes de criar o guard exato. Seed e guard são limpos por identidade. Nenhuma política de produção é modificada; CI/host pendentes. |
 | 2.98 | 30/12/2026 | Corrige a CI #334: remove declaração duplicada/sem corpo do teste transient e normaliza o ID escapado da fixture para uma única barra invertida literal. Código funcional e política permanecem inalterados; CI retest pendente. |
+| 2.99 | 30/12/2026 | Registra CI #337 (execução 52700631439) aprovada para o registro de pastas específicas: 586 testes em Python 3.12 e 586 em Python 3.14, compileall e verificações Bash PASS. A prova real no host continua necessária; nenhuma regra de produção foi ativada. |
 
 **Fim da especificação mestre do projeto setup.**

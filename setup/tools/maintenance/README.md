@@ -67,3 +67,8 @@ A descoberta de drop-ins específicos consulta o `unit_path_cache`; pastas novas
 ### Correção da CI #334
 
 A CI #334 (execução `52700225262`) parou no `compileall` porque a declaração do teste `test_transient_scope_guard_rejects_unexpected_fragment_path` foi duplicada durante a substituição do bloco de testes, deixando a primeira declaração sem corpo. A declaração vazia foi removida. A fixture do nome de unidade escapado também foi ajustada para representar exatamente uma barra invertida literal antes de `x2d`. Nenhuma regra host ou lógica produtiva foi alterada; a CI completa precisa aprovar antes de novo handoff.
+
+
+### CI #337 — aprovação do cache de caminhos e guards runtime
+
+A CI #337 (execução `52700631439`) aprovou o commit `17ce204d8b28ae519bb42f360266132d5de28717`: 586 testes em Python 3.12 e 586 em Python 3.14; `compileall`, sintaxe Bash e verificação do NEXT ausente PASS. Os testes novos cobrem o registro com `set-property --runtime`, destinos `transient` e `user.control`, preservação de diretórios/files preexistentes e limpeza por device/inode. Essa CI não comprova o manager real; o novo handoff executará exclusivamente a prova 002.
